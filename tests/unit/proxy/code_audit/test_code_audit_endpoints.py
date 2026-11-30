@@ -1,0 +1,85 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from litellm.proxy.code_audit import endpoints
+from litellm.proxy._lazy_features import LAZY_FEATURES
+
+
+class FakeRepository:
+    def __init__(self) -> None:
+        self.count_where: list[dict[str, object]] = []
+
+    async def count_runs(self, where: dict[str, object]) -> int:
+        self.count_where.append(where)
+        return {
+            "flagged": 3,
+            "blocked": 2,
+            "passed": 5,
+        }.get(str(where.get("audit_status")), 10)
+
+    async def list_runs(self, where: dict[str, object], *, skip: int, take: int) -> list[object]:
+        assert where["audit_status"] == "flagged"
+        assert skip == 0
+        assert take == 50
+        return [
+            SimpleNamespace(
+                request_id="request-1",
+                started_at=datetime(2026, 11, 30, 8, 0, tzinfo=timezone.utc),
+                action="flag",
+                audit_status="flagged",
+                model="deepseek-flash",
+                primary_rule_id="dynamic_code_execution",
+                primary_severity="high",
+                finding_count=2,
+                latency_ms=12.5,
+            )
+        ]
+
+
+@pytest.mark.asyncio
+async def test_overview_reads_code_audit_run_table(monkeypatch: pytest.MonkeyPatch):
+    repository = FakeRepository()
+    monkeypatch.setattr(endpoints, "_repository", lambda: repository)
+
+    response = await endpoints.code_audit_overview(
+        start_date="2026-11-24",
+        end_date="2026-11-30",
+        guardrail_name="code-audit",
+        user_api_key_dict=None,  # pyright: ignore[reportArgumentType]  # auth dependency is bypassed
+    )
+
+    assert response.model_dump() == {
+        "total_runs": 10,
+        "flagged_runs": 3,
+        "blocked_runs": 2,
+        "passed_runs": 5,
+    }
+    assert all(where["guardrail_name"] == "code-audit" for where in repository.count_where)
+
+
+@pytest.mark.asyncio
+async def test_runs_return_paginated_code_audit_rows(monkeypatch: pytest.MonkeyPatch):
+    repository = FakeRepository()
+    monkeypatch.setattr(endpoints, "_repository", lambda: repository)
+
+    response = await endpoints.code_audit_runs(
+        start_date="2026-11-24",
+        end_date="2026-11-30",
+        guardrail_name="code-audit",
+        audit_status="flagged",
+        page=1,
+        page_size=50,
+        user_api_key_dict=None,  # pyright: ignore[reportArgumentType]  # auth dependency is bypassed
+    )
+
+    assert response.total == 3
+    assert response.runs[0].request_id == "request-1"
+    assert response.runs[0].primary_rule_id == "dynamic_code_execution"
+
+
+def test_code_audit_routes_load_guardrail_lazy_feature():
+    guardrails = next(feature for feature in LAZY_FEATURES if feature.name == "guardrails")
+
+    assert guardrails.matches("/code-audit/overview")

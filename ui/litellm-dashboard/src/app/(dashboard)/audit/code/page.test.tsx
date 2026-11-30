@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../../tests/test-utils";
 import CodeAuditPage from "./page";
 
-const { useAuthorizedMock, useCanMock, getGuardrailsListMock, getGuardrailsUsageLogsMock } = vi.hoisted(() => ({
-  useAuthorizedMock: vi.fn(),
-  useCanMock: vi.fn(),
-  getGuardrailsListMock: vi.fn(),
-  getGuardrailsUsageLogsMock: vi.fn(),
-}));
+const { useAuthorizedMock, useCanMock, getGuardrailsListMock, getCodeAuditOverviewMock, getCodeAuditRunsMock } =
+  vi.hoisted(() => ({
+    useAuthorizedMock: vi.fn(),
+    useCanMock: vi.fn(),
+    getGuardrailsListMock: vi.fn(),
+    getCodeAuditOverviewMock: vi.fn(),
+    getCodeAuditRunsMock: vi.fn(),
+  }));
 
 vi.mock("@/app/(dashboard)/hooks/useAuthorized", () => ({
   default: useAuthorizedMock,
@@ -25,7 +27,8 @@ vi.mock("@/components/networking", async (importOriginal) => {
   return {
     ...actual,
     getGuardrailsList: getGuardrailsListMock,
-    getGuardrailsUsageLogs: getGuardrailsUsageLogsMock,
+    getCodeAuditOverview: getCodeAuditOverviewMock,
+    getCodeAuditRuns: getCodeAuditRunsMock,
   };
 });
 
@@ -49,29 +52,35 @@ describe("CodeAuditPage", () => {
         },
       ],
     });
-    getGuardrailsUsageLogsMock.mockResolvedValue({
-      logs: [
+    getCodeAuditOverviewMock.mockResolvedValue({
+      total_runs: 2,
+      flagged_runs: 1,
+      blocked_runs: 0,
+      passed_runs: 1,
+    });
+    getCodeAuditRunsMock.mockResolvedValue({
+      runs: [
         {
-          id: "req-1",
+          request_id: "req-1",
           timestamp: "2026-11-30T08:00:00Z",
-          action: "flagged",
-          score: null,
+          action: "flag",
+          audit_status: "flagged",
           latency_ms: 4,
           model: "deepseek-flash",
-          input_snippet: "return eval(command)",
-          output_snippet: null,
-          reason: "dynamic_code_execution",
+          primary_rule_id: "dynamic_code_execution",
+          primary_severity: "high",
+          finding_count: 1,
         },
         {
-          id: "req-2",
+          request_id: "req-2",
           timestamp: "2026-11-30T08:01:00Z",
-          action: "passed",
-          score: null,
+          action: "allow",
+          audit_status: "passed",
           latency_ms: 3,
           model: "deepseek-flash",
-          input_snippet: "def add(left, right):",
-          output_snippet: null,
-          reason: null,
+          primary_rule_id: null,
+          primary_severity: null,
+          finding_count: 0,
         },
       ],
       total: 2,
@@ -86,18 +95,18 @@ describe("CodeAuditPage", () => {
     expect(await screen.findByRole("heading", { name: /Code Audit/ })).toBeInTheDocument();
     expect(await screen.findByText("2")).toBeInTheDocument();
     expect(screen.getAllByText("Flagged").length).toBeGreaterThan(0);
-    expect(await screen.findByText("return eval(command)")).toBeInTheDocument();
+    expect(await screen.findByText("dynamic_code_execution")).toBeInTheDocument();
   });
 
   it("filters findings by action", async () => {
     const user = userEvent.setup();
     renderWithProviders(<CodeAuditPage />);
 
-    await screen.findByText("return eval(command)");
+    await screen.findByText("dynamic_code_execution");
     await user.click(screen.getByRole("button", { name: "Passed" }));
 
-    expect(screen.queryByText("return eval(command)")).not.toBeInTheDocument();
-    expect(await screen.findByText("def add(left, right):")).toBeInTheDocument();
+    expect(screen.queryByText("dynamic_code_execution")).not.toBeInTheDocument();
+    expect(await screen.findByText(/req-2/)).toBeInTheDocument();
   });
 
   it("shows the enabled audit rules in a tooltip", async () => {

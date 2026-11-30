@@ -3309,11 +3309,16 @@ def cost_tracking():
     _configure_usage_capture()
     if prisma_client is not None:
         from litellm.integrations.shadow_eval_logger import ShadowEvalLogger
+        from litellm.proxy.code_audit.writer import CodeAuditWriter
+        from litellm.repositories.code_audit_repository import CodeAuditRepository
 
         spend_event_producer = build_spend_event_producer(CollectorSettings(), fallback=run_spend_event)
         db_logger: Final = ProxyDBLogger(spend_event_producer)
         litellm.logging_callback_manager.add_litellm_callback(db_logger)
         litellm.logging_callback_manager.add_litellm_async_success_callback(db_logger)
+        code_audit_writer: Final = CodeAuditWriter(CodeAuditRepository(prisma_client))
+        litellm.logging_callback_manager.add_litellm_callback(code_audit_writer)
+        litellm.logging_callback_manager.add_litellm_async_success_callback(code_audit_writer)
         litellm.logging_callback_manager.add_litellm_callback(ShadowEvalLogger())
 
 

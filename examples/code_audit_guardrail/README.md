@@ -32,6 +32,20 @@ Restart the proxy after changing configuration.
 
 Code Audit findings appear in Observability > Audit > Code Audit. Secret Redaction records appear in Guardrails Monitor and request metadata.
 
+## Storage
+
+Code Audit results are stored independently from request logs:
+
+- `LiteLLM_CodeAuditRun` stores one summary row per request and guardrail.
+- `LiteLLM_CodeAuditFinding` stores one row per rule and location.
+- `CodeAuditWriter` persists results from the post-request logging callback.
+- The Code Audit page queries `/code-audit/overview` and `/code-audit/runs`.
+- Request details still use `request_id` to open the original request log.
+
+The writer stores rule metadata and message locations. It does not copy the original source code or secret values into the audit tables.
+
+Historical findings already stored in `LiteLLM_SpendLogs.metadata` are not backfilled automatically. New requests populate the independent audit tables immediately after deployment.
+
 ## Add a real audit service
 
 For repository-wide or high-confidence findings, connect a dedicated audit service in front of the model or extend the Code Audit rule engine with deterministic scanner output.

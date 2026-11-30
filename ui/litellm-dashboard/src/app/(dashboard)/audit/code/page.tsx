@@ -9,7 +9,14 @@ import { useTranslation } from "react-i18next";
 import useAuthorized from "@/app/(dashboard)/hooks/useAuthorized";
 import useCan from "@/app/(dashboard)/hooks/useCan";
 import { MetricCard } from "@/components/GuardrailsMonitor/MetricCard";
-import { formatDate, getGuardrailsList, getGuardrailsUsageLogs, uiSpendLogsCall } from "@/components/networking";
+import {
+  formatDate,
+  getCodeAuditOverview,
+  getCodeAuditRuns,
+  getGuardrailsList,
+  type CodeAuditRun,
+  uiSpendLogsCall,
+} from "@/components/networking";
 import type { Guardrail } from "@/components/guardrails/types";
 import { LogDetailsDrawer } from "@/components/logs/detail";
 import type { LogEntry } from "@/components/logs/types";
@@ -25,32 +32,13 @@ import { uiHref } from "@/utils/uiHref";
 
 type AuditAction = "all" | "flagged" | "blocked" | "passed";
 
-interface CodeAuditLog {
-  id: string;
-  timestamp: string;
-  action: Exclude<AuditAction, "all">;
-  score: number | null;
-  latency_ms: number | null;
-  model: string | null;
-  input_snippet: string | null;
-  output_snippet: string | null;
-  reason: string | null;
-}
-
-interface CodeAuditLogsResponse {
-  logs: CodeAuditLog[];
-  total: number;
-  page: number;
-  page_size: number;
-}
-
 const isCodeAuditGuardrail = (guardrail: Guardrail): boolean =>
   guardrail.litellm_params.guardrail === "code_audit" ||
   (guardrail.litellm_params.guardrail === "custom_code" &&
     (guardrail.guardrail_name ?? "").toLowerCase().includes("code-audit"));
 
 const actionStyle: Record<
-  Exclude<AuditAction, "all">,
+  CodeAuditRun["audit_status"],
   { icon: typeof CheckCircle2; className: string; iconClassName: string }
 > = {
   flagged: {
@@ -67,6 +55,16 @@ const actionStyle: Record<
     icon: CheckCircle2,
     className: "border-success/20 bg-success/10 text-success",
     iconClassName: "text-success",
+  },
+  failed: {
+    icon: XCircle,
+    className: "border-destructive/20 bg-destructive/10 text-destructive",
+    iconClassName: "text-destructive",
+  },
+  not_run: {
+    icon: ShieldAlert,
+    className: "border-border bg-muted text-muted-foreground",
+    iconClassName: "text-muted-foreground",
   },
 };
 
@@ -113,17 +111,28 @@ export default function CodeAuditPage() {
     codeAuditGuardrails[0] ??
     null;
 
-  const logsQuery = useQuery({
-    queryKey: ["codeAuditLogs", activeGuardrail?.guardrail_id, startDate, endDate],
+  const overviewQuery = useQuery({
+    queryKey: ["codeAuditOverview", activeGuardrail?.guardrail_name, startDate, endDate],
     queryFn: async () =>
-      (await getGuardrailsUsageLogs(accessToken as string, {
-        guardrailId: activeGuardrail?.guardrail_id,
+      getCodeAuditOverview(accessToken as string, {
+        guardrailName: activeGuardrail?.guardrail_name,
+        startDate,
+        endDate,
+      }),
+    enabled: Boolean(accessToken && activeGuardrail?.guardrail_name),
+  });
+
+  const runsQuery = useQuery({
+    queryKey: ["codeAuditRuns", activeGuardrail?.guardrail_name, startDate, endDate],
+    queryFn: async () =>
+      getCodeAuditRuns(accessToken as string, {
+        guardrailName: activeGuardrail?.guardrail_name,
         page: 1,
         pageSize: 100,
         startDate,
         endDate,
-      })) as CodeAuditLogsResponse,
-    enabled: Boolean(accessToken && activeGuardrail?.guardrail_id),
+      }),
+    enabled: Boolean(accessToken && activeGuardrail?.guardrail_name),
   });
 
   const logResponse = useQuery({
@@ -143,25 +152,23 @@ export default function CodeAuditPage() {
     enabled: Boolean(accessToken && selectedRequestId && drawerOpen),
   });
 
-  const logs = useMemo(() => logsQuery.data?.logs ?? [], [logsQuery.data]);
-  const counts = useMemo(
-    () => ({
-      flagged: logs.filter((log) => log.action === "flagged").length,
-      blocked: logs.filter((log) => log.action === "blocked").length,
-      passed: logs.filter((log) => log.action === "passed").length,
-    }),
-    [logs],
-  );
+  const runs = useMemo(() => runsQuery.data?.runs ?? [], [runsQuery.data]);
+  const counts = overviewQuery.data ?? {
+    total_runs: 0,
+    flagged_runs: 0,
+    blocked_runs: 0,
+    passed_runs: 0,
+  };
   const visibleLogs = useMemo(
-    () => (activeAction === "all" ? logs : logs.filter((log) => log.action === activeAction)),
-    [activeAction, logs],
+    () => (activeAction === "all" ? runs : runs.filter((run) => run.audit_status === activeAction)),
+    [activeAction, runs],
   );
 
   if (!canViewGuardrailUsage) {
     return <AdminOnlyNotice pageTitle={t("codeAudit.title")} />;
   }
 
-  const isLoading = guardrailsQuery.isLoading || logsQuery.isLoading;
+  const isLoading = guardrailsQuery.isLoading || overviewQuery.isLoading || runsQuery.isLoading;
   const hasGuardrails = codeAuditGuardrails.length > 0;
 
   return (
@@ -227,22 +234,22 @@ export default function CodeAuditPage() {
         ) : (
           <>
             <div className="mt-6 grid gap-4 md:grid-cols-4">
-              <MetricCard label={t("codeAudit.metrics.scanned")} value={logs.length} />
+              <MetricCard label={t("codeAudit.metrics.scanned")} value={counts.total_runs} />
               <MetricCard
                 label={t("codeAudit.metrics.flagged")}
-                value={counts.flagged}
+                value={counts.flagged_runs}
                 valueColor="text-warning"
                 icon={<AlertTriangle />}
               />
               <MetricCard
                 label={t("codeAudit.metrics.blocked")}
-                value={counts.blocked}
+                value={counts.blocked_runs}
                 valueColor="text-destructive"
                 icon={<XCircle />}
               />
               <MetricCard
                 label={t("codeAudit.metrics.passed")}
-                value={counts.passed}
+                value={counts.passed_runs}
                 valueColor="text-success"
                 icon={<CheckCircle2 />}
               />
@@ -252,7 +259,7 @@ export default function CodeAuditPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
                 <div>
                   <h2 className="text-base font-semibold text-foreground">{t("codeAudit.findings")}</h2>
-                  <p className="text-xs text-muted-foreground">{t("codeAudit.recentCount", { count: logs.length })}</p>
+                  <p className="text-xs text-muted-foreground">{t("codeAudit.recentCount", { count: runs.length })}</p>
                 </div>
                 <div className="flex gap-1">
                   {(["all", "flagged", "blocked", "passed"] as const).map((action) => (
@@ -268,22 +275,22 @@ export default function CodeAuditPage() {
                 </div>
               </div>
 
-              {logsQuery.isError ? (
+              {runsQuery.isError ? (
                 <p className="p-6 text-sm text-destructive">{t("codeAudit.loadFailed")}</p>
               ) : visibleLogs.length === 0 ? (
                 <p className="p-8 text-center text-sm text-muted-foreground">{t("codeAudit.noFindings")}</p>
               ) : (
                 <div className="divide-y divide-border">
-                  {visibleLogs.map((log) => {
-                    const style = actionStyle[log.action];
+                  {visibleLogs.map((run) => {
+                    const style = actionStyle[run.audit_status];
                     const Icon = style.icon;
                     return (
                       <button
-                        key={log.id}
+                        key={run.request_id}
                         type="button"
                         className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-accent"
                         onClick={() => {
-                          setSelectedRequestId(log.id);
+                          setSelectedRequestId(run.request_id);
                           setDrawerOpen(true);
                         }}
                       >
@@ -291,15 +298,24 @@ export default function CodeAuditPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className={`rounded-sm border px-2 py-0.5 text-xs font-medium ${style.className}`}>
-                              {t(`codeAudit.actions.${log.action}`)}
+                              {t(`codeAudit.actions.${run.audit_status}`, {
+                                defaultValue: run.audit_status,
+                              })}
                             </span>
                             <span className="text-xs text-muted-foreground">
-                              {new Date(log.timestamp).toLocaleString()}
+                              {new Date(run.timestamp).toLocaleString()}
                             </span>
-                            {log.model && <span className="text-xs text-muted-foreground">{log.model}</span>}
+                            {run.model && <span className="text-xs text-muted-foreground">{run.model}</span>}
+                            {run.finding_count > 0 && (
+                              <span className="text-xs text-muted-foreground">
+                                {t("codeAudit.findingCount", { count: run.finding_count })}
+                              </span>
+                            )}
                           </div>
-                          <p className="mt-1 truncate text-sm text-foreground">{log.input_snippet ?? "—"}</p>
-                          <p className="mt-1 truncate text-xs text-muted-foreground">{log.reason ?? "—"}</p>
+                          <p className="mt-1 truncate text-sm text-foreground">{run.primary_rule_id ?? "—"}</p>
+                          <p className="mt-1 truncate text-xs text-muted-foreground">
+                            {run.primary_severity ? `${run.primary_severity} · ${run.request_id}` : run.request_id}
+                          </p>
                         </div>
                       </button>
                     );
