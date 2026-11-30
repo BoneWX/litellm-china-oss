@@ -23,12 +23,6 @@ vi.mock("@/components/logs/request/RequestLogsPanel", () => ({
   },
 }));
 
-vi.mock("@/components/logs/audit/AuditLogsPanel", () => ({
-  default: function AuditLogsPanelMock({ isActive }: { isActive: boolean }) {
-    return <div data-testid="audit-logs-panel">{isActive ? "active" : "inactive"}</div>;
-  },
-}));
-
 vi.mock("@/components/DeletedKeysPage/DeletedKeysPage", () => ({
   default: function DeletedKeysPageMock() {
     return <div data-testid="deleted-keys-page" />;
@@ -65,12 +59,13 @@ describe("LogsPage", () => {
     useOrganizationsMock.mockReturnValue({ data: [] });
   });
 
-  it("keeps request and audit logs here", () => {
+  it("keeps request and deletion logs here", () => {
     renderAs("Admin");
 
-    for (const label of ["Request Logs", "Audit Logs", "Deleted Keys", "Deleted Teams"]) {
+    for (const label of ["Request Logs", "Deleted Keys", "Deleted Teams"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
+    expect(screen.queryByRole("tab", { name: "Audit Logs" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Agent Traces/ })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Request Logs" })).toHaveAttribute("aria-selected", "true");
   });
@@ -81,14 +76,14 @@ describe("LogsPage", () => {
 
     expect(screen.getByTestId("request-logs-panel")).toHaveTextContent("active");
 
-    await user.click(screen.getByRole("tab", { name: "Audit Logs" }));
+    await user.click(screen.getByRole("tab", { name: "Deleted Teams" }));
 
-    expect(await screen.findByTestId("audit-logs-panel")).toHaveTextContent("active");
+    expect(await screen.findByTestId("deleted-teams-page")).toBeInTheDocument();
     expect(screen.getByTestId("request-logs-panel")).toHaveTextContent("inactive");
   });
 
   describe("admin-only tabs", () => {
-    it.each(["Internal User", "Internal Viewer"])("hides Audit Logs and Deleted Teams from %s", (role) => {
+    it.each(["Internal User", "Internal Viewer"])("hides Deleted Teams from %s", (role) => {
       renderAs(role);
 
       expect(screen.getByRole("tab", { name: "Request Logs" })).toBeInTheDocument();
@@ -100,7 +95,6 @@ describe("LogsPage", () => {
     it("never mounts the panels that call the admin-only endpoints for an internal user", () => {
       renderAs("Internal User");
 
-      expect(screen.queryByTestId("audit-logs-panel")).not.toBeInTheDocument();
       expect(screen.queryByTestId("deleted-teams-page")).not.toBeInTheDocument();
       expect(screen.getByTestId("deleted-keys-page")).toBeInTheDocument();
     });
@@ -114,11 +108,11 @@ describe("LogsPage", () => {
       expect(screen.getByTestId("deleted-teams-page")).toBeInTheDocument();
     });
 
-    it("does not hand an org admin the Audit Logs tab, which the backend still refuses them", () => {
+    it("does not render the retired enterprise Audit Logs tab", () => {
       renderAs("Internal User", ORG_ADMIN_MEMBERSHIPS);
 
       expect(tabNames()).toEqual(["Request Logs", "Deleted Keys", "Deleted Teams"]);
-      expect(screen.queryByTestId("audit-logs-panel")).not.toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: "Audit Logs" })).not.toBeInTheDocument();
     });
 
     it("keeps an internal user in the same org without an org_admin membership at two tabs", () => {
@@ -151,17 +145,15 @@ describe("LogsPage", () => {
 
       await user.click(screen.getByRole("tab", { name: "Deleted Keys" }));
 
-      expect(screen.getByTestId("audit-logs-panel")).toHaveTextContent("inactive");
       expect(screen.getByTestId("request-logs-panel")).toHaveTextContent("inactive");
     });
 
-    it("keeps the audit panel inert when an admin selects the last tab", async () => {
+    it("renders the deleted teams panel when an admin selects the last tab", async () => {
       const user = userEvent.setup();
       renderAs("Admin");
 
       await user.click(screen.getByRole("tab", { name: "Deleted Teams" }));
 
-      expect(screen.getByTestId("audit-logs-panel")).toHaveTextContent("inactive");
       expect(screen.getByTestId("deleted-teams-page")).toBeInTheDocument();
     });
 
@@ -185,7 +177,7 @@ describe("LogsPage", () => {
       useAuthorizedMock.mockReturnValue({ ...defaultProps, userId: defaultProps.userID, accessToken: null });
       renderWithProviders(<LogsPage />);
 
-      expect(screen.getByRole("status", { name: "Loading" })).toHaveAttribute("aria-busy", "true");
+      expect(screen.getByRole("status", { name: "Loading logs" })).toHaveAttribute("aria-busy", "true");
       expect(screen.queryByRole("tab", { name: "Request Logs" })).not.toBeInTheDocument();
     });
 

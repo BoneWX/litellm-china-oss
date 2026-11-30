@@ -32,6 +32,7 @@ import {
   Building2,
   Boxes,
   ChevronRight,
+  ClipboardCheck,
   Code2,
   Database,
   ExternalLink,
@@ -81,7 +82,7 @@ import {
 import BetaBadge from "./BetaBadge";
 import SidebarAccountMenu from "./SidebarAccountMenu/SidebarAccountMenu";
 import SidebarUsageCard from "./SidebarUsageCard";
-import { routeSegmentForPathname, uiHref } from "@/utils/uiHref";
+import { routePathForPathname, uiHref } from "@/utils/uiHref";
 import i18n from "@/i18n/i18n";
 
 const ICON = { strokeWidth: 1.75 } as const;
@@ -224,6 +225,8 @@ const ITEM_TRANSLATION_KEYS = {
   "cost-optimization": "navigation.items.costOptimization",
   logs: "navigation.items.logs",
   "guardrails-monitor": "navigation.items.guardrailsMonitor",
+  audit: "navigation.items.audit",
+  "code-audit": "navigation.items.codeAudit",
   teams: "navigation.items.teams",
   projects: "navigation.items.projects",
   users: "navigation.items.users",
@@ -360,6 +363,21 @@ const menuGroups: MenuGroup[] = [
         icon: <HeartPulse {...ICON} />,
         roles: rolesWithCapability("viewGuardrailUsage"),
       },
+      {
+        key: "audit",
+        page: "audit",
+        label: "Audit",
+        icon: <ClipboardCheck {...ICON} />,
+        children: [
+          {
+            key: "code-audit",
+            page: "audit/code",
+            label: "Code Audit",
+            icon: <Code2 {...ICON} />,
+            roles: [...all_admin_roles, ...internalUserRoles],
+          },
+        ],
+      },
     ],
   },
   {
@@ -492,7 +510,9 @@ const HOME_ROUTE = "home";
 
 export const routeOf = (item: MenuItem): string => item.route ?? item.page;
 
-const routeForPathname = (pathname: string): string => routeSegmentForPathname(pathname) || HOME_ROUTE;
+const routeForPathname = (pathname: string): string => routePathForPathname(pathname) || HOME_ROUTE;
+
+const fallbackRoute = (route: string): string => route.split("/")[0] || HOME_ROUTE;
 
 const findParentKey = (route: string): string | null => {
   for (const group of menuGroups) {
@@ -500,7 +520,7 @@ const findParentKey = (route: string): string | null => {
       if (item.children?.some((c) => routeOf(c) === route)) return item.key;
     }
   }
-  return null;
+  return route.includes("/") ? findParentKey(fallbackRoute(route)) : null;
 };
 
 const findMenuItemKey = (route: string): string => {
@@ -511,7 +531,7 @@ const findMenuItemKey = (route: string): string => {
       if (child) return child.key;
     }
   }
-  return HOME_ROUTE;
+  return route.includes("/") ? findMenuItemKey(fallbackRoute(route)) : HOME_ROUTE;
 };
 
 export const sectionText = (groupLabel: string): string => {
@@ -544,6 +564,7 @@ export const getBreadcrumb = (pathname: string): { section: string | null; title
       if (child) return { section, title: labelText(child) };
     }
   }
+  if (route.includes("/")) return getBreadcrumb(`/${fallbackRoute(route)}`);
   return { section: null, title: prettify(route) };
 };
 

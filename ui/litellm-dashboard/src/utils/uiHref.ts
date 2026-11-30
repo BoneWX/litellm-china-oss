@@ -21,3 +21,10 @@ export function routeSegmentForPathname(pathname: string): string {
   const relative = pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
   return relative.replace(/^\/+/, "").split("/")[0];
 }
+
+/** Full route under the UI base, e.g. "/ui/audit/code/" -> "audit/code". */
+export function routePathForPathname(pathname: string): string {
+  const base = uiBase();
+  const relative = pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
+  return relative.replace(/^\/+|\/+$/g, "");
+}

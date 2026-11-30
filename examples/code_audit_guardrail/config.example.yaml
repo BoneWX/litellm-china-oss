@@ -1,0 +1,28 @@
+model_list:
+  - model_name: code-audit-model
+    litellm_params:
+      model: openai/deepseek-flash
+      api_key: os.environ/OPENAI_API_KEY
+      api_base: os.environ/OPENAI_BASE_URL
+
+guardrails:
+  - guardrail_name: code-audit
+    litellm_params:
+      guardrail: code_audit
+      mode: [pre_call, post_call]
+      default_on: true
+      code_audit_action: flag
+
+  - guardrail_name: secret-redaction
+    litellm_params:
+      guardrail: secret_redaction
+      mode: [pre_call, post_call]
+      default_on: true
+      secret_redaction_action: redact
+      secret_types:
+        - private_key
+        - aws_access_key
+        - github_token
+        - google_api_key
+        - stripe_secret_key
+        - slack_token

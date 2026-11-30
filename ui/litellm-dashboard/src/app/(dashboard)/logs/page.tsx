@@ -5,19 +5,17 @@ import useAuthorized from "@/app/(dashboard)/hooks/useAuthorized";
 import useCan from "@/app/(dashboard)/hooks/useCan";
 import DeletedKeysPage from "@/components/DeletedKeysPage/DeletedKeysPage";
 import DeletedTeamsPage from "@/components/DeletedTeamsPage/DeletedTeamsPage";
-import AuditLogsPanel from "@/components/logs/audit/AuditLogsPanel";
 import RequestLogsPanel from "@/components/logs/request/RequestLogsPanel";
 import { Page, PageTabs, PageTabsList, PageTabsTrigger, PageTabsContent } from "@/components/shared/Page";
 import { UiLoadingSpinner } from "@/components/ui/ui-loading-spinner";
 import { useTranslation } from "react-i18next";
 
-type LogsTab = "request logs" | "audit logs" | "deleted keys" | "deleted teams";
+type LogsTab = "request logs" | "deleted keys" | "deleted teams";
 
 export default function LogsPage() {
   const { t } = useTranslation();
-  const { accessToken, userRole, userId, token, premiumUser } = useAuthorized();
+  const { accessToken, userRole, userId, token } = useAuthorized();
   const [activeTab, setActiveTab] = useState<LogsTab>("request logs");
-  const canViewAuditLogs = useCan("viewAuditLogs");
   const canViewDeletedTeams = useCan("viewDeletedTeams");
 
   const credentialsPending = !accessToken || !token;
@@ -41,7 +39,6 @@ export default function LogsPage() {
       <PageTabs value={activeTab} onValueChange={(value: LogsTab) => setActiveTab(value)}>
         <PageTabsList>
           <PageTabsTrigger value="request logs">{t("logsPage.tabs.requestLogs")}</PageTabsTrigger>
-          {canViewAuditLogs && <PageTabsTrigger value="audit logs">{t("logsPage.tabs.auditLogs")}</PageTabsTrigger>}
           <PageTabsTrigger value="deleted keys">{t("logsPage.tabs.deletedKeys")}</PageTabsTrigger>
           {canViewDeletedTeams && (
             <PageTabsTrigger value="deleted teams">{t("logsPage.tabs.deletedTeams")}</PageTabsTrigger>
@@ -57,18 +54,6 @@ export default function LogsPage() {
             isActive={activeTab === "request logs"}
           />
         </PageTabsContent>
-        {canViewAuditLogs && (
-          <PageTabsContent value="audit logs" keepMounted>
-            <AuditLogsPanel
-              accessToken={accessToken}
-              token={token}
-              userRole={userRole}
-              userID={userId}
-              premiumUser={premiumUser ?? false}
-              isActive={activeTab === "audit logs"}
-            />
-          </PageTabsContent>
-        )}
         <PageTabsContent value="deleted keys" keepMounted>
           <DeletedKeysPage />
         </PageTabsContent>

@@ -157,6 +157,18 @@ export const GUARDRAIL_PRESETS: Record<string, GuardrailPreset> = {
     mode: "pre_call",
     defaultOn: false,
   },
+  code_audit: {
+    provider: "CodeAudit",
+    guardrailNameSuggestion: "Code Audit",
+    mode: "pre_call",
+    defaultOn: false,
+  },
+  secret_redaction: {
+    provider: "SecretRedaction",
+    guardrailNameSuggestion: "Secret Redaction",
+    mode: ["pre_call", "post_call"],
+    defaultOn: false,
+  },
   cf_competitor_intent: {
     provider: "LitellmContentFilter",
     guardrailNameSuggestion: "Competitor Name Blocking",

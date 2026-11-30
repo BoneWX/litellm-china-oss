@@ -4828,6 +4828,14 @@
     },
     "gardenCatalog": {
       "contentFilter": {
+        "codeAudit": {
+          "name": "Code Audit",
+          "description": "Find dynamic execution, command injection, unsafe deserialization, disabled TLS verification, and SQL injection patterns."
+        },
+        "secretRedaction": {
+          "name": "Secret Redaction",
+          "description": "Detect common credentials and replace them with safe markers or block the request."
+        },
         "deniedFinancial": {
           "name": "Denied Financial Advice",
           "description": "Detects requests for personalized financial advice, investment recommendations, or financial planning."
@@ -5374,6 +5382,7 @@
         "result": {
           "allowed": "Allowed",
           "blocked": "Blocked:",
+          "flagged": "Flagged:",
           "modified": "Modified",
           "unknownAction": "Unknown"
         },
@@ -5435,7 +5444,8 @@
         "redactEmail": "Redact Emails",
         "blockSql": "Block SQL Injection",
         "validateJson": "Validate JSON",
-        "externalApi": "External API Check (async)"
+        "externalApi": "External API Check (async)",
+        "codeAudit": "Code Audit Precheck"
       },
       "modes": {
         "preCall": "pre_call (Request)",

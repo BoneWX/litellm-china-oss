@@ -328,6 +328,30 @@ export const LITELLM_CONTENT_FILTER_CARDS: GuardrailCardInfo[] = [
     tags: ["Code", "Safety", "Prompt Injection"],
   },
   {
+    id: "code_audit",
+    name: "Code Audit",
+    nameKey: "guardrails.gardenCatalog.contentFilter.codeAudit.name",
+    description:
+      "Find dynamic execution, command injection, unsafe deserialization, disabled TLS verification, and SQL injection patterns. Findings can be logged or blocked.",
+    descriptionKey: "guardrails.gardenCatalog.contentFilter.codeAudit.description",
+    category: "litellm",
+    subcategoryKey: "guardrails.gardenCatalog.subcategories.codeSafety",
+    logo: litellmContentFilterLogo,
+    tags: ["Code", "Security", "Monitoring"],
+  },
+  {
+    id: "secret_redaction",
+    name: "Secret Redaction",
+    nameKey: "guardrails.gardenCatalog.contentFilter.secretRedaction.name",
+    description:
+      "Detect common credentials in requests and responses, then replace them with safe markers or block the request.",
+    descriptionKey: "guardrails.gardenCatalog.contentFilter.secretRedaction.description",
+    category: "litellm",
+    subcategoryKey: "guardrails.gardenCatalog.subcategories.patterns",
+    logo: litellmContentFilterLogo,
+    tags: ["Secrets", "Redaction", "Data Protection"],
+  },
+  {
     id: "cf_competitor_intent",
     name: "Competitor Name Blocking",
     nameKey: "guardrails.gardenCatalog.contentFilter.competitorIntent.name",

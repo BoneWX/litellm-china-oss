@@ -5872,8 +5872,9 @@ interface TestCustomCodeGuardrailRequest {
 interface TestCustomCodeGuardrailResponse {
   success: boolean;
   result?: {
-    action: "allow" | "block" | "modify";
+    action: "allow" | "block" | "flag" | "modify";
     reason?: string;
+    metadata?: Record<string, unknown>;
     texts?: string[];
     images?: string[];
     tool_calls?: Record<string, any>[];

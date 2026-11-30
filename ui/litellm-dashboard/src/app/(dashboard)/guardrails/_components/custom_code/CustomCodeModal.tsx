@@ -1,6 +1,16 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { CheckCircle2, ChevronRight, Code, ExternalLink, PlayCircle, Save, Users, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  Code,
+  ExternalLink,
+  PlayCircle,
+  Save,
+  Users,
+  XCircle,
+} from "lucide-react";
 import { createGuardrailCall, updateGuardrailCall, testCustomCodeGuardrail } from "@/components/networking";
 import { toast } from "@/lib/toast";
 import { loggingOnlyContinueFromParams, loggingOnlyScopeToChoice } from "../guardrail_info_helpers";
@@ -68,6 +78,96 @@ export interface EditGuardrailData {
     [key: string]: any;
   };
 }
+
+interface TestResult {
+  action?: string;
+  error?: string;
+  error_type?: string;
+  metadata?: Record<string, unknown>;
+  reason?: string;
+  texts?: string[];
+}
+
+interface CustomCodeTestInput {
+  texts: string[];
+  images?: string[];
+  tools?: Record<string, unknown>[];
+  tool_calls?: Record<string, unknown>[];
+  structured_messages?: Record<string, unknown>[];
+  model?: string;
+}
+
+const getTestInputType = (modes: string[]): "request" | "response" => {
+  if (modes.some((mode) => mode === "pre_call" || mode === "pre_mcp_call")) {
+    return "request";
+  }
+  if (modes.some((mode) => mode === "post_call" || mode === "post_mcp_call")) {
+    return "response";
+  }
+  return "request";
+};
+
+const TestResultDisplay: React.FC<{ result: TestResult }> = ({ result }) => {
+  const { t } = useTranslation();
+
+  if (result.error) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-destructive">
+        <XCircle className="size-4" />
+        <span>
+          {result.error_type && <span className="font-medium">[{result.error_type}] </span>}
+          {result.error}
+        </span>
+      </div>
+    );
+  }
+
+  switch (result.action) {
+    case "allow":
+      return (
+        <div className="flex items-center gap-2 text-sm text-success">
+          <CheckCircle2 className="size-4" />
+          {` ${t("guardrails.customCode.test.result.allowed")}`}
+        </div>
+      );
+    case "block":
+      return (
+        <div className="flex items-center gap-2 text-sm text-warning">
+          <XCircle className="size-4" />
+          {` ${t("guardrails.customCode.test.result.blocked")} `}
+          {result.reason}
+        </div>
+      );
+    case "flag":
+      return (
+        <div className="flex items-center gap-2 text-sm text-warning">
+          <AlertTriangle className="size-4" />
+          {` ${t("guardrails.customCode.test.result.flagged")} `}
+          {result.reason}
+        </div>
+      );
+    case "modify":
+      return (
+        <div className="flex items-center gap-2 text-sm text-info">
+          <CheckCircle2 className="size-4" />
+          {` ${t("guardrails.customCode.test.result.modified")}`}
+          {result.texts && result.texts.length > 0 && (
+            <span className="ml-1 text-xs text-muted-foreground">
+              -&gt; {result.texts[0].substring(0, 50)}
+              {result.texts[0].length > 50 ? "..." : ""}
+            </span>
+          )}
+        </div>
+      );
+    default:
+      return (
+        <div className="flex items-center gap-2 text-sm text-info">
+          <CheckCircle2 className="size-4" />
+          {result.action || t("guardrails.customCode.test.result.unknownAction")}
+        </div>
+      );
+  }
+};
 
 interface CustomCodeModalProps {
   visible: boolean;
@@ -185,7 +285,7 @@ const CustomCodeModal: React.FC<CustomCodeModalProps> = ({ visible, onClose, onS
   };
 
   const [testInput, setTestInput] = useState(JSON.stringify(TEST_INPUT_EXAMPLES.pre_call.data, null, 2));
-  const [testResult, setTestResult] = useState<any>(null);
+  const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [copiedPrimitive, setCopiedPrimitive] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -367,7 +467,7 @@ const CustomCodeModal: React.FC<CustomCodeModalProps> = ({ visible, onClose, onS
 
     try {
       // Parse test input JSON
-      let parsedInput;
+      let parsedInput: CustomCodeTestInput;
       try {
         parsedInput = JSON.parse(testInput);
       } catch (e) {
@@ -377,28 +477,24 @@ const CustomCodeModal: React.FC<CustomCodeModalProps> = ({ visible, onClose, onS
       }
 
       // Ensure texts array exists
-      if (!parsedInput.texts) {
+      if (!Array.isArray(parsedInput.texts)) {
         parsedInput.texts = [];
       }
 
       // Use first request-like or response-like mode for test input_type
-      const requestModes = ["pre_call", "pre_mcp_call"];
-      const responseModes = ["post_call", "post_mcp_call"];
-      const testInputType: "request" | "response" = mode.some((m) => requestModes.includes(m))
-        ? "request"
-        : mode.some((m) => responseModes.includes(m))
-          ? "response"
-          : "request";
-
-      const response = await testCustomCodeGuardrail(accessToken, {
+      const testInputType = getTestInputType(mode);
+      const testRequestData = {
+        model: "test-model",
+        metadata: {},
+      };
+      const testPayload = {
         custom_code: code,
         test_input: parsedInput,
         input_type: testInputType,
-        request_data: {
-          model: "test-model",
-          metadata: {},
-        },
-      });
+        request_data: testRequestData,
+      };
+
+      const response = await testCustomCodeGuardrail(accessToken, testPayload);
 
       if (response.success && response.result) {
         setTestResult(response.result);
@@ -719,56 +815,7 @@ const CustomCodeModal: React.FC<CustomCodeModalProps> = ({ visible, onClose, onS
                       {isTesting ? <UiLoadingSpinner className="size-4" /> : <PlayCircle />}
                       {isTesting ? t("guardrails.customCode.test.running") : t("guardrails.customCode.test.run")}
                     </Button>
-                    {testResult && (
-                      <div
-                        className={`flex items-center gap-2 text-sm ${
-                          testResult.error
-                            ? "text-destructive"
-                            : testResult.action === "allow"
-                              ? "text-success"
-                              : testResult.action === "block"
-                                ? "text-warning"
-                                : "text-info"
-                        }`}
-                      >
-                        {testResult.error ? (
-                          <>
-                            <XCircle className="size-4" />
-                            <span>
-                              {testResult.error_type && <span className="font-medium">[{testResult.error_type}] </span>}
-                              {testResult.error}
-                            </span>
-                          </>
-                        ) : testResult.action === "allow" ? (
-                          <>
-                            <CheckCircle2 className="size-4" />
-                            {` ${t("guardrails.customCode.test.result.allowed")}`}
-                          </>
-                        ) : testResult.action === "block" ? (
-                          <>
-                            <XCircle className="size-4" />
-                            {` ${t("guardrails.customCode.test.result.blocked")} `}
-                            {testResult.reason}
-                          </>
-                        ) : testResult.action === "modify" ? (
-                          <>
-                            <CheckCircle2 className="size-4" />
-                            {` ${t("guardrails.customCode.test.result.modified")}`}
-                            {testResult.texts && testResult.texts.length > 0 && (
-                              <span className="ml-1 text-xs text-muted-foreground">
-                                -&gt; {testResult.texts[0].substring(0, 50)}
-                                {testResult.texts[0].length > 50 ? "..." : ""}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="size-4" />{" "}
-                            {testResult.action || t("guardrails.customCode.test.result.unknownAction")}
-                          </>
-                        )}
-                      </div>
-                    )}
+                    {testResult && <TestResultDisplay result={testResult} />}
                   </div>
                 </div>
               </CollapsibleContent>
