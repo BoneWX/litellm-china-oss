@@ -11,6 +11,18 @@
     "recentCount": "最近 {{count}} 条审计记录",
     "loadFailed": "代码审计记录加载失败。",
     "noFindings": "当前筛选条件下没有记录。",
+    "rules": {
+      "help": "查看审计规则",
+      "title": "会触发告警的代码模式",
+      "items": {
+        "dynamicCodeExecution": "动态执行：eval()、exec()、new Function()、Runtime.exec()",
+        "shellExecution": "命令执行：shell=True、os.system()、child_process.exec/spawn()",
+        "unsafeDeserialization": "不安全反序列化：pickle.loads()、yaml.load()、ObjectInputStream、readObject()",
+        "tlsVerificationDisabled": "关闭 TLS 校验：verify=False、rejectUnauthorized:false、InsecureSkipVerify:true",
+        "possibleSqlInjection": "通过 f-string 或字符串拼接动态构造 SQL"
+      },
+      "note": "任一启用规则命中就会标记为已告警。告警不会阻断模型请求。"
+    },
     "metrics": {
       "scanned": "已检查请求",
       "flagged": "已告警",
