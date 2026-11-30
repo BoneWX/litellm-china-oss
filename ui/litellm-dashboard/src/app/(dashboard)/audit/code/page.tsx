@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, FileSearch, ShieldAlert, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleHelp, FileSearch, ShieldAlert, XCircle } from "lucide-react";
 import moment from "moment";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -19,6 +19,7 @@ import { Page } from "@/components/shared/Page";
 import { PageHeader, PageHeaderControls, PageHeaderDescription, PageHeaderTitle } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import { UiLoadingSpinner } from "@/components/ui/ui-loading-spinner";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { uiHref } from "@/utils/uiHref";
 
 type AuditAction = "all" | "flagged" | "blocked" | "passed";
@@ -67,6 +68,14 @@ const actionStyle: Record<
     iconClassName: "text-success",
   },
 };
+
+const AUDIT_RULES = [
+  "dynamicCodeExecution",
+  "shellExecution",
+  "unsafeDeserialization",
+  "tlsVerificationDisabled",
+  "possibleSqlInjection",
+] as const;
 
 export default function CodeAuditPage() {
   const { t } = useTranslation();
@@ -153,22 +162,41 @@ export default function CodeAuditPage() {
           <PageHeaderTitle>
             <FileSearch />
             {t("codeAudit.title")}
+            <SimpleTooltip
+              width="500px"
+              content={
+                <div className="space-y-2">
+                  <p className="font-semibold">{t("codeAudit.rules.title")}</p>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {AUDIT_RULES.map((rule) => (
+                      <li key={rule}>{t(`codeAudit.rules.items.${rule}`)}</li>
+                    ))}
+                  </ul>
+                  <p className="opacity-80">{t("codeAudit.rules.note")}</p>
+                </div>
+              }
+            >
+              <CircleHelp aria-label={t("codeAudit.rules.help")} className="size-4 text-muted-foreground" />
+            </SimpleTooltip>
           </PageHeaderTitle>
           <PageHeaderDescription>{t("codeAudit.description")}</PageHeaderDescription>
           <PageHeaderControls>
             {hasGuardrails && (
-              <select
-                aria-label={t("codeAudit.guardrail")}
-                value={activeGuardrail?.guardrail_id ?? ""}
-                onChange={(event) => setSelectedGuardrailId(event.target.value)}
-                className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground"
-              >
-                {codeAuditGuardrails.map((guardrail: Guardrail) => (
-                  <option key={guardrail.guardrail_id} value={guardrail.guardrail_id}>
-                    {guardrail.guardrail_name ?? guardrail.guardrail_id}
-                  </option>
-                ))}
-              </select>
+              <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                {t("codeAudit.guardrail")}
+                <select
+                  aria-label={t("codeAudit.guardrail")}
+                  value={activeGuardrail?.guardrail_id ?? ""}
+                  onChange={(event) => setSelectedGuardrailId(event.target.value)}
+                  className="h-9 min-w-36 rounded-md border border-border bg-background px-3 text-sm font-normal text-foreground"
+                >
+                  {codeAuditGuardrails.map((guardrail: Guardrail) => (
+                    <option key={guardrail.guardrail_id} value={guardrail.guardrail_id}>
+                      {guardrail.guardrail_name ?? guardrail.guardrail_id}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
             <span className="text-xs text-muted-foreground">{t("codeAudit.window")}</span>
           </PageHeaderControls>

@@ -11,6 +11,18 @@
     "recentCount": "{{count}} recent audit records",
     "loadFailed": "Failed to load code audit records.",
     "noFindings": "No records match this filter.",
+    "rules": {
+      "help": "View audit rules",
+      "title": "Flagged code patterns",
+      "items": {
+        "dynamicCodeExecution": "Dynamic execution: eval(), exec(), new Function(), Runtime.exec()",
+        "shellExecution": "Shell execution: shell=True, os.system(), child_process.exec/spawn()",
+        "unsafeDeserialization": "Unsafe deserialization: pickle.loads(), yaml.load(), ObjectInputStream, readObject()",
+        "tlsVerificationDisabled": "Disabled TLS verification: verify=False, rejectUnauthorized:false, InsecureSkipVerify:true",
+        "possibleSqlInjection": "SQL assembled dynamically through f-strings or string concatenation"
+      },
+      "note": "A request is flagged when any enabled rule matches. Flagging does not block the model call."
+    },
     "metrics": {
       "scanned": "Scanned Requests",
       "flagged": "Flagged",

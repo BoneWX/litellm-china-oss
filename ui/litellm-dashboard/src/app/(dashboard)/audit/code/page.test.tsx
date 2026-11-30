@@ -83,7 +83,7 @@ describe("CodeAuditPage", () => {
   it("shows code audit metrics and findings", async () => {
     renderWithProviders(<CodeAuditPage />);
 
-    expect(await screen.findByRole("heading", { name: "Code Audit" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Code Audit/ })).toBeInTheDocument();
     expect(await screen.findByText("2")).toBeInTheDocument();
     expect(screen.getAllByText("Flagged").length).toBeGreaterThan(0);
     expect(await screen.findByText("return eval(command)")).toBeInTheDocument();
@@ -98,5 +98,16 @@ describe("CodeAuditPage", () => {
 
     expect(screen.queryByText("return eval(command)")).not.toBeInTheDocument();
     expect(await screen.findByText("def add(left, right):")).toBeInTheDocument();
+  });
+
+  it("shows the enabled audit rules in a tooltip", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<CodeAuditPage />);
+
+    await user.hover(await screen.findByLabelText("View audit rules"));
+
+    expect(await screen.findByText("Flagged code patterns")).toBeInTheDocument();
+    expect(screen.getByText(/Dynamic execution/)).toBeInTheDocument();
+    expect(screen.getByText(/Disabled TLS verification/)).toBeInTheDocument();
   });
 });
