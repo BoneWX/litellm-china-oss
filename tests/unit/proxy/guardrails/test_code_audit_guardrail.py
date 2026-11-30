@@ -25,6 +25,58 @@ async def test_code_audit_flags_risky_code_and_records_findings():
 
 
 @pytest.mark.asyncio
+async def test_code_audit_only_scans_latest_user_message():
+    request_data = {"metadata": {}}
+    guardrail = CodeAuditGuardrail(guardrail_name="code-audit", action="flag")
+
+    result = await guardrail.apply_guardrail(
+        inputs={
+            "texts": ["return eval(previous_input)", "def add(left, right):\n    return left + right"],
+            "structured_messages": [
+                {"role": "system", "content": "return eval(system_prompt)"},
+                {"role": "user", "content": "return eval(previous_input)"},
+                {"role": "assistant", "content": "return eval(assistant_history)"},
+                {"role": "tool", "content": "return eval(tool_history)"},
+                {"role": "user", "content": "def add(left, right):\n    return left + right"},
+            ],
+            "model": "test-model",
+        },
+        request_data=request_data,
+        input_type="request",
+    )
+
+    assert result["texts"][1] == "def add(left, right):\n    return left + right"
+    info = request_data["metadata"]["standard_logging_guardrail_information"][0]
+    assert info["guardrail_status"] == "success"
+    assert info["guardrail_response"]["findings"] == []
+
+
+@pytest.mark.asyncio
+async def test_code_audit_flags_latest_user_message_when_older_turns_are_clean():
+    request_data = {"metadata": {}}
+    guardrail = CodeAuditGuardrail(guardrail_name="code-audit", action="flag")
+
+    await guardrail.apply_guardrail(
+        inputs={
+            "texts": ["eval(previous_request)", "print('hello')"],
+            "structured_messages": [
+                {"role": "user", "content": "print('hello')"},
+                {"role": "assistant", "content": "Hello."},
+                {"role": "user", "content": "eval(latest_request)"},
+            ],
+            "model": "test-model",
+        },
+        request_data=request_data,
+        input_type="request",
+    )
+
+    info = request_data["metadata"]["standard_logging_guardrail_information"][0]
+    assert info["guardrail_status"] == "guardrail_flagged"
+    assert info["guardrail_response"]["findings"][0]["rule_id"] == "dynamic_code_execution"
+    assert info["guardrail_response"]["findings"][0]["location"] == "messages[2].content"
+
+
+@pytest.mark.asyncio
 async def test_secret_redaction_replaces_secret_and_records_redaction():
     secret = "AKIA1234567890ABCDEF"
     request_data = {"metadata": {}}

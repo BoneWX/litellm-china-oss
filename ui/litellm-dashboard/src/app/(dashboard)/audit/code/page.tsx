@@ -2,7 +2,6 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, CircleHelp, FileSearch, ShieldAlert, XCircle } from "lucide-react";
-import moment from "moment";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,10 +9,12 @@ import { useTranslation } from "react-i18next";
 import useAuthorized from "@/app/(dashboard)/hooks/useAuthorized";
 import useCan from "@/app/(dashboard)/hooks/useCan";
 import { MetricCard } from "@/components/GuardrailsMonitor/MetricCard";
-import { getGuardrailsList, getGuardrailsUsageLogs, uiSpendLogsCall } from "@/components/networking";
+import { formatDate, getGuardrailsList, getGuardrailsUsageLogs, uiSpendLogsCall } from "@/components/networking";
 import type { Guardrail } from "@/components/guardrails/types";
 import { LogDetailsDrawer } from "@/components/logs/detail";
 import type { LogEntry } from "@/components/logs/types";
+import AdvancedDatePicker from "@/components/shared/advanced_date_picker";
+import type { DateRangePickerValue } from "@/components/shared/date_picker_types";
 import { AdminOnlyNotice } from "@/components/shared/AdminOnlyNotice";
 import { Page } from "@/components/shared/Page";
 import { PageHeader, PageHeaderControls, PageHeaderDescription, PageHeaderTitle } from "@/components/shared/PageHeader";
@@ -77,6 +78,13 @@ const AUDIT_RULES = [
   "possibleSqlInjection",
 ] as const;
 
+const defaultDateRange = (): DateRangePickerValue => {
+  const to = new Date();
+  const from = new Date();
+  from.setDate(from.getDate() - 7);
+  return { from, to };
+};
+
 export default function CodeAuditPage() {
   const { t } = useTranslation();
   const { accessToken } = useAuthorized();
@@ -85,9 +93,10 @@ export default function CodeAuditPage() {
   const [activeAction, setActiveAction] = useState<AuditAction>("all");
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [dateValue, setDateValue] = useState<DateRangePickerValue>(defaultDateRange);
 
-  const endDate = moment().utc().format("YYYY-MM-DD");
-  const startDate = moment().utc().subtract(7, "days").format("YYYY-MM-DD");
+  const startDate = dateValue.from ? formatDate(dateValue.from) : "";
+  const endDate = dateValue.to ? formatDate(dateValue.to) : "";
 
   const guardrailsQuery = useQuery({
     queryKey: ["codeAuditGuardrails", accessToken],
@@ -198,7 +207,7 @@ export default function CodeAuditPage() {
                 </select>
               </label>
             )}
-            <span className="text-xs text-muted-foreground">{t("codeAudit.window")}</span>
+            <AdvancedDatePicker value={dateValue} onValueChange={setDateValue} label="" showTimeRange={false} />
           </PageHeaderControls>
         </PageHeader>
 
@@ -285,7 +294,7 @@ export default function CodeAuditPage() {
                               {t(`codeAudit.actions.${log.action}`)}
                             </span>
                             <span className="text-xs text-muted-foreground">
-                              {moment(log.timestamp).format("YYYY-MM-DD HH:mm:ss")}
+                              {new Date(log.timestamp).toLocaleString()}
                             </span>
                             {log.model && <span className="text-xs text-muted-foreground">{log.model}</span>}
                           </div>
