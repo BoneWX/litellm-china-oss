@@ -1,4 +1,5 @@
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Final, Literal, Optional
@@ -11,7 +12,9 @@ from litellm.integrations.custom_guardrail import (
     ModifyResponseException,
     log_guardrail_information,
 )
+from litellm.litellm_core_utils.prompt_templates.common_utils import convert_content_list_to_str
 from litellm.types.guardrails import GuardrailEventHooks
+from litellm.types.llms.openai import AllMessageValues
 from litellm.types.proxy.guardrails.guardrail_hooks.base import GuardrailConfigModel
 from litellm.types.proxy.guardrails.guardrail_hooks.code_audit import (
     CodeAuditFinding,
@@ -138,6 +141,32 @@ class CodeAuditGuardrail(CustomGuardrail):
             if rule.pattern.search(text)
         ]
 
+    @staticmethod
+    def _latest_user_text(messages: Sequence[AllMessageValues]) -> tuple[str, int] | None:
+        for index in range(len(messages) - 1, -1, -1):
+            message = messages[index]
+            if message.get("role") != "user":
+                continue
+            text = convert_content_list_to_str(message=message).strip()
+            if text:
+                return text, index
+        return None
+
+    def _texts_to_scan(
+        self,
+        inputs: GenericGuardrailAPIInputs,
+        input_type: Literal["request", "response"],
+    ) -> list[tuple[str, str]]:
+        if input_type == "request":
+            structured_messages = inputs.get("structured_messages")
+            if structured_messages:
+                latest_user = self._latest_user_text(structured_messages)
+                if latest_user is None:
+                    return []
+                text, index = latest_user
+                return [(text, f"messages[{index}].content")]
+        return [(text, f"texts[{index}]") for index, text in enumerate(inputs.get("texts", []))]
+
     def _record(
         self,
         request_data: dict[str, object],
@@ -175,8 +204,8 @@ class CodeAuditGuardrail(CustomGuardrail):
         started_at: Final = datetime.now()
         findings: Final[list[CodeAuditFinding]] = [
             finding
-            for index, text in enumerate(inputs.get("texts", []))
-            for finding in self._findings_for_text(text, f"texts[{index}]")
+            for text, location in self._texts_to_scan(inputs, input_type)
+            for finding in self._findings_for_text(text, location)
         ]
         status: GuardrailStatus = "guardrail_flagged" if findings else "success"
         try:

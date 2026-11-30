@@ -3,7 +3,6 @@
     "title": "Code Audit",
     "description": "Review risky code detected in model requests and inspect the corresponding request details.",
     "guardrail": "Code audit guardrail",
-    "window": "Last 7 days, latest 100 records",
     "emptyTitle": "No code audit guardrail configured",
     "emptyDescription": "Add the Code Audit guardrail from Guardrail Garden to start collecting findings.",
     "configure": "Configure guardrail",
