@@ -34,8 +34,6 @@ const jsonResponse = (body: unknown) => ({
 
 const requestedUrls = () => fetchMock.mock.calls.map(([url]) => String(url));
 
-const emptyAuditLogs = { audit_logs: [], total: 0, page: 1, page_size: 50, total_pages: 0 };
-
 const defaultProps = {
   accessToken: "sk-test",
   token: "jwt-test",
@@ -59,9 +57,6 @@ describe("LogsPage network access by role", () => {
     vi.clearAllMocks();
     useOrganizationsMock.mockReturnValue({ data: [] });
     fetchMock.mockImplementation(async (url: string) => {
-      if (String(url).includes("/audit")) {
-        return jsonResponse(emptyAuditLogs);
-      }
       if (String(url).includes("/v2/team/list")) {
         return jsonResponse({ teams: [] });
       }
@@ -95,8 +90,7 @@ describe("LogsPage network access by role", () => {
     expect(requestedUrls().filter((url) => url.includes("/audit"))).toEqual([]);
   });
 
-  it("fetches deleted teams and audit logs for an admin", async () => {
-    const user = userEvent.setup();
+  it("fetches deleted teams for an admin without requesting enterprise audit logs", async () => {
     renderAs("Admin");
 
     await waitFor(() =>
@@ -104,23 +98,16 @@ describe("LogsPage network access by role", () => {
     );
 
     expect(requestedUrls().filter((url) => url.includes("/audit"))).toEqual([]);
-
-    await user.click(screen.getByRole("tab", { name: "Audit Logs" }));
-
-    await waitFor(() => expect(requestedUrls().some((url) => url.includes("/audit"))).toBe(true));
   });
 
-  it("leaves the audit request unsent when an admin selects a tab after Audit Logs", async () => {
+  it("never renders the enterprise audit tab or requests its endpoint", async () => {
     const user = userEvent.setup();
     renderAs("Admin");
 
     await user.click(screen.getByRole("tab", { name: "Deleted Teams" }));
 
     expect(screen.getByRole("tab", { name: "Deleted Teams" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Audit Logs" })).not.toBeInTheDocument();
     expect(requestedUrls().filter((url) => url.includes("/audit"))).toEqual([]);
-
-    await user.click(screen.getByRole("tab", { name: "Audit Logs" }));
-
-    await waitFor(() => expect(requestedUrls().some((url) => url.includes("/audit"))).toBe(true));
   });
 });

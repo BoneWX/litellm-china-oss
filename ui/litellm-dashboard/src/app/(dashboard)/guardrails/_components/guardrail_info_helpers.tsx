@@ -84,6 +84,8 @@ export const guardrail_provider_map: Record<string, string> = {
   LitellmContentFilter: "litellm_content_filter",
   ToolPermission: "tool_permission",
   BlockCodeExecution: "block_code_execution",
+  CodeAudit: "code_audit",
+  SecretRedaction: "secret_redaction",
   Promptguard: "promptguard",
   LlmAsAJudge: "llm_as_a_judge",
   Xecguard: "xecguard",

@@ -45,6 +45,8 @@ describe("guardrail_info_helpers", () => {
       "LitellmContentFilter",
       "ToolPermission",
       "BlockCodeExecution",
+      "CodeAudit",
+      "SecretRedaction",
     ]);
     Object.keys(guardrail_provider_map).forEach((key) => {
       if (!staticKeys.has(key)) delete guardrail_provider_map[key];

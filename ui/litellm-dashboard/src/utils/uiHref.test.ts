@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setServerRootPath } from "@/lib/serverRootPath";
-import { routeSegmentForPathname, uiHref } from "./uiHref";
+import { routePathForPathname, routeSegmentForPathname, uiHref } from "./uiHref";
 
 afterEach(() => {
   setServerRootPath("/");
@@ -51,5 +51,17 @@ describe("routeSegmentForPathname", () => {
     vi.stubEnv("NODE_ENV", "development");
     expect(routeSegmentForPathname("/logs")).toBe("logs");
     expect(routeSegmentForPathname("/")).toBe("");
+  });
+});
+
+describe("routePathForPathname", () => {
+  it("keeps the full nested dashboard route", () => {
+    expect(routePathForPathname("/ui/audit/code")).toBe("audit/code");
+    expect(routePathForPathname("/ui/audit/code/")).toBe("audit/code");
+  });
+
+  it("supports non-root server paths", () => {
+    setServerRootPath("/team-x/");
+    expect(routePathForPathname("/team-x/ui/audit/code")).toBe("audit/code");
   });
 });

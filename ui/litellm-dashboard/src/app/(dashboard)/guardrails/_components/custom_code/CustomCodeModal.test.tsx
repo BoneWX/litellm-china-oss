@@ -174,6 +174,16 @@ describe("CustomCodeModal", () => {
     expect(await screen.findByDisplayValue(/SSN detected/)).toBeInTheDocument();
   });
 
+  it("should load the code audit template", async () => {
+    const user = userEvent.setup();
+    renderModal();
+
+    await user.click(screen.getByRole("combobox", { name: "Template" }));
+    await user.click(await screen.findByText("Code Audit Precheck"));
+
+    expect(await screen.findByDisplayValue(/Code security precheck found review items/)).toBeInTheDocument();
+  });
+
   it("should narrow the mode options to the typed search text", async () => {
     const user = userEvent.setup();
     renderModal();
@@ -381,6 +391,25 @@ describe("CustomCodeModal", () => {
 
     expect(await screen.findByText("boom")).toBeInTheDocument();
     expect(screen.getByText("[SyntaxError]")).toBeInTheDocument();
+  });
+
+  it("should display a flagged guardrail result", async () => {
+    const user = userEvent.setup();
+    mockTest.mockResolvedValue({
+      success: true,
+      result: {
+        action: "flag",
+        reason: "Code security precheck found review items",
+        metadata: { findings: ["shell_execution"] },
+      },
+    } as never);
+    renderModal();
+
+    await user.click(await screen.findByText("Test Your Guardrail"));
+    await user.click(await screen.findByRole("button", { name: /run test/i }));
+
+    expect(await screen.findByText(/Flagged:/)).toBeInTheDocument();
+    expect(screen.getByText(/Code security precheck found review items/)).toBeInTheDocument();
   });
 
   it("should cancel through the footer button", async () => {

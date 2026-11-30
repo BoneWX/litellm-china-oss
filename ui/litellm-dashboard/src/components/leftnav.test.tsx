@@ -668,6 +668,15 @@ describe("Sidebar (leftnav)", () => {
     expect(screen.getByRole("button", { name: "Tools" })).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("places Code Audit under the Observability audit group", () => {
+    navState.pathname = "/ui/audit/code";
+    renderWithProviders(<Sidebar {...defaultProps} />);
+
+    expect(screen.getByRole("link", { name: "Code Audit" })).toHaveAttribute("href", "/ui/audit/code");
+    expect(screen.getByRole("link", { name: "Code Audit" })).toHaveAttribute("data-active", "true");
+    expect(screen.getByRole("button", { name: "Audit" })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("links every leaf to its path route, including the ids that differ from their route", () => {
     renderWithProviders(<Sidebar {...defaultProps} />);
     act(() => {
@@ -738,6 +747,10 @@ describe("getBreadcrumb", () => {
   it("resolves routes whose segment differs from the sidebar page id", () => {
     expect(getBreadcrumb("/ui/models-and-endpoints")).toEqual({ section: "AI Gateway", title: "Models + Endpoints" });
     expect(getBreadcrumb("/ui/usage")).toEqual({ section: "Observability", title: "Usage" });
+  });
+
+  it("resolves the code audit child route", () => {
+    expect(getBreadcrumb("/ui/audit/code")).toEqual({ section: "Observability", title: "Code Audit" });
   });
 
   it("titles the dashboard root as Home", () => {

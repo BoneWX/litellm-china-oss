@@ -73,6 +73,60 @@ export const CODE_TEMPLATES = {
     
     return allow()`,
   },
+  codeAudit: {
+    nameKey: "guardrails.customCode.templates.codeAudit",
+    code: `def apply_guardrail(inputs, request_data, input_type):
+    findings = []
+    secret_patterns = [
+        ("private_key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----", "[REDACTED:PRIVATE_KEY]"),
+        ("aws_access_key", r"\\bAKIA[0-9A-Z]{16}\\b", "[REDACTED:AWS_ACCESS_KEY]"),
+        ("github_token", r"\\bgh[pousr]_[A-Za-z0-9_]{20,}\\b", "[REDACTED:GITHUB_TOKEN]"),
+        ("google_api_key", r"\\bAIza[0-9A-Za-z_-]{35}\\b", "[REDACTED:GOOGLE_API_KEY]"),
+        ("stripe_secret_key", r"\\bsk_live_[0-9A-Za-z]{16,}\\b", "[REDACTED:STRIPE_SECRET_KEY]"),
+        ("slack_token", r"\\bxox[baprs]-[0-9A-Za-z-]{10,}\\b", "[REDACTED:SLACK_TOKEN]"),
+    ]
+    risky_patterns = [
+        ("dynamic_code_execution", r"\\b(eval|exec)\\s*\\(|new\\s+Function\\s*\\(|Runtime\\.getRuntime\\(\\)\\.exec"),
+        ("shell_execution", r"shell\\s*=\\s*True|os\\.system\\s*\\(|child_process\\.(exec|spawn)\\s*\\("),
+        ("unsafe_deserialization", r"pickle\\.loads\\s*\\(|yaml\\.load\\s*\\(|ObjectInputStream|readObject\\s*\\("),
+        ("tls_verification_disabled", r"verify\\s*=\\s*False|rejectUnauthorized\\s*:\\s*false|InsecureSkipVerify\\s*:\\s*true"),
+        ("possible_sql_injection", r"(?i)(?:execute|query)\\s*\\(\\s*(?:f[\\"']|[\\"'][^\\"']*[\\"']\\s*\\+)"),
+    ]
+
+    modified_texts = []
+    changed = False
+
+    for text in inputs.get("texts", []):
+        if not detect_code(text):
+            modified_texts.append(text)
+            continue
+
+        redacted = text
+        for finding, pattern, replacement in secret_patterns:
+            if regex_match(redacted, pattern):
+                if finding not in findings:
+                    findings.append(finding)
+                redacted = regex_replace(redacted, pattern, replacement)
+
+        for finding, pattern in risky_patterns:
+            if regex_match(text, pattern) and finding not in findings:
+                findings.append(finding)
+
+        modified_texts.append(redacted)
+        if redacted != text:
+            changed = True
+
+    if changed:
+        return modify(texts=modified_texts)
+
+    if findings:
+        return flag(
+            "Code security precheck found review items",
+            metadata={"findings": findings, "input_type": input_type},
+        )
+
+    return allow()`,
+  },
 } satisfies Record<string, { nameKey: ParseKeys; code: string }>;
 
 interface Primitive {

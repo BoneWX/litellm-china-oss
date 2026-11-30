@@ -137,6 +137,8 @@ class SupportedGuardrailIntegrations(Enum):
     GENERIC_GUARDRAIL_API = "generic_guardrail_api"
     QUALIFIRE = "qualifire"
     CUSTOM_CODE = "custom_code"
+    CODE_AUDIT = "code_audit"
+    SECRET_REDACTION = "secret_redaction"
     OVALIX = "ovalix"
     MICROSOFT_PURVIEW = "microsoft_purview"
     SEMANTIC_GUARD = "semantic_guard"

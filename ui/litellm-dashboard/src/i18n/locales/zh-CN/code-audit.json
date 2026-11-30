@@ -1,0 +1,27 @@
+{
+  "codeAudit": {
+    "title": "代码审计",
+    "description": "查看模型请求中检测到的风险代码，并进入对应请求详情。",
+    "guardrail": "代码审计护栏",
+    "window": "最近 7 天，最多显示 100 条",
+    "emptyTitle": "尚未配置代码审计护栏",
+    "emptyDescription": "请在护栏花园中添加“代码审计”护栏，开始收集风险发现。",
+    "configure": "配置护栏",
+    "findings": "风险发现",
+    "recentCount": "最近 {{count}} 条审计记录",
+    "loadFailed": "代码审计记录加载失败。",
+    "noFindings": "当前筛选条件下没有记录。",
+    "metrics": {
+      "scanned": "已检查请求",
+      "flagged": "已告警",
+      "blocked": "已拦截",
+      "passed": "已通过"
+    },
+    "actions": {
+      "all": "全部",
+      "flagged": "已告警",
+      "blocked": "已拦截",
+      "passed": "已通过"
+    }
+  }
+}
