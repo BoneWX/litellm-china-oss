@@ -39,12 +39,18 @@ Code Audit results are stored independently from request logs:
 - `LiteLLM_CodeAuditRun` stores one summary row per request and guardrail.
 - `LiteLLM_CodeAuditFinding` stores one row per rule and location.
 - `CodeAuditWriter` persists results from the post-request logging callback.
-- The Code Audit page queries `/code-audit/overview` and `/code-audit/runs`.
-- Request details still use `request_id` to open the original request log.
+- The Code Audit page queries `/code-audit/overview`, `/code-audit/runs`, and `/code-audit/runs/{request_id}`.
+- Audit details include the user, team and API-key aliases captured with the finding.
+- Request details use `request_id` only as an optional link to the original request log.
+- If spend-log retention has removed that request, audit details still open and explain that the original request body is unavailable.
 
 The writer stores rule metadata and message locations. It does not copy the original source code or secret values into the audit tables.
 
 Historical findings already stored in `LiteLLM_SpendLogs.metadata` are not backfilled automatically. New requests populate the independent audit tables immediately after deployment.
+
+Set `maximum_code_audit_retention_period` in general settings to retain audit evidence independently of
+`maximum_spend_logs_retention_period`. For example, spend logs can be kept for 7 days while audit evidence is
+kept for 180 days. Leaving the code-audit setting unset retains audit evidence indefinitely.
 
 ## Add a real audit service
 

@@ -76,6 +76,11 @@ class CodeAuditWriter(CustomLogger):
             )
         return records
 
+    @staticmethod
+    def _metadata_string(metadata: Mapping[str, object], key: str) -> str | None:
+        value = metadata.get(key)
+        return value if isinstance(value, str) and value else None
+
     @classmethod
     def extract_results(
         cls,
@@ -123,12 +128,11 @@ class CodeAuditWriter(CustomLogger):
                 "api_key": safe_metadata.get("user_api_key_hash")
                 if isinstance(safe_metadata.get("user_api_key_hash"), str)
                 else None,
-                "user_id": safe_metadata.get("user_api_key_user_id")
-                if isinstance(safe_metadata.get("user_api_key_user_id"), str)
-                else None,
-                "team_id": safe_metadata.get("user_api_key_team_id")
-                if isinstance(safe_metadata.get("user_api_key_team_id"), str)
-                else None,
+                "user_id": cls._metadata_string(safe_metadata, "user_api_key_user_id"),
+                "user_email": cls._metadata_string(safe_metadata, "user_api_key_user_email"),
+                "team_id": cls._metadata_string(safe_metadata, "user_api_key_team_id"),
+                "key_alias": cls._metadata_string(safe_metadata, "user_api_key_alias"),
+                "team_alias": cls._metadata_string(safe_metadata, "user_api_key_team_alias"),
                 "action": action,
                 "audit_status": _STATUS_LABEL.get(normalized_status, "failed"),
                 "input_type": input_type if isinstance(input_type, str) else "request",

@@ -809,6 +809,7 @@ async def test_spend_logs_retention_alone_does_not_touch_the_session_rollup():
     assert not any('"LiteLLM_AutoRouterUserSession"' in sql for sql in tables)
     assert not any('"LiteLLM_AutoRouterDailySpend"' in sql for sql in tables)
     assert not any('"LiteLLM_HealthCheckTable"' in sql for sql in tables)
+    assert not any('"LiteLLM_CodeAuditRun"' in sql for sql in tables)
 
 
 @pytest.mark.asyncio
@@ -839,6 +840,25 @@ async def test_health_check_retention_alone_cleans_only_the_health_check_table()
     assert '"checked_at"' in tables[0]
     cutoff_date = client.db.execute_raw.call_args[0][1]
     expected_cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+    assert abs((cutoff_date - expected_cutoff).total_seconds()) < 1
+
+
+@pytest.mark.asyncio
+async def test_code_audit_retention_prunes_runs_and_deletes_findings_through_cascade():
+    client = _mock_prisma_for_retention([0])
+    cleaner = SpendLogCleanup(general_settings={"maximum_code_audit_retention_period": "180d"})
+    cleaner.pod_lock_manager = None
+    await cleaner.cleanup_old_spend_logs(client)
+
+    calls = client.db.execute_raw.call_args_list
+    assert len(calls) == 1
+    sql = calls[0][0][0]
+    assert '"LiteLLM_CodeAuditRun"' in sql
+    assert '"run_id"' in sql
+    assert '"started_at"' in sql
+    assert '"LiteLLM_CodeAuditFinding"' not in sql
+    cutoff_date = calls[0][0][1]
+    expected_cutoff = datetime.now(timezone.utc) - timedelta(days=180)
     assert abs((cutoff_date - expected_cutoff).total_seconds()) < 1
 
 
@@ -2185,6 +2205,7 @@ def test_drop_oldest_partitions_while_only_drops_fully_elapsed_partitions_oldest
     [
         ({}, False, False),
         ({"maximum_spend_logs_retention_period": "7d"}, True, False),
+        ({"maximum_code_audit_retention_period": "180d"}, True, False),
         ({"maximum_spend_logs_size": "180GB"}, False, True),
         ({"maximum_spend_logs_size": "180GB", "maximum_spend_logs_retention_period": "7d"}, True, True),
         ({"maximum_spend_logs_size": "180GB", "maximum_spend_logs_cleanup_cron": "0 3 * * *"}, True, False),

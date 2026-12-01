@@ -9,10 +9,26 @@ from litellm.repositories.code_audit_repository import CodeAuditRepository
 class FakeRunTable:
     def __init__(self) -> None:
         self.upserts: list[dict[str, object]] = []
+        self.find_unique_where: dict[str, object] | None = None
+        self.find_many_calls: list[dict[str, object]] = []
 
     async def upsert(self, *, where: dict[str, object], data: dict[str, object]) -> object:
         self.upserts.append({"where": where, "data": data})
         return SimpleNamespace(run_id="run-1")
+
+    async def find_unique(self, *, where: dict[str, object]) -> object | None:
+        self.find_unique_where = where
+        return SimpleNamespace(run_id="run-1", request_id="request-1")
+
+    async def find_many(
+        self,
+        *,
+        where: dict[str, object],
+        order: dict[str, str],
+        take: int,
+    ) -> list[object]:
+        self.find_many_calls.append({"where": where, "order": order, "take": take})
+        return [SimpleNamespace(run_id="run-latest", request_id="request-1")]
 
 
 class FakeFindingTable:
@@ -70,3 +86,34 @@ async def test_store_result_upserts_run_and_findings_idempotently():
         }
     }
     assert finding_table.upserts[0]["data"]["create"]["request_id"] == "request-1"
+
+
+@pytest.mark.asyncio
+async def test_get_run_prefers_guardrail_identity_and_falls_back_to_latest():
+    run_table = FakeRunTable()
+    prisma = SimpleNamespace(
+        db=SimpleNamespace(
+            litellm_codeauditrun=run_table,
+            litellm_codeauditfinding=FakeFindingTable(),
+        )
+    )
+    repository = CodeAuditRepository(prisma)
+
+    selected = await repository.get_run(request_id="request-1", guardrail_name="code-audit")
+    latest = await repository.get_run(request_id="request-1")
+
+    assert selected is not None
+    assert run_table.find_unique_where == {
+        "request_id_guardrail_name": {
+            "request_id": "request-1",
+            "guardrail_name": "code-audit",
+        }
+    }
+    assert latest is not None
+    assert run_table.find_many_calls == [
+        {
+            "where": {"request_id": "request-1"},
+            "order": {"started_at": "desc"},
+            "take": 1,
+        }
+    ]

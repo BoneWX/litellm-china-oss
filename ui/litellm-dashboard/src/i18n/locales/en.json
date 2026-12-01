@@ -3341,7 +3341,7 @@
     },
     "loggingSettings": {
       "title": "Logging Settings",
-      "description": "Proxy-wide settings that control how request and response data are written to spend logs.",
+      "description": "Proxy-wide settings that control how request, response, and retained audit evidence are stored.",
       "fields": {
         "storePrompts": {
           "label": "Store Prompts in Spend Logs",
@@ -3351,6 +3351,11 @@
           "label": "Maximum Spend Logs Retention Period (Optional)",
           "placeholder": "e.g., 7d, 30d",
           "hint": "Set the maximum retention period for spend logs (e.g., '7d' for 7 days, '30d' for 30 days). Leave empty for no limit."
+        },
+        "codeAuditRetentionPeriod": {
+          "label": "Code Audit Retention Period (Optional)",
+          "placeholder": "e.g., 90d, 180d",
+          "hint": "Retain code audit evidence independently of spend logs. Audit runs and their findings older than this are deleted. Leave empty to retain them indefinitely."
         },
         "cleanupBatchSize": {
           "label": "Spend Logs Cleanup Batch Size (Optional)",

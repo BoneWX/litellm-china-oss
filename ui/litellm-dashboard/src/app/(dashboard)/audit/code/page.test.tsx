@@ -36,6 +36,11 @@ vi.mock("@/components/logs/detail", () => ({
   LogDetailsDrawer: () => null,
 }));
 
+vi.mock("./CodeAuditDetailsDrawer", () => ({
+  CodeAuditDetailsDrawer: ({ open, run }: { open: boolean; run: { request_id: string } | null }) =>
+    open && run ? <div>{`Audit detail ${run.request_id}`}</div> : null,
+}));
+
 describe("CodeAuditPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -62,22 +67,34 @@ describe("CodeAuditPage", () => {
       runs: [
         {
           request_id: "req-1",
+          guardrail_name: "code-audit",
           timestamp: "2026-11-30T08:00:00Z",
           action: "flag",
           audit_status: "flagged",
           latency_ms: 4,
           model: "deepseek-flash",
+          user_id: "user-1",
+          user_email: "audit@example.com",
+          team_id: "team-1",
+          key_alias: "ci-key",
+          team_alias: "security-team",
           primary_rule_id: "dynamic_code_execution",
           primary_severity: "high",
           finding_count: 1,
         },
         {
           request_id: "req-2",
+          guardrail_name: "code-audit",
           timestamp: "2026-11-30T08:01:00Z",
           action: "allow",
           audit_status: "passed",
           latency_ms: 3,
           model: "deepseek-flash",
+          user_id: "user-1",
+          user_email: "audit@example.com",
+          team_id: "team-1",
+          key_alias: "ci-key",
+          team_alias: "security-team",
           primary_rule_id: null,
           primary_severity: null,
           finding_count: 0,
@@ -118,5 +135,14 @@ describe("CodeAuditPage", () => {
     expect(await screen.findByText("Flagged code patterns")).toBeInTheDocument();
     expect(screen.getByText(/Dynamic execution/)).toBeInTheDocument();
     expect(screen.getByText(/Disabled TLS verification/)).toBeInTheDocument();
+  });
+
+  it("opens the independent audit detail instead of requiring the original spend log", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<CodeAuditPage />);
+
+    await user.click(await screen.findByText("dynamic_code_execution"));
+
+    expect(await screen.findByText("Audit detail req-1")).toBeInTheDocument();
   });
 });

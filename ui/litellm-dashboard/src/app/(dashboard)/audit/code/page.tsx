@@ -15,7 +15,6 @@ import {
   getCodeAuditRuns,
   getGuardrailsList,
   type CodeAuditRun,
-  uiSpendLogsCall,
 } from "@/components/networking";
 import type { Guardrail } from "@/components/guardrails/types";
 import { LogDetailsDrawer } from "@/components/logs/detail";
@@ -29,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { UiLoadingSpinner } from "@/components/ui/ui-loading-spinner";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { uiHref } from "@/utils/uiHref";
+import { CodeAuditDetailsDrawer } from "./CodeAuditDetailsDrawer";
 
 type AuditAction = "all" | "flagged" | "blocked" | "passed";
 
@@ -89,8 +89,10 @@ export default function CodeAuditPage() {
   const canViewGuardrailUsage = useCan("viewGuardrailUsage");
   const [selectedGuardrailId, setSelectedGuardrailId] = useState<string | null>(null);
   const [activeAction, setActiveAction] = useState<AuditAction>("all");
-  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selectedRun, setSelectedRun] = useState<CodeAuditRun | null>(null);
+  const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
+  const [originalLogEntry, setOriginalLogEntry] = useState<LogEntry | null>(null);
+  const [originalDrawerOpen, setOriginalDrawerOpen] = useState(false);
   const [dateValue, setDateValue] = useState<DateRangePickerValue>(defaultDateRange);
 
   const startDate = dateValue.from ? formatDate(dateValue.from) : "";
@@ -135,23 +137,6 @@ export default function CodeAuditPage() {
     enabled: Boolean(accessToken && activeGuardrail?.guardrail_name),
   });
 
-  const logResponse = useQuery({
-    queryKey: ["codeAuditRequest", selectedRequestId],
-    queryFn: async () => {
-      if (!selectedRequestId) return null;
-      const response = await uiSpendLogsCall({
-        accessToken: accessToken as string,
-        start_date: `${startDate} 00:00:00`,
-        end_date: `${endDate} 23:59:59`,
-        page: 1,
-        page_size: 10,
-        params: { request_id: selectedRequestId },
-      });
-      return (response.data as LogEntry[]).find((entry) => entry.request_id === selectedRequestId) ?? null;
-    },
-    enabled: Boolean(accessToken && selectedRequestId && drawerOpen),
-  });
-
   const runs = useMemo(() => runsQuery.data?.runs ?? [], [runsQuery.data]);
   const counts = overviewQuery.data ?? {
     total_runs: 0,
@@ -163,6 +148,12 @@ export default function CodeAuditPage() {
     () => (activeAction === "all" ? runs : runs.filter((run) => run.audit_status === activeAction)),
     [activeAction, runs],
   );
+
+  const openOriginalLog = (log: LogEntry) => {
+    setAuditDrawerOpen(false);
+    setOriginalLogEntry(log);
+    setOriginalDrawerOpen(true);
+  };
 
   if (!canViewGuardrailUsage) {
     return <AdminOnlyNotice pageTitle={t("codeAudit.title")} />;
@@ -290,8 +281,8 @@ export default function CodeAuditPage() {
                         type="button"
                         className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-accent"
                         onClick={() => {
-                          setSelectedRequestId(run.request_id);
-                          setDrawerOpen(true);
+                          setSelectedRun(run);
+                          setAuditDrawerOpen(true);
                         }}
                       >
                         <Icon className={`mt-0.5 size-4 shrink-0 ${style.iconClassName}`} />
@@ -327,15 +318,28 @@ export default function CodeAuditPage() {
         )}
       </div>
 
-      <LogDetailsDrawer
-        open={drawerOpen}
+      <CodeAuditDetailsDrawer
+        open={auditDrawerOpen}
+        run={selectedRun}
+        accessToken={accessToken as string}
+        startDate={startDate}
+        endDate={endDate}
         onClose={() => {
-          setDrawerOpen(false);
-          setSelectedRequestId(null);
+          setAuditDrawerOpen(false);
+          setSelectedRun(null);
         }}
-        logEntry={logResponse.data ?? null}
+        onOpenOriginalLog={openOriginalLog}
+      />
+
+      <LogDetailsDrawer
+        open={originalDrawerOpen}
+        onClose={() => {
+          setOriginalDrawerOpen(false);
+          setOriginalLogEntry(null);
+        }}
+        logEntry={originalLogEntry}
         accessToken={accessToken}
-        allLogs={logResponse.data ? [logResponse.data] : []}
+        allLogs={originalLogEntry ? [originalLogEntry] : []}
         startTime={`${startDate} 00:00:00`}
       />
     </Page>

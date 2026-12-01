@@ -20,14 +20,29 @@ class CodeAuditOverviewResponse(BaseModel):
 
 class CodeAuditRunItem(BaseModel):
     request_id: str
+    guardrail_name: str
     timestamp: datetime
     action: str
     audit_status: str
     model: str | None = None
+    user_id: str | None = None
+    user_email: str | None = None
+    team_id: str | None = None
+    key_alias: str | None = None
+    team_alias: str | None = None
     primary_rule_id: str | None = None
     primary_severity: str | None = None
     finding_count: int = 0
     latency_ms: float | None = None
+
+
+class CodeAuditRunDetail(CodeAuditRunItem):
+    run_id: str
+    guardrail_id: str | None = None
+    api_key: str | None = None
+    input_type: str
+    stream: bool | None = None
+    finished_at: datetime | None = None
 
 
 class CodeAuditRunsResponse(BaseModel):
@@ -50,6 +65,11 @@ class CodeAuditFindingItem(BaseModel):
 
 
 class CodeAuditFindingsResponse(BaseModel):
+    findings: list[CodeAuditFindingItem]
+
+
+class CodeAuditRunDetailResponse(BaseModel):
+    run: CodeAuditRunDetail
     findings: list[CodeAuditFindingItem]
 
 
@@ -136,10 +156,16 @@ async def code_audit_runs(
     runs = [
         CodeAuditRunItem(
             request_id=row.request_id,
+            guardrail_name=row.guardrail_name,
             timestamp=row.started_at,
             action=row.action,
             audit_status=row.audit_status,
             model=row.model,
+            user_id=row.user_id,
+            user_email=row.user_email,
+            team_id=row.team_id,
+            key_alias=row.key_alias,
+            team_alias=row.team_alias,
             primary_rule_id=row.primary_rule_id,
             primary_severity=row.primary_severity,
             finding_count=row.finding_count,
@@ -148,6 +174,62 @@ async def code_audit_runs(
         for row in rows
     ]
     return CodeAuditRunsResponse(runs=runs, total=total, page=page, page_size=page_size)
+
+
+@router.get("/code-audit/runs/{request_id}", response_model=CodeAuditRunDetailResponse)
+async def code_audit_run_detail(
+    request_id: str,
+    guardrail_name: str | None = Query(None),
+    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),  # noqa: B008
+) -> CodeAuditRunDetailResponse:
+    del user_api_key_dict
+    repository = _repository()
+    row = await repository.get_run(request_id=request_id, guardrail_name=guardrail_name)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Code audit run not found")
+    findings = [
+        CodeAuditFindingItem(
+            finding_id=finding.finding_id,
+            request_id=finding.request_id,
+            guardrail_name=finding.guardrail_name,
+            rule_id=finding.rule_id,
+            severity=finding.severity,
+            category=finding.category,
+            location=finding.location,
+            message=finding.message,
+            created_at=finding.created_at,
+        )
+        for finding in await repository.list_findings(
+            request_id=request_id,
+            guardrail_name=row.guardrail_name,
+        )
+    ]
+    return CodeAuditRunDetailResponse(
+        run=CodeAuditRunDetail(
+            run_id=row.run_id,
+            request_id=row.request_id,
+            guardrail_id=row.guardrail_id,
+            guardrail_name=row.guardrail_name,
+            timestamp=row.started_at,
+            action=row.action,
+            audit_status=row.audit_status,
+            model=row.model,
+            api_key=row.api_key,
+            user_id=row.user_id,
+            user_email=row.user_email,
+            team_id=row.team_id,
+            key_alias=row.key_alias,
+            team_alias=row.team_alias,
+            primary_rule_id=row.primary_rule_id,
+            primary_severity=row.primary_severity,
+            finding_count=row.finding_count,
+            latency_ms=row.latency_ms,
+            input_type=row.input_type,
+            stream=row.stream,
+            finished_at=row.finished_at,
+        ),
+        findings=findings,
+    )
 
 
 @router.get("/code-audit/runs/{request_id}/findings", response_model=CodeAuditFindingsResponse)

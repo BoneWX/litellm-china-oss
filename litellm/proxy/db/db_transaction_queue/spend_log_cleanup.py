@@ -1348,6 +1348,21 @@ class SpendLogCleanup:
         )
         return (health_checks_result,)
 
+    async def _clean_code_audit_runs(
+        self, prisma_client: PrismaClient, retention_seconds: int, deadline: float
+    ) -> tuple[TableCleanupResult, ...]:
+        code_audit_cutoff: Final = datetime.now(timezone.utc) - timedelta(seconds=float(retention_seconds))
+        result: Final = await self._delete_old_rows_batched(
+            prisma_client,
+            code_audit_cutoff,
+            table_name="LiteLLM_CodeAuditRun",
+            key_columns=("run_id",),
+            time_column="started_at",
+            deadline=deadline,
+        )
+        verbose_proxy_logger.info("Deleted %s expired code audit runs", result.rows_deleted)
+        return (result,)
+
     async def _clean_daily_tag_spend(
         self, prisma_client: PrismaClient, retention_seconds: int, deadline: float
     ) -> tuple[TableCleanupResult, ...]:
@@ -1457,6 +1472,9 @@ class SpendLogCleanup:
             autorouter_retention_seconds: Final = (
                 self._retention_seconds_for("maximum_autorouter_session_retention_period") if age_rules else None
             )
+            code_audit_retention_seconds: Final = (
+                self._retention_seconds_for("maximum_code_audit_retention_period") if age_rules else None
+            )
             health_check_retention_seconds: Final = (
                 self._retention_seconds_for("maximum_health_check_retention_period") if age_rules else None
             )
@@ -1465,6 +1483,7 @@ class SpendLogCleanup:
             )
             if (
                 not delete_spend_logs
+                and code_audit_retention_seconds is None
                 and autorouter_retention_seconds is None
                 and health_check_retention_seconds is None
                 and daily_tag_spend_retention_seconds is None
@@ -1499,6 +1518,7 @@ class SpendLogCleanup:
             size_group: Final = int(active_size_rule is not None)
             configured_group_count: Final = (
                 int(delete_spend_logs and self.retention_seconds is not None)
+                + int(code_audit_retention_seconds is not None)
                 + int(autorouter_retention_seconds is not None)
                 + int(health_check_retention_seconds is not None)
                 + int(daily_tag_spend_retention_seconds is not None)
@@ -1514,10 +1534,20 @@ class SpendLogCleanup:
                 else ()
             )
             remaining_groups_after_spend_logs: Final = (
-                int(autorouter_retention_seconds is not None)
+                int(code_audit_retention_seconds is not None)
+                + int(autorouter_retention_seconds is not None)
                 + int(health_check_retention_seconds is not None)
                 + int(daily_tag_spend_retention_seconds is not None)
                 + size_group
+            )
+            code_audit_results: Final = (
+                await self._clean_code_audit_runs(
+                    prisma_client,
+                    code_audit_retention_seconds,
+                    self._group_deadline(deadline, remaining_groups_after_spend_logs, self._clock()),
+                )
+                if code_audit_retention_seconds is not None
+                else ()
             )
             remaining_groups_after_sessions: Final = (
                 int(health_check_retention_seconds is not None)
@@ -1559,7 +1589,12 @@ class SpendLogCleanup:
             size_results: Final = size_report.results if size_report is not None else ()
 
             results: Final = (
-                spend_log_results + session_results + health_check_results + daily_tag_spend_results + size_results
+                spend_log_results
+                + code_audit_results
+                + session_results
+                + health_check_results
+                + daily_tag_spend_results
+                + size_results
             )
             outcome: Final = self._run_outcome(results)
             SpendLogCleanupMetrics.record_run(outcome)

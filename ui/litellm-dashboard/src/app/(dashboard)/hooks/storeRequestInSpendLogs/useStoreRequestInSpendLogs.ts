@@ -6,6 +6,7 @@ import { proxyConfigKeys } from "../proxyConfig/useProxyConfig";
 export interface StoreRequestInSpendLogsParams {
   store_prompts_in_spend_logs: boolean;
   maximum_spend_logs_retention_period?: string;
+  maximum_code_audit_retention_period?: string;
   maximum_spend_logs_cleanup_batch_size?: number;
   maximum_spend_logs_cleanup_max_batches?: number;
   maximum_spend_logs_cleanup_run_budget?: string;
