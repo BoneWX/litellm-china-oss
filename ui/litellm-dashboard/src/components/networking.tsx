@@ -3670,6 +3670,102 @@ export const getGuardrailsUsageLogs = async (
   }
 };
 
+export interface CodeAuditOverview {
+  total_runs: number;
+  flagged_runs: number;
+  blocked_runs: number;
+  passed_runs: number;
+}
+
+export interface CodeAuditRun {
+  request_id: string;
+  timestamp: string;
+  action: string;
+  audit_status: "passed" | "flagged" | "blocked" | "failed" | "not_run";
+  model: string | null;
+  primary_rule_id: string | null;
+  primary_severity: string | null;
+  finding_count: number;
+  latency_ms: number | null;
+}
+
+export interface CodeAuditRunsResponse {
+  runs: CodeAuditRun[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface CodeAuditFinding {
+  finding_id: string;
+  request_id: string;
+  guardrail_name: string;
+  rule_id: string;
+  severity: string;
+  category: string;
+  location: string;
+  message: string | null;
+  created_at: string;
+}
+
+export interface CodeAuditFindingsResponse {
+  findings: CodeAuditFinding[];
+}
+
+interface CodeAuditQueryOptions {
+  guardrailName?: string | null;
+  startDate?: string;
+  endDate?: string;
+  auditStatus?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+const codeAuditQuery = (options: CodeAuditQueryOptions): string => {
+  const params = new URLSearchParams();
+  if (options.guardrailName) params.append("guardrail_name", options.guardrailName);
+  if (options.startDate) params.append("start_date", options.startDate);
+  if (options.endDate) params.append("end_date", options.endDate);
+  if (options.auditStatus) params.append("audit_status", options.auditStatus);
+  if (options.page != null) params.append("page", String(options.page));
+  if (options.pageSize != null) params.append("page_size", String(options.pageSize));
+  return params.toString();
+};
+
+const codeAuditGet = async <T,>(accessToken: string, path: string, options: CodeAuditQueryOptions): Promise<T> => {
+  const query = codeAuditQuery(options);
+  const url = `${proxyBaseUrl ? `${proxyBaseUrl}/code-audit` : "/code-audit"}${path}${query ? `?${query}` : ""}`;
+  const response = await fetch(url, {
+    headers: {
+      [globalLitellmHeaderName]: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+  });
+  if (!response.ok) {
+    throw new Error(deriveErrorMessage(await response.json()));
+  }
+  return (await response.json()) as T;
+};
+
+export const getCodeAuditOverview = async (
+  accessToken: string,
+  options: CodeAuditQueryOptions = {},
+): Promise<CodeAuditOverview> => codeAuditGet<CodeAuditOverview>(accessToken, "/overview", options);
+
+export const getCodeAuditRuns = async (
+  accessToken: string,
+  options: CodeAuditQueryOptions = {},
+): Promise<CodeAuditRunsResponse> => codeAuditGet<CodeAuditRunsResponse>(accessToken, "/runs", options);
+
+export const getCodeAuditFindings = async (
+  accessToken: string,
+  requestId: string,
+  guardrailName?: string | null,
+): Promise<CodeAuditFindingsResponse> =>
+  codeAuditGet<CodeAuditFindingsResponse>(accessToken, `/runs/${encodeURIComponent(requestId)}/findings`, {
+    guardrailName,
+  });
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Policy CRUD API Calls
 // ─────────────────────────────────────────────────────────────────────────────

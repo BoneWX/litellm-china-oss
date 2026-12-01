@@ -8,6 +8,7 @@
     "configure": "配置护栏",
     "findings": "风险发现",
     "recentCount": "最近 {{count}} 条审计记录",
+    "findingCount": "{{count}} 条发现",
     "loadFailed": "代码审计记录加载失败。",
     "noFindings": "当前筛选条件下没有记录。",
     "rules": {

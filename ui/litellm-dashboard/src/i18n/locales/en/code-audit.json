@@ -8,6 +8,7 @@
     "configure": "Configure guardrail",
     "findings": "Risk Findings",
     "recentCount": "{{count}} recent audit records",
+    "findingCount": "{{count}} findings",
     "loadFailed": "Failed to load code audit records.",
     "noFindings": "No records match this filter.",
     "rules": {

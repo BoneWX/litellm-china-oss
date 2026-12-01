@@ -762,6 +762,57 @@ model LiteLLM_SpendLogs {
   @@index([api_key, startTime])
 }
 
+model LiteLLM_CodeAuditRun {
+  run_id             String   @id @default(uuid())
+  request_id         String
+  guardrail_id       String?
+  guardrail_name     String
+  model              String?
+  api_key            String?
+  user_id            String?
+  team_id            String?
+  action             String
+  audit_status       String
+  input_type         String   @default("request")
+  finding_count      Int      @default(0)
+  primary_rule_id    String?
+  primary_severity   String?
+  latency_ms         Float?
+  stream             Boolean?
+  started_at         DateTime
+  finished_at        DateTime?
+  created_at         DateTime @default(now())
+  findings           LiteLLM_CodeAuditFinding[]
+
+  @@unique([request_id, guardrail_name])
+  @@index([started_at])
+  @@index([guardrail_name, started_at])
+  @@index([audit_status, started_at])
+  @@index([team_id, started_at])
+  @@index([user_id, started_at])
+}
+
+model LiteLLM_CodeAuditFinding {
+  finding_id      String   @id @default(uuid())
+  run_id          String
+  request_id      String
+  guardrail_name  String
+  rule_id         String
+  severity        String
+  category        String
+  location        String   @default("")
+  message         String?
+  created_at      DateTime @default(now())
+  run             LiteLLM_CodeAuditRun @relation(fields: [run_id], references: [run_id], onDelete: Cascade)
+
+  @@unique([run_id, rule_id, location])
+  @@index([request_id])
+  @@index([created_at])
+  @@index([guardrail_name, created_at])
+  @@index([rule_id, created_at])
+  @@index([severity, created_at])
+}
+
 model LiteLLM_BudgetWindowSpend {
   entity_type     String
   entity_id       String
