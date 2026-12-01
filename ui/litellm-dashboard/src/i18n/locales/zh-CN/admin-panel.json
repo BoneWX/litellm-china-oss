@@ -618,7 +618,7 @@
     },
     "loggingSettings": {
       "title": "日志设置",
-      "description": "控制请求和响应数据写入消费日志方式的代理级设置。",
+      "description": "控制请求、响应数据和审计证据存储方式的代理级设置。",
       "fields": {
         "storePrompts": {
           "label": "在消费日志中保存提示词",
@@ -628,6 +628,11 @@
           "label": "消费日志最长保留时间（可选）",
           "placeholder": "例如 7d、30d",
           "hint": "设置消费日志的最长保留时间（例如 '7d' 为 7 天，'30d' 为 30 天）。留空表示不限制。"
+        },
+        "codeAuditRetentionPeriod": {
+          "label": "代码审计保留时间（可选）",
+          "placeholder": "例如 90d、180d",
+          "hint": "独立于消费日志保留代码审计证据。超过该时间的审计运行及命中项会被删除。留空表示永久保留。"
         },
         "cleanupBatchSize": {
           "label": "消费日志清理批次大小（可选）",

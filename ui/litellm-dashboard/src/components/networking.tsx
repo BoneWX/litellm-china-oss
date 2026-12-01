@@ -3679,10 +3679,16 @@ export interface CodeAuditOverview {
 
 export interface CodeAuditRun {
   request_id: string;
+  guardrail_name: string;
   timestamp: string;
   action: string;
   audit_status: "passed" | "flagged" | "blocked" | "failed" | "not_run";
   model: string | null;
+  user_id: string | null;
+  user_email: string | null;
+  team_id: string | null;
+  key_alias: string | null;
+  team_alias: string | null;
   primary_rule_id: string | null;
   primary_severity: string | null;
   finding_count: number;
@@ -3709,6 +3715,20 @@ export interface CodeAuditFinding {
 }
 
 export interface CodeAuditFindingsResponse {
+  findings: CodeAuditFinding[];
+}
+
+export interface CodeAuditRunDetail extends CodeAuditRun {
+  run_id: string;
+  guardrail_id: string | null;
+  api_key: string | null;
+  input_type: string;
+  stream: boolean | null;
+  finished_at: string | null;
+}
+
+export interface CodeAuditRunDetailResponse {
+  run: CodeAuditRunDetail;
   findings: CodeAuditFinding[];
 }
 
@@ -3763,6 +3783,15 @@ export const getCodeAuditFindings = async (
   guardrailName?: string | null,
 ): Promise<CodeAuditFindingsResponse> =>
   codeAuditGet<CodeAuditFindingsResponse>(accessToken, `/runs/${encodeURIComponent(requestId)}/findings`, {
+    guardrailName,
+  });
+
+export const getCodeAuditRunDetail = async (
+  accessToken: string,
+  requestId: string,
+  guardrailName?: string | null,
+): Promise<CodeAuditRunDetailResponse> =>
+  codeAuditGet<CodeAuditRunDetailResponse>(accessToken, `/runs/${encodeURIComponent(requestId)}`, {
     guardrailName,
   });
 

@@ -19,7 +19,10 @@ def _payload() -> dict[str, object]:
         "metadata": {
             "user_api_key_hash": "hashed-key",
             "user_api_key_user_id": "user-1",
+            "user_api_key_user_email": "audit@example.com",
             "user_api_key_team_id": "team-1",
+            "user_api_key_alias": "ci-key",
+            "user_api_key_team_alias": "security-team",
         },
         "guardrail_information": [
             {
@@ -66,6 +69,11 @@ def test_extract_results_normalizes_run_and_deduplicates_findings():
     assert run["finding_count"] == 1
     assert run["primary_rule_id"] == "dynamic_code_execution"
     assert run["latency_ms"] == 125.0
+    assert run["user_id"] == "user-1"
+    assert run["user_email"] == "audit@example.com"
+    assert run["team_id"] == "team-1"
+    assert run["key_alias"] == "ci-key"
+    assert run["team_alias"] == "security-team"
     assert findings == [
         {
             "rule_id": "dynamic_code_execution",

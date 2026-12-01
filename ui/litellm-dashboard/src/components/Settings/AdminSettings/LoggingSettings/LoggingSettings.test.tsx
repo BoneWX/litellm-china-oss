@@ -56,6 +56,13 @@ describe("LoggingSettings", () => {
           stored_in_db: true,
         },
         {
+          field_name: "maximum_code_audit_retention_period",
+          field_type: "string",
+          field_description: "Code audit retention period",
+          field_value: "180d",
+          stored_in_db: true,
+        },
+        {
           field_name: "maximum_spend_logs_cleanup_batch_size",
           field_type: "Integer",
           field_description: "Rows per delete",
@@ -91,7 +98,14 @@ describe("LoggingSettings", () => {
   // Blank every optional input the form rendered from stored values, which is
   // what an admin does to reset a knob to its default.
   const blankEveryOptionalField = async (user: ReturnType<typeof userEvent.setup>) => {
-    for (const placeholder of ["e.g., 7d, 30d", "e.g., 1000", "e.g., 500", "e.g., 5m", "e.g., 30s"]) {
+    for (const placeholder of [
+      "e.g., 7d, 30d",
+      "e.g., 90d, 180d",
+      "e.g., 1000",
+      "e.g., 500",
+      "e.g., 5m",
+      "e.g., 30s",
+    ]) {
       await user.clear(screen.getByPlaceholderText(placeholder));
     }
   };
@@ -193,7 +207,7 @@ describe("LoggingSettings", () => {
     expect(clearedFieldNames()).not.toContain("maximum_spend_logs_retention_period");
   });
 
-  it("should submit every spend logs cleanup setting that has a value", async () => {
+  it("should submit every logging and audit retention setting that has a value", async () => {
     const user = userEvent.setup();
     mockMutate.mockImplementation((_params, options) => {
       options?.onSuccess?.();
@@ -203,6 +217,7 @@ describe("LoggingSettings", () => {
 
     await user.click(screen.getByRole("switch"));
     await user.type(screen.getByPlaceholderText("e.g., 7d, 30d"), "30d");
+    await user.type(screen.getByPlaceholderText("e.g., 90d, 180d"), "180d");
     await user.type(screen.getByPlaceholderText("e.g., 1000"), "2000");
     await user.type(screen.getByPlaceholderText("e.g., 500"), "50");
     await user.type(screen.getByPlaceholderText("e.g., 5m"), "90s");
@@ -213,6 +228,7 @@ describe("LoggingSettings", () => {
     const expectedParams = {
       store_prompts_in_spend_logs: true,
       maximum_spend_logs_retention_period: "30d",
+      maximum_code_audit_retention_period: "180d",
       maximum_spend_logs_cleanup_batch_size: 2000,
       maximum_spend_logs_cleanup_max_batches: 50,
       maximum_spend_logs_cleanup_run_budget: "90s",
@@ -245,6 +261,7 @@ describe("LoggingSettings", () => {
 
     const submittedParams = mockMutate.mock.calls[0][0];
     expect(submittedParams).not.toHaveProperty("maximum_spend_logs_retention_period");
+    expect(submittedParams).not.toHaveProperty("maximum_code_audit_retention_period");
     expect(submittedParams).not.toHaveProperty("maximum_spend_logs_cleanup_max_batches");
     expect(submittedParams).not.toHaveProperty("maximum_spend_logs_cleanup_run_budget");
     expect(submittedParams).not.toHaveProperty("maximum_spend_logs_cleanup_batch_timeout");
@@ -275,6 +292,7 @@ describe("LoggingSettings", () => {
     });
 
     expect(clearedFieldNames().sort()).toEqual([
+      "maximum_code_audit_retention_period",
       "maximum_spend_logs_cleanup_batch_size",
       "maximum_spend_logs_cleanup_batch_timeout",
       "maximum_spend_logs_cleanup_max_batches",
@@ -396,6 +414,14 @@ describe("LoggingSettings", () => {
           field_default_value: undefined,
         },
         {
+          field_name: "maximum_code_audit_retention_period",
+          field_type: "string",
+          field_description: "Code audit retention period",
+          field_value: "180d",
+          stored_in_db: true,
+          field_default_value: undefined,
+        },
+        {
           field_name: "maximum_spend_logs_cleanup_batch_size",
           field_type: "Integer",
           field_description: "Rows per delete",
@@ -439,6 +465,7 @@ describe("LoggingSettings", () => {
 
     expect(switchElement).toBeChecked();
     expect(retentionInput).toHaveValue("30d");
+    expect(screen.getByPlaceholderText("e.g., 90d, 180d")).toHaveValue("180d");
     expect(screen.getByPlaceholderText("e.g., 1000")).toHaveDisplayValue("2000");
     expect(screen.getByPlaceholderText("e.g., 500")).toHaveDisplayValue("50");
     expect(screen.getByPlaceholderText("e.g., 5m")).toHaveValue("90s");

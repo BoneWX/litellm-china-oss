@@ -2898,6 +2898,13 @@ class ConfigGeneralSettings(LiteLLMPydanticObjectBase):
         None,
         description="Maximum retention period for spend logs (e.g., '7d' for 7 days). Logs older than this will be deleted.",
     )
+    maximum_code_audit_retention_period: str | None = Field(
+        None,
+        description=(
+            "Maximum retention period for code audit evidence (e.g., '180d'). Rows whose started_at is older than "
+            "this are deleted by the spend log cleanup job. Unset means audit evidence is never deleted by the job."
+        ),
+    )
     maximum_autorouter_session_retention_period: str | None = Field(
         None,
         description="Maximum retention period for auto-router benchmark session rollup rows (e.g., '365d'). Rows whose last turn is older than this are deleted by the spend log cleanup job, on that job's schedule. Unset means rollup rows are never deleted.",

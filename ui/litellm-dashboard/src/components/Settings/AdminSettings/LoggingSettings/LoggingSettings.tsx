@@ -47,6 +47,13 @@ const OPTIONAL_FIELDS: readonly OptionalField[] = [
     fallbackTooltip: "adminPanel.loggingSettings.fields.retentionPeriod.hint",
   },
   {
+    name: GeneralSettingsFieldName.MAXIMUM_CODE_AUDIT_RETENTION_PERIOD,
+    kind: "duration",
+    label: "adminPanel.loggingSettings.fields.codeAuditRetentionPeriod.label",
+    placeholder: "adminPanel.loggingSettings.fields.codeAuditRetentionPeriod.placeholder",
+    fallbackTooltip: "adminPanel.loggingSettings.fields.codeAuditRetentionPeriod.hint",
+  },
+  {
     name: GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_BATCH_SIZE,
     kind: "count",
     label: "adminPanel.loggingSettings.fields.cleanupBatchSize.label",
@@ -81,6 +88,7 @@ const MINIMUM_COUNT = 1;
 interface LoggingSettingsFormValues {
   store_prompts_in_spend_logs: boolean;
   maximum_spend_logs_retention_period: string;
+  maximum_code_audit_retention_period: string;
   maximum_spend_logs_cleanup_batch_size: string;
   maximum_spend_logs_cleanup_max_batches: string;
   maximum_spend_logs_cleanup_run_budget: string;
@@ -107,6 +115,7 @@ const countDisplay = (raw: string): string => {
 
 const buildUpdateParams = (formValues: LoggingSettingsFormValues): StoreRequestInSpendLogsParams => {
   const retentionPeriod = duration(formValues.maximum_spend_logs_retention_period);
+  const codeAuditRetentionPeriod = duration(formValues.maximum_code_audit_retention_period);
   const batchSize = count(formValues.maximum_spend_logs_cleanup_batch_size);
   const maxBatches = count(formValues.maximum_spend_logs_cleanup_max_batches);
   const runBudget = duration(formValues.maximum_spend_logs_cleanup_run_budget);
@@ -115,6 +124,9 @@ const buildUpdateParams = (formValues: LoggingSettingsFormValues): StoreRequestI
   return {
     store_prompts_in_spend_logs: formValues.store_prompts_in_spend_logs,
     ...(retentionPeriod !== undefined && { maximum_spend_logs_retention_period: retentionPeriod }),
+    ...(codeAuditRetentionPeriod !== undefined && {
+      maximum_code_audit_retention_period: codeAuditRetentionPeriod,
+    }),
     ...(batchSize !== undefined && { maximum_spend_logs_cleanup_batch_size: batchSize }),
     ...(maxBatches !== undefined && { maximum_spend_logs_cleanup_max_batches: maxBatches }),
     ...(runBudget !== undefined && { maximum_spend_logs_cleanup_run_budget: runBudget }),

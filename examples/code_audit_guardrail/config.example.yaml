@@ -5,6 +5,10 @@ model_list:
       api_key: os.environ/OPENAI_API_KEY
       api_base: os.environ/OPENAI_BASE_URL
 
+general_settings:
+  # Keep audit evidence independently of maximum_spend_logs_retention_period.
+  maximum_code_audit_retention_period: 180d
+
 guardrails:
   - guardrail_name: code-audit
     litellm_params:

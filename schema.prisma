@@ -770,7 +770,10 @@ model LiteLLM_CodeAuditRun {
   model              String?
   api_key            String?
   user_id            String?
+  user_email         String?
   team_id            String?
+  key_alias          String?
+  team_alias         String?
   action             String
   audit_status       String
   input_type         String   @default("request")

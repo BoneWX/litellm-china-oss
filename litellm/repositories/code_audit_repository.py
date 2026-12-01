@@ -14,7 +14,10 @@ class CodeAuditRunRecord(TypedDict, total=False):
     model: str | None
     api_key: str | None
     user_id: str | None
+    user_email: str | None
     team_id: str | None
+    key_alias: str | None
+    team_alias: str | None
     action: str
     audit_status: str
     input_type: str
@@ -101,6 +104,28 @@ class CodeAuditRepository:
             skip=skip,
             take=take,
         )
+
+    async def get_run(
+        self,
+        *,
+        request_id: str,
+        guardrail_name: str | None = None,
+    ) -> object | None:
+        if guardrail_name:
+            return await self.runs.table.find_unique(
+                where={
+                    "request_id_guardrail_name": {
+                        "request_id": request_id,
+                        "guardrail_name": guardrail_name,
+                    }
+                }
+            )
+        rows = await self.runs.table.find_many(
+            where={"request_id": request_id},
+            order={"started_at": "desc"},
+            take=1,
+        )
+        return rows[0] if rows else None
 
     async def list_findings(
         self,

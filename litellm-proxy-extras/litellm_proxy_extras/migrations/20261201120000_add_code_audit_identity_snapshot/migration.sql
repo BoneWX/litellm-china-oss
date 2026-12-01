@@ -1,0 +1,3 @@
+ALTER TABLE "LiteLLM_CodeAuditRun" ADD COLUMN IF NOT EXISTS "user_email" TEXT;
+ALTER TABLE "LiteLLM_CodeAuditRun" ADD COLUMN IF NOT EXISTS "key_alias" TEXT;
+ALTER TABLE "LiteLLM_CodeAuditRun" ADD COLUMN IF NOT EXISTS "team_alias" TEXT;
