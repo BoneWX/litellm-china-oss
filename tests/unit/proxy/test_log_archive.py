@@ -8,6 +8,7 @@ import pytest
 
 from litellm.proxy.db.db_transaction_queue.log_archive import (
     ArchiveContext,
+    ArchiveDateRange,
     LogArchiveError,
     _copy_rows_to_gzip,
     _connection_schema,
@@ -111,6 +112,26 @@ def test_archive_date_range_uses_local_dates_and_flat_directory(tmp_path: Path):
     assert first_stem.endswith("__spend_logs__batch_000001")
     assert second_stem.endswith("__spend_logs__batch_000002")
     assert first_stem != second_stem
+
+
+def test_archive_context_reuses_one_date_range_for_every_batch(tmp_path: Path):
+    date_range: Final = format_archive_date_range(
+        datetime(2026, 8, 12, tzinfo=timezone.utc),
+        datetime(2026, 11, 2, tzinfo=timezone.utc),
+        "Asia/Shanghai",
+    )
+    context: Final = ArchiveContext(directory=tmp_path, include_code_audit=True, run_id="run-1")
+    calls: Final[list[str]] = []  # mutable-ok: asserts the resolver runs only once
+
+    def resolver() -> ArchiveDateRange:
+        calls.append("resolved")
+        return date_range
+
+    first: Final = context.resolve_date_range("LiteLLM_SpendLogs", resolver)
+    second: Final = context.resolve_date_range("LiteLLM_SpendLogs", resolver)
+
+    assert first is second
+    assert calls == ["resolved"]
 
 
 def test_connection_schema_is_read_from_the_prisma_database_url(monkeypatch: pytest.MonkeyPatch):

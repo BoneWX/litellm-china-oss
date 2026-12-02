@@ -8,7 +8,7 @@ import json
 import os
 import shutil
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -92,6 +92,9 @@ class ArchiveContext:
     _batch_counters: dict[str, int] = field(  # mutable-ok: per-run batch sequence counters
         default_factory=dict
     )
+    _table_date_ranges: dict[str, ArchiveDateRange] = field(  # mutable-ok: one calibrated range per table and run
+        default_factory=dict
+    )
 
     def next_batch_stem(self, table_name: str, file_name: str) -> str:
         sequence: Final = self._batch_counters.get(table_name, 0) + 1
@@ -104,6 +107,16 @@ class ArchiveContext:
         os.chmod(date_directory, 0o700)
         _sync_directory(self.directory)
         return date_directory
+
+    def resolve_date_range(
+        self, table_name: str, resolver: Callable[[], ArchiveDateRange]
+    ) -> ArchiveDateRange:
+        cached: Final = self._table_date_ranges.get(table_name)
+        if cached is not None:
+            return cached
+        date_range: Final = resolver()
+        self._table_date_ranges[table_name] = date_range
+        return date_range
 
 
 def _safe_name(value: str) -> str:
@@ -365,12 +378,37 @@ def archive_and_delete_batch(
                 ).fetchone()
                 if date_range_row is None:
                     raise LogArchiveError(f"Archived {spec.table_name} rows did not return a date range")
-                date_range: Final = format_archive_date_range(
+                batch_date_range: Final = format_archive_date_range(
                     date_range_row[0],
                     date_range_row[1],
                     context.timezone_name,
                 )
-                date_directory: Final = context.date_range_directory(date_range.directory_name)
+
+                def resolve_cleanup_date_range() -> ArchiveDateRange:
+                    scope_range_row: Final = connection.execute(
+                        sql.SQL(
+                            "SELECT min(t.{}) AS started_at, max(t.{}) AS ended_at "
+                            "FROM {} AS t WHERE t.{} < %s"
+                        ).format(
+                            time_column,
+                            time_column,
+                            table,
+                            time_column,
+                        ),
+                        (cutoff,),
+                    ).fetchone()
+                    if scope_range_row is None:
+                        raise LogArchiveError(f"Archived {spec.table_name} rows did not return a cleanup range")
+                    return format_archive_date_range(
+                        scope_range_row[0],
+                        scope_range_row[1],
+                        context.timezone_name,
+                    )
+
+                cleanup_date_range: Final = context.resolve_date_range(
+                    spec.table_name, resolve_cleanup_date_range
+                )
+                date_directory: Final = context.date_range_directory(cleanup_date_range.directory_name)
                 batch_stem: Final = context.next_batch_stem(spec.table_name, spec.file_name)
 
                 files: Final[list[dict[str, object]]] = []  # mutable-ok: accumulated manifest entries
@@ -429,10 +467,12 @@ def archive_and_delete_batch(
                 manifest: Final = {
                     "archived_at": datetime.now(timezone.utc).isoformat(),
                     "cutoff": cutoff.isoformat(),
-                    "archived_from": date_range.started_at.isoformat(),
-                    "archived_to": date_range.ended_at.isoformat(),
+                    "date_range_from": cleanup_date_range.started_at.isoformat(),
+                    "date_range_to": cleanup_date_range.ended_at.isoformat(),
+                    "batch_from": batch_date_range.started_at.isoformat(),
+                    "batch_to": batch_date_range.ended_at.isoformat(),
                     "timezone": context.timezone_name,
-                    "date_range_directory": date_range.directory_name,
+                    "date_range_directory": cleanup_date_range.directory_name,
                     "root_table": spec.table_name,
                     "root_rows": row_count,
                     "files": files,
