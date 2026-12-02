@@ -2905,6 +2905,32 @@ class ConfigGeneralSettings(LiteLLMPydanticObjectBase):
             "this are deleted by the spend log cleanup job. Unset means audit evidence is never deleted by the job."
         ),
     )
+    maximum_spend_logs_cleanup_timezone: str | None = Field(
+        None,
+        description="IANA timezone used to evaluate maximum_spend_logs_cleanup_cron (e.g. 'Asia/Shanghai').",
+    )
+    maximum_spend_logs_cleanup_cron: str | None = Field(
+        None,
+        description="Cron expression for the retention cleanup and archive job (e.g. '30 3 * * *').",
+    )
+    maximum_spend_logs_cleanup_archive_enabled: bool | None = Field(
+        None,
+        description="Archive each spend-log cleanup batch before deleting it. Archive failures stop deletion.",
+    )
+    maximum_spend_logs_cleanup_archive_directory: str | None = Field(
+        None,
+        description=(
+            "Server-side directory for compressed cleanup archives. "
+            "Must be under the configured archive root."
+        ),
+    )
+    maximum_spend_logs_cleanup_archive_include_code_audit: bool | None = Field(
+        None,
+        description=(
+            "Include code-audit runs and findings when archiving cleanup batches. "
+            "Defaults to true when unset."
+        ),
+    )
     maximum_autorouter_session_retention_period: str | None = Field(
         None,
         description="Maximum retention period for auto-router benchmark session rollup rows (e.g., '365d'). Rows whose last turn is older than this are deleted by the spend log cleanup job, on that job's schedule. Unset means rollup rows are never deleted.",

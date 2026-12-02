@@ -8,6 +8,11 @@ model_list:
 general_settings:
   # Keep audit evidence independently of maximum_spend_logs_retention_period.
   maximum_code_audit_retention_period: 180d
+  maximum_spend_logs_cleanup_cron: "30 3 * * *"
+  maximum_spend_logs_cleanup_timezone: Asia/Shanghai
+  maximum_spend_logs_cleanup_archive_enabled: true
+  maximum_spend_logs_cleanup_archive_directory: /opt/litellm/backups/cleanup
+  maximum_spend_logs_cleanup_archive_include_code_audit: true
 
 guardrails:
   - guardrail_name: code-audit

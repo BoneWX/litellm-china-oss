@@ -8,6 +8,7 @@ import {
 } from "@/app/(dashboard)/hooks/proxyConfig/useProxyConfig";
 import {
   StoreRequestInSpendLogsParams,
+  useRunLogCleanupNow,
   useStoreRequestInSpendLogs,
 } from "@/app/(dashboard)/hooks/storeRequestInSpendLogs/useStoreRequestInSpendLogs";
 import { toast } from "@/lib/toast";
@@ -22,11 +23,12 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { UiLoadingSpinner } from "@/components/ui/ui-loading-spinner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { CircleHelp, Clock } from "lucide-react";
+import { Archive, CalendarClock, CircleHelp, Clock, Play } from "lucide-react";
 import type { ParseKeys } from "i18next";
 import React, { useCallback, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { buildCleanupCron, parseCleanupCron, type CleanupFrequency, type CleanupSchedule } from "./cleanupSchedule";
 
 const STORE_PROMPTS_FIELD_NAME = "store_prompts_in_spend_logs";
 
@@ -38,7 +40,7 @@ interface OptionalField {
   readonly fallbackTooltip: ParseKeys;
 }
 
-const OPTIONAL_FIELDS: readonly OptionalField[] = [
+const RETENTION_FIELDS: readonly OptionalField[] = [
   {
     name: GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_RETENTION_PERIOD,
     kind: "duration",
@@ -53,6 +55,9 @@ const OPTIONAL_FIELDS: readonly OptionalField[] = [
     placeholder: "adminPanel.loggingSettings.fields.codeAuditRetentionPeriod.placeholder",
     fallbackTooltip: "adminPanel.loggingSettings.fields.codeAuditRetentionPeriod.hint",
   },
+];
+
+const CLEANUP_BOUND_FIELDS: readonly OptionalField[] = [
   {
     name: GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_BATCH_SIZE,
     kind: "count",
@@ -83,12 +88,33 @@ const OPTIONAL_FIELDS: readonly OptionalField[] = [
   },
 ];
 
+const OPTIONAL_FIELDS: readonly OptionalField[] = [...RETENTION_FIELDS, ...CLEANUP_BOUND_FIELDS];
+
 const MINIMUM_COUNT = 1;
+const WEEKDAY_OPTIONS = [
+  { value: "1", label: "adminPanel.loggingSettings.schedule.weekday.values.1" },
+  { value: "2", label: "adminPanel.loggingSettings.schedule.weekday.values.2" },
+  { value: "3", label: "adminPanel.loggingSettings.schedule.weekday.values.3" },
+  { value: "4", label: "adminPanel.loggingSettings.schedule.weekday.values.4" },
+  { value: "5", label: "adminPanel.loggingSettings.schedule.weekday.values.5" },
+  { value: "6", label: "adminPanel.loggingSettings.schedule.weekday.values.6" },
+  { value: "0", label: "adminPanel.loggingSettings.schedule.weekday.values.0" },
+] as const satisfies readonly { value: string; label: ParseKeys }[];
 
 interface LoggingSettingsFormValues {
   store_prompts_in_spend_logs: boolean;
   maximum_spend_logs_retention_period: string;
   maximum_code_audit_retention_period: string;
+  maximum_spend_logs_cleanup_cron: string;
+  maximum_spend_logs_cleanup_timezone: string;
+  maximum_spend_logs_cleanup_archive_enabled: boolean;
+  maximum_spend_logs_cleanup_archive_directory: string;
+  maximum_spend_logs_cleanup_archive_include_code_audit: boolean;
+  cleanup_frequency: CleanupFrequency;
+  cleanup_time: string;
+  cleanup_weekday: string;
+  cleanup_day_of_month: string;
+  cleanup_custom_cron: string;
   maximum_spend_logs_cleanup_batch_size: string;
   maximum_spend_logs_cleanup_max_batches: string;
   maximum_spend_logs_cleanup_run_budget: string;
@@ -116,10 +142,18 @@ const countDisplay = (raw: string): string => {
 const buildUpdateParams = (formValues: LoggingSettingsFormValues): StoreRequestInSpendLogsParams => {
   const retentionPeriod = duration(formValues.maximum_spend_logs_retention_period);
   const codeAuditRetentionPeriod = duration(formValues.maximum_code_audit_retention_period);
+  const archiveDirectory = duration(formValues.maximum_spend_logs_cleanup_archive_directory);
   const batchSize = count(formValues.maximum_spend_logs_cleanup_batch_size);
   const maxBatches = count(formValues.maximum_spend_logs_cleanup_max_batches);
   const runBudget = duration(formValues.maximum_spend_logs_cleanup_run_budget);
   const batchTimeout = duration(formValues.maximum_spend_logs_cleanup_batch_timeout);
+  const schedule: CleanupSchedule = {
+    frequency: formValues.cleanup_frequency,
+    time: formValues.cleanup_time,
+    weekday: formValues.cleanup_weekday,
+    dayOfMonth: formValues.cleanup_day_of_month,
+    customCron: formValues.cleanup_custom_cron,
+  };
 
   return {
     store_prompts_in_spend_logs: formValues.store_prompts_in_spend_logs,
@@ -127,6 +161,14 @@ const buildUpdateParams = (formValues: LoggingSettingsFormValues): StoreRequestI
     ...(codeAuditRetentionPeriod !== undefined && {
       maximum_code_audit_retention_period: codeAuditRetentionPeriod,
     }),
+    maximum_spend_logs_cleanup_cron: buildCleanupCron(schedule),
+    maximum_spend_logs_cleanup_timezone: formValues.maximum_spend_logs_cleanup_timezone.trim() || "Asia/Shanghai",
+    maximum_spend_logs_cleanup_archive_enabled: formValues.maximum_spend_logs_cleanup_archive_enabled,
+    ...(archiveDirectory !== undefined && {
+      maximum_spend_logs_cleanup_archive_directory: archiveDirectory,
+    }),
+    maximum_spend_logs_cleanup_archive_include_code_audit:
+      formValues.maximum_spend_logs_cleanup_archive_include_code_audit,
     ...(batchSize !== undefined && { maximum_spend_logs_cleanup_batch_size: batchSize }),
     ...(maxBatches !== undefined && { maximum_spend_logs_cleanup_max_batches: maxBatches }),
     ...(runBudget !== undefined && { maximum_spend_logs_cleanup_run_budget: runBudget }),
@@ -143,7 +185,10 @@ const omittedFieldNames = (
   updateParams: StoreRequestInSpendLogsParams,
   isStored: (name: GeneralSettingsFieldName) => boolean,
 ): readonly GeneralSettingsFieldName[] =>
-  OPTIONAL_FIELDS.map((field) => field.name).filter((name) => !(name in updateParams) && isStored(name));
+  [
+    ...OPTIONAL_FIELDS.map((field) => field.name),
+    GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_ARCHIVE_DIRECTORY,
+  ].filter((name) => !(name in updateParams) && isStored(name));
 
 const labelWithHint = (label: string, hint: string): React.ReactNode => (
   <>
@@ -159,21 +204,97 @@ interface LoggingSettingsFormProps {
   initialValues: LoggingSettingsFormValues;
   describeField: (name: string, fallback: string) => string;
   isSaving: boolean;
+  isRunningNow: boolean;
   onSubmit: (formValues: LoggingSettingsFormValues) => void;
+  onRunNow: () => void;
 }
 
 const LoggingSettingsForm: React.FC<LoggingSettingsFormProps> = ({
   initialValues,
   describeField,
   isSaving,
+  isRunningNow,
   onSubmit,
+  onRunNow,
 }) => {
   const { t } = useTranslation();
   const form = useForm<LoggingSettingsFormValues>({ defaultValues: initialValues });
+  const archiveEnabled = useWatch({
+    control: form.control,
+    name: "maximum_spend_logs_cleanup_archive_enabled",
+  });
+  const cleanupFrequency = useWatch({ control: form.control, name: "cleanup_frequency" });
+
+  const submitForm = (formValues: LoggingSettingsFormValues) => {
+    if (formValues.maximum_spend_logs_cleanup_archive_enabled) {
+      if (!formValues.maximum_spend_logs_cleanup_archive_directory.trim()) {
+        form.setError("maximum_spend_logs_cleanup_archive_directory", {
+          message: t("adminPanel.loggingSettings.archive.directoryRequired"),
+        });
+        return;
+      }
+    }
+    try {
+      const schedule: CleanupSchedule = {
+        frequency: formValues.cleanup_frequency,
+        time: formValues.cleanup_time,
+        weekday: formValues.cleanup_weekday,
+        dayOfMonth: formValues.cleanup_day_of_month,
+        customCron: formValues.cleanup_custom_cron,
+      };
+      buildCleanupCron(schedule);
+    } catch (error) {
+      form.setError(formValues.cleanup_frequency === "custom" ? "cleanup_custom_cron" : "cleanup_time", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    onSubmit(formValues);
+  };
+
+  const renderOptionalField = (field: OptionalField) => (
+    <FormField
+      key={field.name}
+      control={form.control}
+      name={field.name}
+      label={labelWithHint(t(field.label), describeField(field.name, t(field.fallbackTooltip)))}
+    >
+      {({ ref, onChange, onBlur, value, ...control }) =>
+        field.kind === "duration" ? (
+          <InputGroup>
+            <InputGroupInput
+              {...control}
+              ref={ref}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              onBlur={onBlur}
+              placeholder={t(field.placeholder)}
+            />
+            <InputGroupAddon>
+              <Clock />
+            </InputGroupAddon>
+          </InputGroup>
+        ) : (
+          <Input
+            {...control}
+            ref={ref}
+            type="number"
+            value={String(value ?? "")}
+            onChange={(event) => onChange(event.target.value)}
+            onBlur={(event) => {
+              onChange(countDisplay(event.target.value));
+              onBlur();
+            }}
+            placeholder={t(field.placeholder)}
+          />
+        )
+      }
+    </FormField>
+  );
 
   return (
     <TooltipProvider>
-      <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+      <form onSubmit={form.handleSubmit(submitForm)} noValidate>
         <FieldGroup>
           <FormField
             control={form.control}
@@ -188,55 +309,193 @@ const LoggingSettingsForm: React.FC<LoggingSettingsFormProps> = ({
             )}
           </FormField>
 
-          {OPTIONAL_FIELDS.map((field) => (
-            <FormField
-              key={field.name}
-              control={form.control}
-              name={field.name}
-              label={labelWithHint(t(field.label), describeField(field.name, t(field.fallbackTooltip)))}
-            >
-              {({ ref, onChange, onBlur, ...control }) =>
-                field.kind === "duration" ? (
-                  <InputGroup>
-                    <InputGroupInput
-                      {...control}
-                      ref={ref}
+          {RETENTION_FIELDS.map(renderOptionalField)}
+
+          <div className="rounded-lg border border-border bg-muted/30 p-4">
+            <div className="mb-4 flex items-center gap-2">
+              <CalendarClock className="size-4 text-muted-foreground" />
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  {t("adminPanel.loggingSettings.schedule.title")}
+                </h3>
+                <p className="text-xs text-muted-foreground">{t("adminPanel.loggingSettings.schedule.description")}</p>
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="cleanup_frequency"
+                label={t("adminPanel.loggingSettings.schedule.frequency.label")}
+              >
+                {({ id, value, onChange, onBlur }) => (
+                  <select
+                    id={id}
+                    value={value}
+                    onChange={(event) => onChange(event.target.value as CleanupFrequency)}
+                    onBlur={onBlur}
+                    className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+                  >
+                    <option value="daily">{t("adminPanel.loggingSettings.schedule.frequency.daily")}</option>
+                    <option value="weekly">{t("adminPanel.loggingSettings.schedule.frequency.weekly")}</option>
+                    <option value="monthly">{t("adminPanel.loggingSettings.schedule.frequency.monthly")}</option>
+                    <option value="custom">{t("adminPanel.loggingSettings.schedule.frequency.custom")}</option>
+                  </select>
+                )}
+              </FormField>
+              <FormField
+                control={form.control}
+                name="cleanup_time"
+                label={t("adminPanel.loggingSettings.schedule.time.label")}
+              >
+                {({ id, value, onChange, onBlur }) => (
+                  <Input
+                    id={id}
+                    type="time"
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    onBlur={onBlur}
+                  />
+                )}
+              </FormField>
+              {cleanupFrequency === "weekly" && (
+                <FormField
+                  control={form.control}
+                  name="cleanup_weekday"
+                  label={t("adminPanel.loggingSettings.schedule.weekday.label")}
+                >
+                  {({ id, value, onChange, onBlur }) => (
+                    <select
+                      id={id}
+                      value={value}
                       onChange={(event) => onChange(event.target.value)}
                       onBlur={onBlur}
-                      placeholder={t(field.placeholder)}
+                      className="h-9 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      {WEEKDAY_OPTIONS.map((weekday) => (
+                        <option key={weekday.value} value={weekday.value}>
+                          {t(weekday.label)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </FormField>
+              )}
+              {cleanupFrequency === "monthly" && (
+                <FormField
+                  control={form.control}
+                  name="cleanup_day_of_month"
+                  label={t("adminPanel.loggingSettings.schedule.dayOfMonth.label")}
+                  description={t("adminPanel.loggingSettings.schedule.dayOfMonth.hint")}
+                >
+                  {({ id, value, onChange, onBlur }) => (
+                    <Input
+                      id={id}
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={value}
+                      onChange={(event) => onChange(event.target.value)}
+                      onBlur={onBlur}
                     />
-                    <InputGroupAddon>
-                      <Clock />
-                    </InputGroupAddon>
-                  </InputGroup>
-                ) : (
-                  <Input
-                    {...control}
-                    ref={ref}
-                    type="number"
-                    onChange={(event) => onChange(event.target.value)}
-                    onBlur={(event) => {
-                      onChange(countDisplay(event.target.value));
-                      onBlur();
-                    }}
-                    placeholder={t(field.placeholder)}
-                  />
-                )
-              }
+                  )}
+                </FormField>
+              )}
+              {cleanupFrequency === "custom" && (
+                <FormField
+                  control={form.control}
+                  name="cleanup_custom_cron"
+                  label={t("adminPanel.loggingSettings.schedule.customCron.label")}
+                >
+                  {({ ref, ...control }) => (
+                    <Input
+                      {...control}
+                      ref={ref}
+                      placeholder={t("adminPanel.loggingSettings.schedule.customCron.placeholder")}
+                    />
+                  )}
+                </FormField>
+              )}
+              <FormField
+                control={form.control}
+                name="maximum_spend_logs_cleanup_timezone"
+                label={t("adminPanel.loggingSettings.schedule.timezone.label")}
+                description={t("adminPanel.loggingSettings.schedule.timezone.hint")}
+              >
+                {({ ref, ...control }) => <Input {...control} ref={ref} placeholder="Asia/Shanghai" />}
+              </FormField>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-muted/30 p-4">
+            <div className="mb-4 flex items-center gap-2">
+              <Archive className="size-4 text-muted-foreground" />
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  {t("adminPanel.loggingSettings.archive.title")}
+                </h3>
+                <p className="text-xs text-muted-foreground">{t("adminPanel.loggingSettings.archive.description")}</p>
+              </div>
+            </div>
+            <FormField
+              control={form.control}
+              name="maximum_spend_logs_cleanup_archive_enabled"
+              label={t("adminPanel.loggingSettings.archive.enabled")}
+            >
+              {({ id, value, onChange, onBlur }) => (
+                <Switch id={id} checked={Boolean(value)} onCheckedChange={onChange} onBlur={onBlur} className="w-fit" />
+              )}
             </FormField>
-          ))}
+            {archiveEnabled && (
+              <div className="mt-4 space-y-4">
+                <FormField
+                  control={form.control}
+                  name="maximum_spend_logs_cleanup_archive_directory"
+                  label={t("adminPanel.loggingSettings.archive.directory")}
+                  description={t("adminPanel.loggingSettings.archive.directoryHint")}
+                >
+                  {({ ref, ...control }) => <Input {...control} ref={ref} placeholder="/opt/litellm/backups/cleanup" />}
+                </FormField>
+                <FormField
+                  control={form.control}
+                  name="maximum_spend_logs_cleanup_archive_include_code_audit"
+                  label={t("adminPanel.loggingSettings.archive.includeCodeAudit")}
+                >
+                  {({ id, value, onChange, onBlur }) => (
+                    <Switch
+                      id={id}
+                      checked={Boolean(value)}
+                      onCheckedChange={onChange}
+                      onBlur={onBlur}
+                      className="w-fit"
+                    />
+                  )}
+                </FormField>
+                <p className="rounded-md border border-border bg-background p-3 text-xs text-muted-foreground">
+                  {t("adminPanel.loggingSettings.archive.failClosed")}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {CLEANUP_BOUND_FIELDS.map(renderOptionalField)}
         </FieldGroup>
 
-        <Button type="submit" className="mt-6" disabled={isSaving}>
-          {isSaving && (
-            <UiLoadingSpinner
-              role="img"
-              aria-label={t("adminPanel.loggingSettings.savingAriaLabel")}
-              className="size-4"
-            />
-          )}
-          {isSaving ? t("adminPanel.loggingSettings.saving") : t("adminPanel.loggingSettings.save")}
-        </Button>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Button type="submit" disabled={isSaving || isRunningNow}>
+            {isSaving && (
+              <UiLoadingSpinner
+                role="img"
+                aria-label={t("adminPanel.loggingSettings.savingAriaLabel")}
+                className="size-4"
+              />
+            )}
+            {isSaving ? t("adminPanel.loggingSettings.saving") : t("adminPanel.loggingSettings.save")}
+          </Button>
+          <Button type="button" variant="outline" onClick={onRunNow} disabled={isSaving || isRunningNow}>
+            {isRunningNow ? <UiLoadingSpinner className="size-4" /> : <Play className="size-4" />}
+            {t("adminPanel.loggingSettings.archive.runNow")}
+          </Button>
+        </div>
       </form>
     </TooltipProvider>
   );
@@ -245,6 +504,7 @@ const LoggingSettingsForm: React.FC<LoggingSettingsFormProps> = ({
 const LoggingSettings: React.FC = () => {
   const { t } = useTranslation();
   const { mutate, isPending } = useStoreRequestInSpendLogs();
+  const { mutate: runCleanupNow, isPending: isRunningNow } = useRunLogCleanupNow();
   const { mutate: deleteField, isPending: isDeletingField } = useDeleteProxyConfigField();
   const { data: proxyConfigData, isLoading: isLoadingConfig } = useProxyConfig(ConfigType.GENERAL_SETTINGS);
 
@@ -261,19 +521,37 @@ const LoggingSettings: React.FC = () => {
     return value !== null && value !== undefined;
   };
 
-  const initialValues = useMemo(
-    () =>
-      ({
-        store_prompts_in_spend_logs: storedValue(STORE_PROMPTS_FIELD_NAME) ?? false,
-        ...Object.fromEntries(
-          OPTIONAL_FIELDS.map((field) => {
-            const stored = storedValue(field.name);
-            return [field.name, stored === null || stored === undefined ? "" : String(stored)];
-          }),
-        ),
-      }) as LoggingSettingsFormValues,
-    [storedValue],
-  );
+  const initialValues = useMemo(() => {
+    const storedCron = storedValue(GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_CRON);
+    const schedule = parseCleanupCron(typeof storedCron === "string" ? storedCron : "");
+    return {
+      store_prompts_in_spend_logs: storedValue(STORE_PROMPTS_FIELD_NAME) ?? false,
+      ...Object.fromEntries(
+        OPTIONAL_FIELDS.map((field) => {
+          const stored = storedValue(field.name);
+          return [field.name, stored === null || stored === undefined ? "" : String(stored)];
+        }),
+      ),
+      maximum_spend_logs_cleanup_cron: typeof storedCron === "string" ? storedCron : buildCleanupCron(schedule),
+      maximum_spend_logs_cleanup_timezone:
+        typeof storedValue(GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_TIMEZONE) === "string"
+          ? String(storedValue(GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_TIMEZONE))
+          : "Asia/Shanghai",
+      maximum_spend_logs_cleanup_archive_enabled:
+        storedValue(GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_ARCHIVE_ENABLED) === true,
+      maximum_spend_logs_cleanup_archive_directory:
+        typeof storedValue(GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_ARCHIVE_DIRECTORY) === "string"
+          ? String(storedValue(GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_ARCHIVE_DIRECTORY))
+          : "",
+      maximum_spend_logs_cleanup_archive_include_code_audit:
+        storedValue(GeneralSettingsFieldName.MAXIMUM_SPEND_LOGS_CLEANUP_ARCHIVE_INCLUDE_CODE_AUDIT) !== false,
+      cleanup_frequency: schedule.frequency,
+      cleanup_time: schedule.time,
+      cleanup_weekday: schedule.weekday,
+      cleanup_day_of_month: schedule.dayOfMonth,
+      cleanup_custom_cron: schedule.customCron,
+    } as LoggingSettingsFormValues;
+  }, [storedValue]);
 
   // Resolves to the field name when clearing it failed, or null when it worked.
   const clearStoredField = (fieldName: GeneralSettingsFieldName) =>
@@ -354,7 +632,19 @@ const LoggingSettings: React.FC = () => {
               initialValues={initialValues}
               describeField={describeField}
               isSaving={isPending || isDeletingField}
+              isRunningNow={isRunningNow}
               onSubmit={handleFormSubmit}
+              onRunNow={() =>
+                runCleanupNow(undefined, {
+                  onSuccess: () => toast.success(t("adminPanel.loggingSettings.archive.runStarted")),
+                  onError: (error) =>
+                    toast.fromError(
+                      t("adminPanel.loggingSettings.archive.runFailed", {
+                        error: parseErrorMessage(error),
+                      }),
+                    ),
+                })
+              }
             />
           )}
         </div>

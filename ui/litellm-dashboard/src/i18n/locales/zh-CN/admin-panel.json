@@ -655,6 +655,57 @@
           "hint": "应用于每个清理批次的 Postgres 语句和锁超时，避免清理长期占用连接（例如 '30s'）。留空则使用默认值 30s。"
         }
       },
+      "schedule": {
+        "title": "清理与归档执行计划",
+        "description": "设置保留策略清理和归档任务的执行时间。",
+        "frequency": {
+          "label": "执行频率",
+          "daily": "每天",
+          "weekly": "每周",
+          "monthly": "每月",
+          "custom": "自定义 Cron"
+        },
+        "time": {
+          "label": "执行时间"
+        },
+        "weekday": {
+          "label": "星期",
+          "values": {
+            "0": "星期日",
+            "1": "星期一",
+            "2": "星期二",
+            "3": "星期三",
+            "4": "星期四",
+            "5": "星期五",
+            "6": "星期六"
+          }
+        },
+        "dayOfMonth": {
+          "label": "每月日期",
+          "hint": "没有该日期的月份将跳过执行。"
+        },
+        "customCron": {
+          "label": "Cron 表达式",
+          "placeholder": "例如 30 3 * * *"
+        },
+        "timezone": {
+          "label": "时区",
+          "hint": "执行时间使用的 IANA 时区。中国部署建议填写 Asia/Shanghai。"
+        }
+      },
+      "archive": {
+        "title": "清理前归档",
+        "description": "在从数据库删除过期日志批次前，将其压缩保存。",
+        "enabled": "清理前保留压缩备份",
+        "directory": "服务器保存位置",
+        "directoryHint": "必须位于已挂载的 /opt/litellm/backups 目录下。",
+        "directoryRequired": "启用归档后必须填写服务器保存位置。",
+        "includeCodeAudit": "同时归档代码审计及命中项",
+        "failClosed": "归档文件、校验信息和 manifest 全部写入成功后，才会删除同一批数据库记录。",
+        "runNow": "立即执行一次（使用已保存设置）",
+        "runStarted": "清理与归档任务已在后台启动",
+        "runFailed": "启动清理与归档失败：{{error}}"
+      },
       "savingAriaLabel": "正在加载",
       "saving": "正在保存...",
       "save": "保存设置",

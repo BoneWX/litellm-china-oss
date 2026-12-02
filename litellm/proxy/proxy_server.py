@@ -3204,6 +3204,16 @@ celery_fn: Final = None  # Redis Queue for handling requests
 
 scheduler = None
 scheduler_executor: AwaitableAsyncIOExecutor | None = None  # rebind-ok: bound once the scheduler is built at startup
+_manual_cleanup_tasks: set[asyncio.Task[object]] = set()
+
+
+def _manual_cleanup_done(task: asyncio.Task[object]) -> None:
+    _manual_cleanup_tasks.discard(task)
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error is not None:
+        verbose_proxy_logger.error("Manual log cleanup failed: %s", error, exc_info=error)
 
 # Global variable for anthropic beta headers reload scheduling
 last_anthropic_beta_headers_reload = None
@@ -5774,6 +5784,7 @@ _RETENTION_RULE_KEYS: Final = (
 _CLEANUP_SCHEDULE_KEYS: Final = (
     *_RETENTION_RULE_KEYS,
     "maximum_spend_logs_cleanup_cron",
+    "maximum_spend_logs_cleanup_timezone",
     "maximum_spend_logs_retention_interval",
     "maximum_spend_logs_size",
     "maximum_spend_logs_cleanup_target_size",
@@ -5781,6 +5792,7 @@ _CLEANUP_SCHEDULE_KEYS: Final = (
 )
 _SPEND_LOG_CLEANUP_JOB_ID: Final = "spend_log_cleanup_job"
 _SPEND_LOG_SIZE_CHECK_JOB_ID: Final = "spend_log_size_check_job"
+_DEFAULT_SPEND_LOG_CLEANUP_TIMEZONE: Final = "Asia/Shanghai"
 
 
 def _cleanup_schedule_of(settings: Mapping[str, object]) -> tuple[object, ...]:
@@ -8432,11 +8444,25 @@ class ProxyConfig:
         cleanup_cron: Final[object] = general_settings.get("maximum_spend_logs_cleanup_cron")
         if cleanup_cron:
             from apscheduler.triggers.cron import CronTrigger
+            from zoneinfo import ZoneInfo
 
             try:
-                cron_trigger: Final[BaseTrigger] = CronTrigger.from_crontab(cleanup_cron)
-            except (ValueError, TypeError, AttributeError):
-                verbose_proxy_logger.error("Invalid maximum_spend_logs_cleanup_cron value: %s", cleanup_cron)
+                timezone_name: Final[object] = (
+                    general_settings.get("maximum_spend_logs_cleanup_timezone")
+                    or _DEFAULT_SPEND_LOG_CLEANUP_TIMEZONE
+                )
+                cron_timezone: Final = ZoneInfo(timezone_name) if isinstance(timezone_name, str) else None
+                cron_trigger: Final[BaseTrigger] = CronTrigger.from_crontab(
+                    cleanup_cron,
+                    timezone=cron_timezone,
+                )
+            except (ValueError, TypeError, AttributeError, KeyError) as exc:
+                verbose_proxy_logger.error(
+                    "Invalid spend-log cleanup schedule: cron=%r timezone=%r: %s",
+                    cleanup_cron,
+                    general_settings.get("maximum_spend_logs_cleanup_timezone"),
+                    exc,
+                )
                 return None
             return cron_trigger
         return self._staggered_interval_trigger(
@@ -11916,10 +11942,8 @@ class ProxyStartupEvent:
             if cleanup_cron and not isinstance(cleanup_cron, str):
                 verbose_proxy_logger.error("Invalid maximum_spend_logs_cleanup_cron value: %r", cleanup_cron)
             elif isinstance(cleanup_cron, str) and cleanup_cron:
-                from apscheduler.triggers.cron import CronTrigger
-
-                try:
-                    cron_trigger: Final = CronTrigger.from_crontab(cleanup_cron)
+                cron_trigger: Final = proxy_config._spend_log_cleanup_trigger()
+                if cron_trigger is not None:
                     scheduler.add_job(
                         spend_log_cleanup.cleanup_old_spend_logs,
                         cron_trigger,
@@ -11929,8 +11953,6 @@ class ProxyStartupEvent:
                         misfire_grace_time=APSCHEDULER_MISFIRE_GRACE_TIME,
                     )
                     verbose_proxy_logger.info("Spend log cleanup scheduled with cron: %s", cleanup_cron)
-                except ValueError:
-                    verbose_proxy_logger.error("Invalid maximum_spend_logs_cleanup_cron value: %s", cleanup_cron)
             else:
                 # Interval-based scheduling (existing behavior)
                 retention_interval: Final = cleanup_settings.get("maximum_spend_logs_retention_interval", "1d")
@@ -20319,6 +20341,32 @@ async def invitation_delete(
 
 #### CONFIG MANAGEMENT ####
 @router.post(
+    "/config/cleanup/run-now",
+    tags=["config.yaml"],
+    dependencies=[Depends(user_api_key_auth)],
+    include_in_schema=False,
+)
+async def run_log_cleanup_now(
+    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
+):
+    """Start one cleanup/archive pass in the background."""
+    if user_api_key_dict.user_role != LitellmUserRoles.PROXY_ADMIN:
+        raise HTTPException(status_code=403, detail="Only proxy admins can run cleanup")
+    if prisma_client is None:
+        raise HTTPException(status_code=503, detail="Database is not connected")
+
+    from litellm.proxy.db.db_transaction_queue.spend_log_cleanup import SpendLogCleanup
+
+    async def _run_cleanup() -> None:
+        await SpendLogCleanup().cleanup_old_spend_logs(prisma_client)
+
+    task = asyncio.create_task(_run_cleanup())
+    _manual_cleanup_tasks.add(task)
+    task.add_done_callback(_manual_cleanup_done)
+    return {"message": "Cleanup and archive started"}
+
+
+@router.post(
     "/config/update",
     tags=["config.yaml"],
     dependencies=[Depends(user_api_key_auth)],
@@ -20446,6 +20494,44 @@ async def update_config(
                     elif isinstance(existing["alerting"], list) and "slack" not in existing["alerting"]:
                         existing["alerting"].append("slack")
                 existing[k] = v
+            schedule_keys: Final = {"maximum_spend_logs_cleanup_cron", "maximum_spend_logs_cleanup_timezone"}
+            if schedule_keys.intersection(requested_general_settings):
+                cleanup_cron: Final = existing.get("maximum_spend_logs_cleanup_cron")
+                if cleanup_cron:
+                    from apscheduler.triggers.cron import CronTrigger
+                    from zoneinfo import ZoneInfo
+
+                    timezone_name: Final = (
+                        existing.get("maximum_spend_logs_cleanup_timezone") or _DEFAULT_SPEND_LOG_CLEANUP_TIMEZONE
+                    )
+                    try:
+                        CronTrigger.from_crontab(
+                            cleanup_cron,
+                            timezone=ZoneInfo(timezone_name) if isinstance(timezone_name, str) else None,
+                        )
+                    except (ValueError, TypeError, AttributeError, KeyError) as exc:
+                        raise HTTPException(
+                            status_code=400,
+                            detail={"error": f"Invalid cleanup schedule: {exc}"},
+                        ) from exc
+            archive_keys: Final = {
+                "maximum_spend_logs_cleanup_archive_enabled",
+                "maximum_spend_logs_cleanup_archive_directory",
+            }
+            if archive_keys.intersection(requested_general_settings):
+                if existing.get("maximum_spend_logs_cleanup_archive_enabled") is True:
+                    from litellm.proxy.db.db_transaction_queue.log_archive import (
+                        LogArchiveError,
+                        validate_archive_directory,
+                    )
+
+                    archive_directory: Final = existing.get("maximum_spend_logs_cleanup_archive_directory")
+                    try:
+                        validate_archive_directory(
+                            archive_directory if isinstance(archive_directory, str) else None
+                        )
+                    except LogArchiveError as exc:
+                        raise HTTPException(status_code=400, detail={"error": str(exc)}) from exc
             await _upsert_section("general_settings", existing)
             asyncio.create_task(
                 create_config_audit_log(
@@ -20562,6 +20648,11 @@ _GENERAL_SETTINGS_CONFIG_LIST_FIELD_TYPES: Final[Mapping[str, str]] = MappingPro
         "disable_fallbacks_on_per_model_rate_limits": "Boolean",
         "maximum_spend_logs_retention_period": "String",
         "maximum_code_audit_retention_period": "String",
+        "maximum_spend_logs_cleanup_cron": "String",
+        "maximum_spend_logs_cleanup_timezone": "String",
+        "maximum_spend_logs_cleanup_archive_enabled": "Boolean",
+        "maximum_spend_logs_cleanup_archive_directory": "String",
+        "maximum_spend_logs_cleanup_archive_include_code_audit": "Boolean",
         "maximum_health_check_retention_period": "String",
         "maximum_daily_tag_spend_retention_period": "String",
         "maximum_spend_logs_cleanup_batch_size": "Integer",
