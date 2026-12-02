@@ -1,16 +1,19 @@
 import hashlib
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Final
 
 import pytest
 
 from litellm.proxy.db.db_transaction_queue.log_archive import (
+    ArchiveContext,
     LogArchiveError,
     _copy_rows_to_gzip,
     _connection_schema,
     archive_spec_for,
     build_archive_context,
+    format_archive_date_range,
     resolve_archive_directory,
 )
 
@@ -54,6 +57,7 @@ def test_archive_context_is_created_only_when_enabled(tmp_path: Path, monkeypatc
     assert context is not None
     assert context.directory == directory
     assert context.include_code_audit is False
+    assert context.timezone_name == "Asia/Shanghai"
     if os.name != "nt":
         assert directory.stat().st_mode & 0o777 == 0o700
     assert archive_spec_for("LiteLLM_CodeAuditRun", context) is None
@@ -71,6 +75,42 @@ def test_archive_context_includes_code_audit_by_default(tmp_path: Path, monkeypa
 
     assert context is not None
     assert archive_spec_for("LiteLLM_CodeAuditRun", context) is not None
+
+
+def test_archive_context_rejects_an_unknown_date_range_timezone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LITELLM_LOG_ARCHIVE_ROOT", str(tmp_path))
+
+    with pytest.raises(LogArchiveError, match="Unknown cleanup timezone"):
+        build_archive_context(
+            {
+                "maximum_spend_logs_cleanup_archive_enabled": True,
+                "maximum_spend_logs_cleanup_archive_directory": str(tmp_path / "cleanup"),
+                "maximum_spend_logs_cleanup_timezone": "Mars/Olympus",
+            }
+        )
+
+
+def test_archive_date_range_uses_local_dates_and_flat_directory(tmp_path: Path):
+    archived: Final = format_archive_date_range(
+        datetime(2026, 12, 14, 16, 30, tzinfo=timezone.utc),
+        datetime(2026, 12, 30, 15, 59, tzinfo=timezone.utc),
+        "Asia/Shanghai",
+    )
+    context: Final = ArchiveContext(
+        directory=tmp_path,
+        include_code_audit=True,
+        run_id="20261230T033000000000Z_ab12cd34",
+        timezone_name="Asia/Shanghai",
+    )
+    directory: Final = context.date_range_directory(archived.directory_name)
+    first_stem: Final = context.next_batch_stem("LiteLLM_SpendLogs", "spend_logs")
+    second_stem: Final = context.next_batch_stem("LiteLLM_SpendLogs", "spend_logs")
+
+    assert archived.directory_name == "20261215-20261230"
+    assert directory == tmp_path / "20261215-20261230"
+    assert first_stem.endswith("__spend_logs__batch_000001")
+    assert second_stem.endswith("__spend_logs__batch_000002")
+    assert first_stem != second_stem
 
 
 def test_connection_schema_is_read_from_the_prisma_database_url(monkeypatch: pytest.MonkeyPatch):
