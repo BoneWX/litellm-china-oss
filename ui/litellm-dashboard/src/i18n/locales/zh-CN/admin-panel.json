@@ -698,7 +698,7 @@
         "description": "在从数据库删除过期日志批次前，将其压缩保存。",
         "enabled": "清理前保留压缩备份",
         "directory": "服务器保存位置",
-        "directoryHint": "必须位于已挂载的 /opt/litellm/backups 目录下。",
+        "directoryHint": "必须位于已挂载的 /opt/litellm/backups 目录下；服务会按实际归档数据的日期范围自动创建子目录。",
         "directoryRequired": "启用归档后必须填写服务器保存位置。",
         "includeCodeAudit": "同时归档代码审计及命中项",
         "failClosed": "归档文件、校验信息和 manifest 全部写入成功后，才会删除同一批数据库记录。",

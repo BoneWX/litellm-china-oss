@@ -3421,7 +3421,7 @@
         "description": "Compress each batch of expired logs before deleting it from the database.",
         "enabled": "Archive logs before cleanup",
         "directory": "Server save directory",
-        "directoryHint": "Must be a mounted directory under /opt/litellm/backups.",
+        "directoryHint": "Must be a mounted directory under /opt/litellm/backups. Date-range subdirectories are created automatically from the archived data.",
         "directoryRequired": "A server save directory is required when archiving is enabled.",
         "includeCodeAudit": "Include code audit runs and findings",
         "failClosed": "Archive, checksum, and manifest writes must all succeed before the same rows are deleted.",

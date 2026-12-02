@@ -14,10 +14,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import BinaryIO, Final, Protocol
 from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from litellm._logging import verbose_proxy_logger
 
 DEFAULT_ARCHIVE_ROOT: Final = Path("/opt/litellm/backups")
+DEFAULT_ARCHIVE_TIMEZONE: Final = "Asia/Shanghai"
 MIN_FREE_BYTES: Final = 256 * 1024 * 1024
 _ARCHIVE_ROOT_ENV: Final = "LITELLM_LOG_ARCHIVE_ROOT"
 _TEMP_KEYS_TABLE: Final = "litellm_archive_batch_keys"
@@ -42,6 +44,13 @@ class ArchiveTableSpec:
     time_column: str
     dependencies: tuple[ArchiveDependency, ...] = ()
     includes_code_audit: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveDateRange:
+    started_at: datetime
+    ended_at: datetime
+    directory_name: str
 
 
 ARCHIVE_TABLE_SPECS: Final[Mapping[str, ArchiveTableSpec]] = {
@@ -79,25 +88,22 @@ class ArchiveContext:
     directory: Path
     include_code_audit: bool
     run_id: str
+    timezone_name: str = DEFAULT_ARCHIVE_TIMEZONE
     _batch_counters: dict[str, int] = field(  # mutable-ok: per-run batch sequence counters
         default_factory=dict
     )
 
-    def next_batch_directory(self, table_name: str) -> Path:
+    def next_batch_stem(self, table_name: str, file_name: str) -> str:
         sequence: Final = self._batch_counters.get(table_name, 0) + 1
         self._batch_counters[table_name] = sequence
-        run_directory: Final = self.directory / f"run_{self.run_id}"
-        run_directory.mkdir(exist_ok=True, mode=0o700)
-        os.chmod(run_directory, 0o700)
+        return f"run_{self.run_id}__{_safe_name(file_name)}__batch_{sequence:06d}"
+
+    def date_range_directory(self, directory_name: str) -> Path:
+        date_directory: Final = self.directory / directory_name
+        date_directory.mkdir(exist_ok=True, mode=0o700)
+        os.chmod(date_directory, 0o700)
         _sync_directory(self.directory)
-        table_directory: Final = run_directory / _safe_name(table_name)
-        table_directory.mkdir(exist_ok=True, mode=0o700)
-        os.chmod(table_directory, 0o700)
-        _sync_directory(run_directory)
-        batch_directory: Final = table_directory / f"batch_{sequence:06d}"
-        batch_directory.mkdir(exist_ok=False, mode=0o700)
-        _sync_directory(table_directory)
-        return batch_directory
+        return date_directory
 
 
 def _safe_name(value: str) -> str:
@@ -106,6 +112,8 @@ def _safe_name(value: str) -> str:
 
 def _sync_directory(directory: Path) -> None:
     """Persist directory entries before the matching database delete can commit."""
+    if os.name == "nt":
+        return
     descriptor: Final = os.open(directory, os.O_RDONLY)
     try:
         os.fsync(descriptor)
@@ -158,10 +166,19 @@ def build_archive_context(settings: Mapping[str, object]) -> ArchiveContext | No
 
     include_code_audit: Final = settings.get("maximum_spend_logs_cleanup_archive_include_code_audit")
     run_id: Final = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}_{uuid.uuid4().hex[:8]}"
+    raw_timezone: Final = settings.get("maximum_spend_logs_cleanup_timezone")
+    timezone_name: Final = (
+        raw_timezone.strip() if isinstance(raw_timezone, str) and raw_timezone.strip() else DEFAULT_ARCHIVE_TIMEZONE
+    )
+    try:
+        ZoneInfo(timezone_name)
+    except ZoneInfoNotFoundError as exc:
+        raise LogArchiveError(f"Unknown cleanup timezone: {timezone_name}") from exc
     return ArchiveContext(
         directory=directory,
         include_code_audit=include_code_audit is not False,
         run_id=run_id,
+        timezone_name=timezone_name,
     )
 
 
@@ -172,6 +189,30 @@ def archive_spec_for(table_name: str, context: ArchiveContext) -> ArchiveTableSp
     if spec.includes_code_audit and not context.include_code_audit:
         return None
     return spec
+
+
+def format_archive_date_range(started_at: object, ended_at: object, timezone_name: str) -> ArchiveDateRange:
+    if not isinstance(started_at, datetime) or not isinstance(ended_at, datetime):
+        raise LogArchiveError("Archived rows did not return datetime range boundaries")
+    try:
+        archive_timezone: Final = ZoneInfo(timezone_name)
+    except ZoneInfoNotFoundError as exc:
+        raise LogArchiveError(f"Unknown cleanup timezone: {timezone_name}") from exc
+    utc_started_at: Final = (
+        started_at.replace(tzinfo=timezone.utc) if started_at.tzinfo is None else started_at.astimezone(timezone.utc)
+    )
+    utc_ended_at: Final = (
+        ended_at.replace(tzinfo=timezone.utc) if ended_at.tzinfo is None else ended_at.astimezone(timezone.utc)
+    )
+    local_started_at: Final = utc_started_at.astimezone(archive_timezone)
+    local_ended_at: Final = utc_ended_at.astimezone(archive_timezone)
+    started_label: Final = local_started_at.strftime("%Y%m%d")
+    ended_label: Final = local_ended_at.strftime("%Y%m%d")
+    return ArchiveDateRange(
+        started_at=local_started_at,
+        ended_at=local_ended_at,
+        directory_name=f"{started_label}-{ended_label}",
+    )
 
 
 def _database_url() -> str:
@@ -281,7 +322,6 @@ def archive_and_delete_batch(
     if free_bytes < MIN_FREE_BYTES:
         raise LogArchiveError(f"Archive directory has less than {MIN_FREE_BYTES} bytes free: {context.directory}")
 
-    batch_directory: Final = context.next_batch_directory(spec.table_name)
     part_files: Final[list[Path]] = []  # mutable-ok: cleanup list for files not yet renamed
     schema: Final = _connection_schema()
     keys_table: Final = sql.Identifier(_TEMP_KEYS_TABLE)
@@ -314,8 +354,24 @@ def archive_and_delete_batch(
                 ).fetchone()
                 row_count: Final = int(row[0]) if row is not None else 0
                 if row_count == 0:
-                    batch_directory.rmdir()
                     return 0
+
+                join_columns: Final = sql.SQL(", ").join(sql.Identifier(column) for column in spec.key_columns)
+                date_range_row: Final = connection.execute(
+                    sql.SQL(
+                        "SELECT min(t.{}) AS started_at, max(t.{}) AS ended_at "
+                        "FROM {} AS t JOIN {} AS k USING ({})"
+                    ).format(time_column, time_column, table, keys_table, join_columns)
+                ).fetchone()
+                if date_range_row is None:
+                    raise LogArchiveError(f"Archived {spec.table_name} rows did not return a date range")
+                date_range: Final = format_archive_date_range(
+                    date_range_row[0],
+                    date_range_row[1],
+                    context.timezone_name,
+                )
+                date_directory: Final = context.date_range_directory(date_range.directory_name)
+                batch_stem: Final = context.next_batch_stem(spec.table_name, spec.file_name)
 
                 files: Final[list[dict[str, object]]] = []  # mutable-ok: accumulated manifest entries
                 export_specs: Final[tuple[tuple[str, str, sql.Composable], ...]] = (
@@ -325,7 +381,7 @@ def archive_and_delete_batch(
                         sql.SQL("SELECT t.* FROM {} AS t JOIN {} AS k USING ({})").format(
                             table,
                             keys_table,
-                            sql.SQL(", ").join(sql.Identifier(column) for column in spec.key_columns),
+                            join_columns,
                         ),
                     ),
                     *tuple(
@@ -344,8 +400,11 @@ def archive_and_delete_batch(
                 )
 
                 for table_name, file_name, select_statement in export_specs:
-                    part_path = batch_directory / f"{file_name}.csv.gz.part"
-                    final_path = batch_directory / f"{file_name}.csv.gz"
+                    output_stem: Final = (
+                        batch_stem if table_name == spec.table_name else f"{batch_stem}__{_safe_name(file_name)}"
+                    )
+                    part_path = date_directory / f"{output_stem}.csv.gz.part"
+                    final_path = date_directory / f"{output_stem}.csv.gz"
                     part_files.append(part_path)
                     copy_query = sql.SQL(
                         "COPY ({}) TO STDOUT WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')"
@@ -365,11 +424,15 @@ def archive_and_delete_batch(
                         }
                     )
 
-                manifest_path: Final = batch_directory / "manifest.json.part"
-                final_manifest: Final = batch_directory / "manifest.json"
+                manifest_path: Final = date_directory / f"{batch_stem}.manifest.json.part"
+                final_manifest: Final = date_directory / f"{batch_stem}.manifest.json"
                 manifest: Final = {
                     "archived_at": datetime.now(timezone.utc).isoformat(),
                     "cutoff": cutoff.isoformat(),
+                    "archived_from": date_range.started_at.isoformat(),
+                    "archived_to": date_range.ended_at.isoformat(),
+                    "timezone": context.timezone_name,
+                    "date_range_directory": date_range.directory_name,
                     "root_table": spec.table_name,
                     "root_rows": row_count,
                     "files": files,
@@ -380,7 +443,7 @@ def archive_and_delete_batch(
                     os.fsync(manifest_file.fileno())
                 os.chmod(manifest_path, 0o600)
                 os.replace(manifest_path, final_manifest)
-                _sync_directory(batch_directory)
+                _sync_directory(date_directory)
 
                 delete_sql: Final = sql.SQL("DELETE FROM {} AS t USING {} AS k WHERE {}").format(
                     table,
@@ -399,7 +462,7 @@ def archive_and_delete_batch(
             "Archived %d %s rows to %s",
             row_count,
             spec.table_name,
-            batch_directory,
+            date_directory,
         )
         return row_count
     except Exception as exc:
@@ -410,6 +473,4 @@ def archive_and_delete_batch(
                 pass
         if isinstance(exc, LogArchiveError):
             raise
-        raise LogArchiveError(
-            f"Failed to archive {spec.table_name} batch in {batch_directory}: {exc}"
-        ) from exc
+        raise LogArchiveError(f"Failed to archive {spec.table_name} batch in {context.directory}: {exc}") from exc
