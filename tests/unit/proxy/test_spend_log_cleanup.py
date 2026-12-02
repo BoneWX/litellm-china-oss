@@ -20,6 +20,7 @@ from litellm.constants import (
     SPEND_LOG_CLEANUP_REMAINING_COUNT_CAP,
     SPEND_LOG_CLEANUP_RUN_BUDGET_SECONDS,
 )
+from litellm.proxy.db.db_transaction_queue.log_archive import ArchiveContext, ArchiveTableSpec, LogArchiveError
 from litellm.proxy.db.db_transaction_queue.spend_log_cleanup import (
     SPEND_LOG_CLEANUP_BOUND_SETTINGS,
     SizeCleanupState,
@@ -384,6 +385,65 @@ async def test_cleanup_drops_partitions_when_enabled_and_partitioned():
     # cleaned row-wise on the same run
     all_sql = [c[0][0] for c in mock_prisma_client.db.execute_raw.call_args_list]
     assert any('DELETE FROM "LiteLLM_SpendLogToolIndex"' in s for s in all_sql)
+
+
+@pytest.mark.asyncio
+async def test_archive_enabled_uses_row_archive_instead_of_dropping_expired_partitions(tmp_path):
+    """Partition DDL bypasses row archiving, so archive mode must keep the row-wise path."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    mock_prisma_client: Final = MagicMock()
+    partition_manager: Final = MagicMock()
+    partition_manager.is_partitioned = AsyncMock(return_value=True)
+    partition_manager.ensure_partitions = AsyncMock()
+    partition_manager.drop_partitions_older_than = AsyncMock(return_value=["LiteLLM_SpendLogs_p20260601"])
+
+    cleaner: Final = SpendLogCleanup(
+        general_settings={
+            "maximum_spend_logs_retention_period": "7d",
+            "use_spend_logs_partitioning": True,
+        },
+        partition_manager=partition_manager,
+    )
+    cleaner.archive_context = ArchiveContext(directory=tmp_path, include_code_audit=True, run_id="test")
+    cleaner._delete_old_logs = AsyncMock(return_value=TableCleanupResult("LiteLLM_SpendLogs", 10, "exhausted"))
+    cleaner._delete_old_tool_index_rows = AsyncMock(
+        return_value=TableCleanupResult("LiteLLM_SpendLogToolIndex", 10, "exhausted")
+    )
+
+    await cleaner._clean_spend_log_tables(mock_prisma_client, cleaner._clock() + 60)
+
+    partition_manager.is_partitioned.assert_awaited_once()
+    partition_manager.ensure_partitions.assert_awaited_once()
+    partition_manager.drop_partitions_older_than.assert_not_awaited()
+    cleaner._delete_old_logs.assert_awaited_once()
+    cleaner._delete_old_tool_index_rows.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_archive_enabled_skips_size_rule_partition_drops(tmp_path):
+    from unittest.mock import AsyncMock, MagicMock
+
+    partition_manager: Final = MagicMock()
+    partition_manager.is_partitioned = AsyncMock(return_value=True)
+    partition_manager.ensure_partitions = AsyncMock()
+    partition_manager.drop_oldest_partitions_while = AsyncMock(return_value=("LiteLLM_SpendLogs_p20260601",))
+    cleaner: Final = SpendLogCleanup(
+        general_settings={"use_spend_logs_partitioning": True},
+        partition_manager=partition_manager,
+    )
+    cleaner.archive_context = ArchiveContext(directory=tmp_path, include_code_audit=True, run_id="test")
+
+    dropped: Final = await cleaner._drop_oldest_partitions_for_size(
+        MagicMock(),
+        cleaner._clock() + 60,
+        AsyncMock(return_value=True),
+    )
+
+    assert dropped == ()
+    partition_manager.is_partitioned.assert_awaited_once()
+    partition_manager.ensure_partitions.assert_awaited_once()
+    partition_manager.drop_oldest_partitions_while.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -810,6 +870,93 @@ async def test_spend_logs_retention_alone_does_not_touch_the_session_rollup():
     assert not any('"LiteLLM_AutoRouterDailySpend"' in sql for sql in tables)
     assert not any('"LiteLLM_HealthCheckTable"' in sql for sql in tables)
     assert not any('"LiteLLM_CodeAuditRun"' in sql for sql in tables)
+
+
+@pytest.mark.asyncio
+async def test_archive_enabled_deletes_through_the_archive_path(monkeypatch, tmp_path):
+    archived_specs: Final[list[ArchiveTableSpec]] = []  # mutable-ok: records calls made by the production loop
+
+    def fake_archive_and_delete_batch(
+        *,
+        context: ArchiveContext,
+        spec: ArchiveTableSpec,
+        cutoff: datetime,
+        batch_size: int,
+        timeout_ms: int,
+    ) -> int:
+        assert context.directory == tmp_path
+        assert cutoff.tzinfo is not None
+        assert batch_size > 0
+        assert timeout_ms > 0
+        archived_specs.append(spec)
+        return 1 if len(archived_specs) == 1 else 0
+
+    monkeypatch.setattr(
+        "litellm.proxy.db.db_transaction_queue.spend_log_cleanup.archive_and_delete_batch",
+        fake_archive_and_delete_batch,
+    )
+    cleaner: Final = SpendLogCleanup(general_settings={"maximum_spend_logs_retention_period": "7d"})
+    cleaner.archive_context = ArchiveContext(
+        directory=tmp_path,
+        include_code_audit=True,
+        run_id="run-1",
+    )
+
+    result: Final = await cleaner._delete_old_rows_batched(  # pyright: ignore[reportPrivateUsage]  # direct test
+        MagicMock(),
+        datetime.now(timezone.utc) - timedelta(days=7),
+        table_name="LiteLLM_SpendLogs",
+        key_columns=("request_id", "startTime"),
+        time_column="startTime",
+        deadline=_far_deadline(),
+    )
+
+    assert result.rows_deleted == 1
+    assert [spec.table_name for spec in archived_specs] == ["LiteLLM_SpendLogs"]
+
+
+@pytest.mark.asyncio
+async def test_archive_failure_aborts_without_falling_back_to_database_delete(monkeypatch, tmp_path):
+    def fail_archive(
+        *,
+        context: ArchiveContext,
+        spec: ArchiveTableSpec,
+        cutoff: datetime,
+        batch_size: int,
+        timeout_ms: int,
+    ) -> int:
+        assert context.directory == tmp_path
+        assert spec.table_name == "LiteLLM_SpendLogs"
+        assert cutoff.tzinfo is not None
+        assert batch_size > 0
+        assert timeout_ms > 0
+        raise LogArchiveError("disk full")
+
+    monkeypatch.setattr(
+        "litellm.proxy.db.db_transaction_queue.spend_log_cleanup.archive_and_delete_batch",
+        fail_archive,
+    )
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    prisma: Final = MagicMock()
+    cleaner: Final = SpendLogCleanup(general_settings={"maximum_spend_logs_retention_period": "7d"})
+    cleaner.archive_context = ArchiveContext(
+        directory=tmp_path,
+        include_code_audit=True,
+        run_id="run-1",
+    )
+
+    result: Final = await cleaner._delete_old_rows_batched(  # pyright: ignore[reportPrivateUsage]  # direct test
+        prisma,
+        datetime.now(timezone.utc) - timedelta(days=7),
+        table_name="LiteLLM_SpendLogs",
+        key_columns=("request_id", "startTime"),
+        time_column="startTime",
+        deadline=_far_deadline(),
+    )
+
+    assert result.rows_deleted == 0
+    assert result.stop_reason == "aborted"
+    prisma.db.execute_raw.assert_not_called()
 
 
 @pytest.mark.asyncio

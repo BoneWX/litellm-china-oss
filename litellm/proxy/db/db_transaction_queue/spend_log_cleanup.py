@@ -25,6 +25,12 @@ from litellm.constants import (
 )
 from litellm.litellm_core_utils.duration_parser import duration_in_seconds
 from litellm.proxy.db.db_span import db_span
+from litellm.proxy.db.db_transaction_queue.log_archive import (
+    ArchiveContext,
+    archive_and_delete_batch,
+    archive_spec_for,
+    build_archive_context,
+)
 from litellm.proxy.db.db_transaction_queue.spend_log_cleanup_metrics import (
     RunOutcome,
     SpendLogCleanupMetrics,
@@ -426,6 +432,7 @@ class SpendLogCleanup:
     ):
         self._clock = clock
         self.retention_seconds: int | None = None
+        self.archive_context: ArchiveContext | None = None
         self.partition_manager = partition_manager or SpendLogsPartitionManager()
         from litellm.proxy.proxy_server import general_settings as default_settings
 
@@ -781,6 +788,30 @@ class SpendLogCleanup:
             else None
         )
 
+    async def _archive_and_delete_batch(
+        self,
+        *,
+        cutoff_date: Cutoff,
+        table_name: str,
+        deadline: float,
+    ) -> int | None:
+        context: Final = self.archive_context
+        if context is None:
+            return None
+        spec: Final = archive_spec_for(table_name, context)
+        if spec is None:
+            return None
+        if not isinstance(cutoff_date, datetime):
+            raise ValueError(f"{table_name} archive requires a datetime cutoff")
+        return await asyncio.to_thread(
+            archive_and_delete_batch,
+            context=context,
+            spec=spec,
+            cutoff=cutoff_date,
+            batch_size=self.batch_size,
+            timeout_ms=self._timeout_ms(deadline),
+        )
+
     async def _count_remaining(
         self, prisma_client: PrismaClient, cutoff_date: Cutoff, table_name: str, time_column: str, deadline: float
     ) -> int | None:
@@ -862,8 +893,17 @@ class SpendLogCleanup:
             # Find rows and delete them in one go without fetching to application
             batch_started_at = self._clock()
             try:
-                batch_result = await self._execute_delete_batch(
-                    prisma_client, delete_sql, cutoff_date, table_name, deadline
+                archived_count = await self._archive_and_delete_batch(
+                    cutoff_date=cutoff_date,
+                    table_name=table_name,
+                    deadline=deadline,
+                )
+                batch_result = (
+                    archived_count
+                    if archived_count is not None
+                    else await self._execute_delete_batch(
+                        prisma_client, delete_sql, cutoff_date, table_name, deadline
+                    )
                 )
             except Exception as batch_exc:
                 if self._clock() >= deadline:
@@ -1078,10 +1118,15 @@ class SpendLogCleanup:
             "use_spend_logs_partitioning", False
         ) and await self.partition_manager.is_partitioned(prisma_client, remaining_timeout_ms):
             await self.partition_manager.ensure_partitions(prisma_client, remaining_timeout_ms)
-            dropped: Final = await self.partition_manager.drop_partitions_older_than(
-                prisma_client, cutoff_date, remaining_timeout_ms
-            )
-            verbose_proxy_logger.info("Dropped %d expired spend-log partitions: %s", len(dropped), dropped)
+            if self.archive_context is not None:
+                verbose_proxy_logger.info(
+                    "Archive is enabled, so expired spend logs are archived row-wise instead of dropping partitions"
+                )
+            else:
+                dropped: Final = await self.partition_manager.drop_partitions_older_than(
+                    prisma_client, cutoff_date, remaining_timeout_ms
+                )
+                verbose_proxy_logger.info("Dropped %d expired spend-log partitions: %s", len(dropped), dropped)
 
         logs_result: Final = await self._delete_old_logs(
             prisma_client, cutoff_date, self._group_deadline(deadline, groups_remaining=2, now=self._clock())
@@ -1217,6 +1262,11 @@ class SpendLogCleanup:
         if not await self.partition_manager.is_partitioned(prisma_client, remaining_timeout_ms):
             return ()
         await self.partition_manager.ensure_partitions(prisma_client, remaining_timeout_ms)
+        if self.archive_context is not None:
+            verbose_proxy_logger.info(
+                "Archive is enabled, so the size rule will archive and delete rows instead of dropping partitions"
+            )
+            return ()
         dropped: Final = await self.partition_manager.drop_oldest_partitions_while(
             prisma_client, datetime.now(timezone.utc), remaining_timeout_ms, still_over_target
         )
@@ -1466,6 +1516,8 @@ class SpendLogCleanup:
         try:
             verbose_proxy_logger.info("Cleanup job triggered at %s", datetime.now())
             self._refresh_bounds()
+            self.archive_context = None
+            self.archive_context = build_archive_context(self.general_settings)
 
             delete_spend_logs: Final = age_rules and self._should_delete_spend_logs()
             active_size_rule: Final = self._size_rule() if size_rule else None

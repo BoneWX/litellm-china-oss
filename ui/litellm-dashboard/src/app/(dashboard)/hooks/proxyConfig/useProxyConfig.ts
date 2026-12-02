@@ -18,6 +18,11 @@ export enum ConfigType {
 export enum GeneralSettingsFieldName {
   MAXIMUM_SPEND_LOGS_RETENTION_PERIOD = "maximum_spend_logs_retention_period",
   MAXIMUM_CODE_AUDIT_RETENTION_PERIOD = "maximum_code_audit_retention_period",
+  MAXIMUM_SPEND_LOGS_CLEANUP_CRON = "maximum_spend_logs_cleanup_cron",
+  MAXIMUM_SPEND_LOGS_CLEANUP_TIMEZONE = "maximum_spend_logs_cleanup_timezone",
+  MAXIMUM_SPEND_LOGS_CLEANUP_ARCHIVE_ENABLED = "maximum_spend_logs_cleanup_archive_enabled",
+  MAXIMUM_SPEND_LOGS_CLEANUP_ARCHIVE_DIRECTORY = "maximum_spend_logs_cleanup_archive_directory",
+  MAXIMUM_SPEND_LOGS_CLEANUP_ARCHIVE_INCLUDE_CODE_AUDIT = "maximum_spend_logs_cleanup_archive_include_code_audit",
   MAXIMUM_SPEND_LOGS_CLEANUP_BATCH_SIZE = "maximum_spend_logs_cleanup_batch_size",
   MAXIMUM_SPEND_LOGS_CLEANUP_MAX_BATCHES = "maximum_spend_logs_cleanup_max_batches",
   MAXIMUM_SPEND_LOGS_CLEANUP_RUN_BUDGET = "maximum_spend_logs_cleanup_run_budget",

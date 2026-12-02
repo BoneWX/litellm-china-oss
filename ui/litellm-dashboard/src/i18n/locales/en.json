@@ -3378,6 +3378,57 @@
           "hint": "Postgres statement and lock timeout applied to each cleanup batch, so cleanup never monopolizes a connection (e.g., '30s'). Leave empty to use the default of 30s."
         }
       },
+      "schedule": {
+        "title": "Cleanup and Archive Schedule",
+        "description": "Choose when the retention cleanup and archive job runs.",
+        "frequency": {
+          "label": "Frequency",
+          "daily": "Every day",
+          "weekly": "Every week",
+          "monthly": "Every month",
+          "custom": "Custom Cron"
+        },
+        "time": {
+          "label": "Execution time"
+        },
+        "weekday": {
+          "label": "Day of week",
+          "values": {
+            "0": "Sunday",
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday"
+          }
+        },
+        "dayOfMonth": {
+          "label": "Day of month",
+          "hint": "Months without this day are skipped."
+        },
+        "customCron": {
+          "label": "Cron expression",
+          "placeholder": "e.g., 30 3 * * *"
+        },
+        "timezone": {
+          "label": "Time zone",
+          "hint": "IANA time zone used for the execution time. For China use Asia/Shanghai."
+        }
+      },
+      "archive": {
+        "title": "Archive before cleanup",
+        "description": "Compress each batch of expired logs before deleting it from the database.",
+        "enabled": "Archive logs before cleanup",
+        "directory": "Server save directory",
+        "directoryHint": "Must be a mounted directory under /opt/litellm/backups.",
+        "directoryRequired": "A server save directory is required when archiving is enabled.",
+        "includeCodeAudit": "Include code audit runs and findings",
+        "failClosed": "Archive, checksum, and manifest writes must all succeed before the same rows are deleted.",
+        "runNow": "Run once now (uses saved settings)",
+        "runStarted": "Cleanup and archive started in the background",
+        "runFailed": "Failed to start cleanup and archive: {{error}}"
+      },
       "savingAriaLabel": "loading",
       "saving": "Saving...",
       "save": "Save Settings",

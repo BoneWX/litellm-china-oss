@@ -3,7 +3,10 @@ import {
   useDeleteProxyConfigField,
   useProxyConfig,
 } from "@/app/(dashboard)/hooks/proxyConfig/useProxyConfig";
-import { useStoreRequestInSpendLogs } from "@/app/(dashboard)/hooks/storeRequestInSpendLogs/useStoreRequestInSpendLogs";
+import {
+  useRunLogCleanupNow,
+  useStoreRequestInSpendLogs,
+} from "@/app/(dashboard)/hooks/storeRequestInSpendLogs/useStoreRequestInSpendLogs";
 import { toast } from "@/lib/toast";
 import { parseErrorMessage } from "@/components/shared/errorUtils";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -28,6 +31,7 @@ vi.mock("@/components/shared/errorUtils", () => ({
 }));
 
 const mockUseStoreRequestInSpendLogs = vi.mocked(useStoreRequestInSpendLogs);
+const mockUseRunLogCleanupNow = vi.mocked(useRunLogCleanupNow);
 const mockUseProxyConfig = vi.mocked(useProxyConfig);
 const mockUseDeleteProxyConfigField = vi.mocked(useDeleteProxyConfigField);
 const mockToast = vi.mocked(toast);
@@ -36,7 +40,14 @@ const mockParseErrorMessage = vi.mocked(parseErrorMessage);
 describe("LoggingSettings", () => {
   const mockMutate = vi.fn();
   const mockDeleteField = vi.fn();
+  const mockRunCleanupNow = vi.fn();
   const mockRefetch = vi.fn();
+  const defaultScheduleParams = {
+    maximum_spend_logs_cleanup_cron: "30 3 * * *",
+    maximum_spend_logs_cleanup_timezone: "Asia/Shanghai",
+    maximum_spend_logs_cleanup_archive_enabled: false,
+    maximum_spend_logs_cleanup_archive_include_code_audit: true,
+  };
 
   const clearedFieldNames = (): string[] =>
     mockDeleteField.mock.calls.map((call) => (call[0] as DeleteProxyConfigFieldRequest).field_name);
@@ -116,6 +127,10 @@ describe("LoggingSettings", () => {
       mutate: mockMutate,
       isPending: false,
     } as any);
+    mockUseRunLogCleanupNow.mockReturnValue({
+      mutate: mockRunCleanupNow,
+      isPending: false,
+    } as any);
     mockUseDeleteProxyConfigField.mockReturnValue({
       mutate: mockDeleteField,
       isPending: false,
@@ -155,7 +170,7 @@ describe("LoggingSettings", () => {
     const user = userEvent.setup();
     renderWithProviders(<LoggingSettings />);
 
-    const switchElement = screen.getByRole("switch");
+    const switchElement = screen.getByRole("switch", { name: /Store Prompts/i });
     expect(switchElement).not.toBeChecked();
 
     await user.click(switchElement);
@@ -186,7 +201,7 @@ describe("LoggingSettings", () => {
 
     renderWithProviders(<LoggingSettings />);
 
-    const switchElement = screen.getByRole("switch");
+    const switchElement = screen.getByRole("switch", { name: /Store Prompts/i });
     await user.click(switchElement);
 
     const retentionInput = screen.getByPlaceholderText("e.g., 7d, 30d");
@@ -198,6 +213,7 @@ describe("LoggingSettings", () => {
     await waitFor(() => {
       expect(mockMutate).toHaveBeenCalledWith(
         {
+          ...defaultScheduleParams,
           store_prompts_in_spend_logs: true,
           maximum_spend_logs_retention_period: "30d",
         },
@@ -215,7 +231,7 @@ describe("LoggingSettings", () => {
 
     renderWithProviders(<LoggingSettings />);
 
-    await user.click(screen.getByRole("switch"));
+    await user.click(screen.getByRole("switch", { name: /Store Prompts/i }));
     await user.type(screen.getByPlaceholderText("e.g., 7d, 30d"), "30d");
     await user.type(screen.getByPlaceholderText("e.g., 90d, 180d"), "180d");
     await user.type(screen.getByPlaceholderText("e.g., 1000"), "2000");
@@ -226,6 +242,7 @@ describe("LoggingSettings", () => {
     await user.click(screen.getByRole("button", { name: "Save Settings" }));
 
     const expectedParams = {
+      ...defaultScheduleParams,
       store_prompts_in_spend_logs: true,
       maximum_spend_logs_retention_period: "30d",
       maximum_code_audit_retention_period: "180d",
@@ -239,6 +256,37 @@ describe("LoggingSettings", () => {
       expect(mockMutate).toHaveBeenCalledWith(expectedParams, expect.any(Object));
     });
     expect(mockDeleteField).not.toHaveBeenCalled();
+  });
+
+  it("should save a weekly archive schedule and start a manual run", async () => {
+    const user = userEvent.setup();
+    mockMutate.mockImplementation((_params, options) => {
+      options?.onSuccess?.();
+    });
+
+    renderWithProviders(<LoggingSettings />);
+
+    await user.click(screen.getByRole("switch", { name: /Archive logs before cleanup/i }));
+    await user.type(screen.getByLabelText("Server save directory"), "/opt/litellm/backups/cleanup");
+    await user.selectOptions(screen.getByLabelText("Frequency"), "weekly");
+    await user.selectOptions(screen.getByLabelText("Day of week"), "5");
+    await user.click(screen.getByRole("button", { name: "Save Settings" }));
+
+    await waitFor(() => {
+      expect(mockMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          maximum_spend_logs_cleanup_cron: "30 3 * * 5",
+          maximum_spend_logs_cleanup_timezone: "Asia/Shanghai",
+          maximum_spend_logs_cleanup_archive_enabled: true,
+          maximum_spend_logs_cleanup_archive_directory: "/opt/litellm/backups/cleanup",
+          maximum_spend_logs_cleanup_archive_include_code_audit: true,
+        }),
+        expect.any(Object),
+      );
+    });
+
+    await user.click(screen.getByRole("button", { name: "Run once now (uses saved settings)" }));
+    expect(mockRunCleanupNow).toHaveBeenCalled();
   });
 
   it("should omit blank cleanup settings from the save payload instead of sending empty values", async () => {
@@ -266,6 +314,7 @@ describe("LoggingSettings", () => {
     expect(submittedParams).not.toHaveProperty("maximum_spend_logs_cleanup_run_budget");
     expect(submittedParams).not.toHaveProperty("maximum_spend_logs_cleanup_batch_timeout");
     expect(submittedParams).toEqual({
+      ...defaultScheduleParams,
       store_prompts_in_spend_logs: false,
       maximum_spend_logs_cleanup_batch_size: 2000,
     });
@@ -320,6 +369,7 @@ describe("LoggingSettings", () => {
       expect(clearedFieldNames()).toContain("maximum_spend_logs_retention_period");
       expect(mockMutate).toHaveBeenCalledWith(
         {
+          ...defaultScheduleParams,
           store_prompts_in_spend_logs: false,
         },
         expect.any(Object),
@@ -422,6 +472,46 @@ describe("LoggingSettings", () => {
           field_default_value: undefined,
         },
         {
+          field_name: "maximum_spend_logs_cleanup_cron",
+          field_type: "string",
+          field_description: "Cleanup Cron",
+          field_value: "15 2 * * 5",
+          stored_in_db: true,
+          field_default_value: undefined,
+        },
+        {
+          field_name: "maximum_spend_logs_cleanup_timezone",
+          field_type: "string",
+          field_description: "Cleanup timezone",
+          field_value: "Asia/Shanghai",
+          stored_in_db: true,
+          field_default_value: undefined,
+        },
+        {
+          field_name: "maximum_spend_logs_cleanup_archive_enabled",
+          field_type: "Boolean",
+          field_description: "Archive enabled",
+          field_value: true,
+          stored_in_db: true,
+          field_default_value: false,
+        },
+        {
+          field_name: "maximum_spend_logs_cleanup_archive_directory",
+          field_type: "string",
+          field_description: "Archive directory",
+          field_value: "/opt/litellm/backups/cleanup",
+          stored_in_db: true,
+          field_default_value: undefined,
+        },
+        {
+          field_name: "maximum_spend_logs_cleanup_archive_include_code_audit",
+          field_type: "Boolean",
+          field_description: "Archive audit",
+          field_value: false,
+          stored_in_db: true,
+          field_default_value: true,
+        },
+        {
           field_name: "maximum_spend_logs_cleanup_batch_size",
           field_type: "Integer",
           field_description: "Rows per delete",
@@ -460,11 +550,17 @@ describe("LoggingSettings", () => {
 
     renderWithProviders(<LoggingSettings />);
 
-    const switchElement = screen.getByRole("switch");
+    const switchElement = screen.getByRole("switch", { name: /Store Prompts/i });
     const retentionInput = screen.getByPlaceholderText("e.g., 7d, 30d");
 
     expect(switchElement).toBeChecked();
     expect(retentionInput).toHaveValue("30d");
+    expect(screen.getByLabelText("Frequency")).toHaveValue("weekly");
+    expect(screen.getByLabelText("Day of week")).toHaveValue("5");
+    expect(screen.getByLabelText("Time zone")).toHaveValue("Asia/Shanghai");
+    expect(screen.getByRole("switch", { name: /Archive logs before cleanup/i })).toBeChecked();
+    expect(screen.getByLabelText("Server save directory")).toHaveValue("/opt/litellm/backups/cleanup");
+    expect(screen.getByRole("switch", { name: /Include code audit/i })).not.toBeChecked();
     expect(screen.getByPlaceholderText("e.g., 90d, 180d")).toHaveValue("180d");
     expect(screen.getByPlaceholderText("e.g., 1000")).toHaveDisplayValue("2000");
     expect(screen.getByPlaceholderText("e.g., 500")).toHaveDisplayValue("50");
@@ -509,7 +605,7 @@ describe("LoggingSettings", () => {
     rerender(<LoggingSettings />);
 
     await waitFor(() => {
-      expect(screen.getByRole("switch")).toBeChecked();
+      expect(screen.getByRole("switch", { name: /Store Prompts/i })).toBeChecked();
     });
     expect(screen.getByPlaceholderText("e.g., 7d, 30d")).toHaveValue("30d");
   });
@@ -602,7 +698,7 @@ describe("LoggingSettings", () => {
 
     renderWithProviders(<LoggingSettings />);
 
-    const switchElement = screen.getByRole("switch");
+    const switchElement = screen.getByRole("switch", { name: /Store Prompts/i });
     await user.click(switchElement);
 
     const saveButton = screen.getByRole("button", { name: "Save Settings" });
@@ -611,6 +707,7 @@ describe("LoggingSettings", () => {
     await waitFor(() => {
       expect(mockMutate).toHaveBeenCalledWith(
         {
+          ...defaultScheduleParams,
           store_prompts_in_spend_logs: true,
         },
         expect.any(Object),
@@ -635,7 +732,7 @@ describe("LoggingSettings", () => {
 
     renderWithProviders(<LoggingSettings />);
 
-    const switchElement = screen.getByRole("switch");
+    const switchElement = screen.getByRole("switch", { name: /Store Prompts/i });
     await user.click(switchElement);
     await user.click(screen.getByRole("button", { name: "Save Settings" }));
 
@@ -643,7 +740,10 @@ describe("LoggingSettings", () => {
       expect(mockToast.success).toHaveBeenCalled();
     });
     expect(mockDeleteField).not.toHaveBeenCalled();
-    expect(mockMutate).toHaveBeenCalledWith({ store_prompts_in_spend_logs: true }, expect.any(Object));
+    expect(mockMutate).toHaveBeenCalledWith(
+      { ...defaultScheduleParams, store_prompts_in_spend_logs: true },
+      expect.any(Object),
+    );
     expect(mockToast.fromError).not.toHaveBeenCalled();
   });
 
@@ -687,6 +787,7 @@ describe("LoggingSettings", () => {
       });
       expect(batchSize).toHaveDisplayValue("2001");
       expect(mockMutate.mock.calls[0][0]).toEqual({
+        ...defaultScheduleParams,
         store_prompts_in_spend_logs: false,
         maximum_spend_logs_cleanup_batch_size: 2001,
       });
@@ -727,6 +828,7 @@ describe("LoggingSettings", () => {
         expect(mockMutate).toHaveBeenCalled();
       });
       expect(mockMutate.mock.calls[0][0]).toEqual({
+        ...defaultScheduleParams,
         store_prompts_in_spend_logs: false,
         maximum_spend_logs_retention_period: "30d",
       });
@@ -746,7 +848,10 @@ describe("LoggingSettings", () => {
       await waitFor(() => {
         expect(mockMutate).toHaveBeenCalled();
       });
-      expect(mockMutate.mock.calls[0][0]).toEqual({ store_prompts_in_spend_logs: false });
+      expect(mockMutate.mock.calls[0][0]).toEqual({
+        ...defaultScheduleParams,
+        store_prompts_in_spend_logs: false,
+      });
     });
   });
 });

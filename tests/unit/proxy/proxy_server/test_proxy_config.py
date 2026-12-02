@@ -4589,6 +4589,22 @@ async def test_ProxyConfig__reschedule_spend_log_cleanup_job_invalid_cron(monkey
     assert fake_scheduler.add_job.call_count == 0
 
 
+def test_ProxyConfig__spend_log_cleanup_trigger_uses_the_configured_timezone(monkeypatch):
+    pc: Final = ProxyConfig()
+    monkeypatch.setattr(
+        "litellm.proxy.proxy_server.general_settings",
+        {
+            "maximum_spend_logs_cleanup_cron": "30 3 * * 5",
+            "maximum_spend_logs_cleanup_timezone": "Asia/Shanghai",
+        },
+    )
+
+    trigger: Final = pc._spend_log_cleanup_trigger()
+
+    assert trigger is not None
+    assert str(trigger.timezone) == "Asia/Shanghai"
+
+
 @pytest.mark.asyncio
 async def test_ProxyConfig__reschedule_spend_log_cleanup_job_health_check_retention(monkeypatch):
     fake_scheduler = MagicMock()
@@ -4912,6 +4928,10 @@ async def test_ProxyConfig__update_general_settings_runtime_interval_job_carries
     [
         {"maximum_spend_logs_cleanup_cron": "not a cron"},
         {"maximum_spend_logs_cleanup_cron": "0 0 * * * *"},
+        {
+            "maximum_spend_logs_cleanup_cron": "0 3 * * *",
+            "maximum_spend_logs_cleanup_timezone": "Mars/Olympus",
+        },
         {"maximum_spend_logs_retention_interval": "soon"},
         {"maximum_spend_logs_retention_interval": 86400},
     ],

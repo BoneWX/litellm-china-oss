@@ -52,6 +52,22 @@ Set `maximum_code_audit_retention_period` in general settings to retain audit ev
 `maximum_spend_logs_retention_period`. For example, spend logs can be kept for 7 days while audit evidence is
 kept for 180 days. Leaving the code-audit setting unset retains audit evidence indefinitely.
 
+## Archive before deletion
+
+The cleanup schedule is controlled by `maximum_spend_logs_cleanup_cron` and interpreted in
+`maximum_spend_logs_cleanup_timezone`. Enable `maximum_spend_logs_cleanup_archive_enabled` to write every
+batch to CSV.GZIP before the same rows are deleted. `maximum_spend_logs_cleanup_archive_directory` must be
+mounted into the LiteLLM container.
+
+The dashboard exposes daily, weekly, and monthly schedules. They are stored as standard five-field cron
+expressions, for example `30 3 * * *` (daily), `30 3 * * 5` (Friday), and `30 3 1 * *` (first day of month).
+
+For a host path such as `/opt/litellm/backups`, mount it at the same path or under the archive root configured
+with `LITELLM_LOG_ARCHIVE_ROOT`. The default root is `/opt/litellm/backups`.
+
+Each batch is written with a SHA256 manifest and the cleanup stops if the archive cannot be completed.
+Set `maximum_spend_logs_cleanup_archive_include_code_audit: true` to include audit runs and findings.
+
 ## Add a real audit service
 
 For repository-wide or high-confidence findings, connect a dedicated audit service in front of the model or extend the Code Audit rule engine with deterministic scanner output.
