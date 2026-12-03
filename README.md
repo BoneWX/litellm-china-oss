@@ -14,6 +14,7 @@
 
 | 日期 | 模块 | 更新内容 |
 | --- | --- | --- |
+| 2026-12-03 | 日志清理 / 归档 | 增加可配置清理计划、删除前 CSV.GZIP 归档、代码审计归档、后台立即执行，以及按实际数据日期范围生成的扁平归档目录 |
 | 2026-11-27 | 管理后台 / 开发工具 | 移除“学习资源”外部链接入口及其中英文文案、页面元数据；该功能没有对应的后端 API |
 | 2026-11-27 | 管理后台 / 模型分析 | 移除 Beta“模型排行榜”入口、独立页面、`GET /model-insights` 和 `GET /model-insights/tasks`；用量页模型统计与每日模型用量汇总保持不变 |
 | 2026-11-27 | 管理后台 / 智能体 | 移除 Beta“Lens”入口、独立页面、管理端代理、追踪读写 API、OTLP 发送和 Helm/Docker 连接配置 |
@@ -211,6 +212,52 @@ OSS 后台不再挂载企业版邮件事件设置组件，也不再暴露对应�
 - SMTP 发件人和认证信息。
 - OSS 邮件告警配置。
 - 预算和相关告警邮件配置。
+
+### 消费日志清理与删除前归档
+
+管理后台的“设置 -> 管理设置 -> 日志设置”支持分别设置消费日志和代码审计的保留周期。超过保留周期的数据可按每天、每周、每月或自定义 Cron 执行清理，执行时间使用单独的 IANA 时区，默认 `Asia/Shanghai`。
+
+启用“清理前保留压缩备份”后，清理任务会按批次执行：
+
+```text
+锁定过期记录
+-> 写入 CSV.GZIP
+-> 写入 SHA256 manifest
+-> 将文件和目录项持久化
+-> 删除同一批数据库记录
+```
+
+任一批次的归档失败时，该批次不会退回到直接删除。已经成功归档并删除的先前批次不会恢复，因此整个清理任务不是单事务，但每个批次都保证“先归档、后删除”。
+
+归档根目录必须挂载到 LiteLLM 容器。例如在 Compose 中增加：
+
+```yaml
+services:
+  litellm:
+    volumes:
+      - /opt/litellm/backups:/opt/litellm/backups
+```
+
+默认允许根目录是 `/opt/litellm/backups`，可通过 `LITELLM_LOG_ARCHIVE_ROOT` 修改。页面的“服务器保存位置”必须位于该根目录之下，例如 `/opt/litellm/backups/cleanup`。保存设置时，服务会创建目标目录并检查写权限和剩余空间。
+
+同一张表在一次清理中使用一个实际数据日期范围目录。所有批次文件平铺在该目录中，通过运行 ID、表类型和批次号保证唯一：
+
+```text
+/opt/litellm/backups/cleanup/
+  20260812-20261102/
+    run_...__spend_logs__batch_000001.csv.gz
+    run_...__spend_logs__batch_000001.manifest.json
+    run_...__spend_logs__batch_000002.csv.gz
+    run_...__spend_logs__batch_000002.manifest.json
+    run_...__spend_log_tool_index__batch_000001.csv.gz
+    run_...__spend_log_tool_index__batch_000001.manifest.json
+```
+
+消费日志和代码审计的保留周期不同，因此可能生成不同日期范围目录。代码审计归档还会包含 `LiteLLM_CodeAuditRun` 和关联的 `LiteLLM_CodeAuditFinding`。每个 manifest 记录整体日期范围、当前批次精确起止时间、时区、归档表和文件 SHA256。
+
+“立即执行一次（使用已保存设置）”会在后台启动完整清理任务，仅允许 Proxy Admin 调用 `POST /config/cleanup/run-now`。该操作会实际删除满足保留规则的数据，不是只生成备份。运行受批次大小、最大批次、批次超时和总运行预算限制，达到上限时剩余数据留待下一次执行。
+
+PostgreSQL 的 `DELETE` 只将行标记为可回收，不会缩小表文件，因此清理后 `pg_total_relation_size()` 保持不变是正常现象。空间通常由后续写入或 autovacuum 复用；需要归还操作系统空间时，应在维护窗口执行 `VACUUM FULL` 或使用 `pg_repack`。生产环境应监控 `n_dead_tup`、表高水位和磁盘剩余空间，而不是仅以文件大小是否立即下降判断清理是否成功。
 
 ### 中国网络环境构建优化
 
