@@ -55,8 +55,8 @@ kept for 180 days. Leaving the code-audit setting unset retains audit evidence i
 ## Archive before deletion
 
 The cleanup schedule is controlled by `maximum_spend_logs_cleanup_cron` and interpreted in
-`maximum_spend_logs_cleanup_timezone`. Enable `maximum_spend_logs_cleanup_archive_enabled` to write every
-batch to CSV.GZIP before the same rows are deleted. `maximum_spend_logs_cleanup_archive_directory` must be
+`maximum_spend_logs_cleanup_timezone`. Enable `maximum_spend_logs_cleanup_archive_enabled` to write expired
+rows to CSV.GZIP before the same rows are deleted. `maximum_spend_logs_cleanup_archive_directory` must be
 mounted into the LiteLLM container.
 
 The dashboard exposes daily, weekly, and monthly schedules. They are stored as standard five-field cron
@@ -65,8 +65,31 @@ expressions, for example `30 3 * * *` (daily), `30 3 * * 5` (Friday), and `30 3 
 For a host path such as `/opt/litellm/backups`, mount it at the same path or under the archive root configured
 with `LITELLM_LOG_ARCHIVE_ROOT`. The default root is `/opt/litellm/backups`.
 
-Each batch is written with a SHA256 manifest and the cleanup stops if the archive cannot be completed.
+One cleanup run uses one actual-data date-range directory per table and writes every batch into that directory
+with a unique file name:
+
+```text
+/opt/litellm/backups/cleanup/
+  20260812-20260902/
+    run_...__code_audit_runs__batch_000001.csv.gz
+    run_...__code_audit_runs__batch_000001__code_audit_findings.csv.gz
+    run_...__code_audit_runs__batch_000001.manifest.json
+    run_...__code_audit_runs__batch_000002.csv.gz
+    run_...__code_audit_runs__batch_000002__code_audit_findings.csv.gz
+    run_...__code_audit_runs__batch_000002.manifest.json
+```
+
+Each batch has a SHA256 manifest containing the overall date range, the batch's exact time bounds, timezone,
+tables and archived files. The matching rows are deleted only after every archive file and the manifest are
+durable. A failed batch is not deleted through a fallback path.
+
+The manual `POST /config/cleanup/run-now` endpoint starts the same cleanup in the background and uses the saved
+settings. It is restricted to Proxy Admins and performs actual retention deletion, not archive-only export.
 Set `maximum_spend_logs_cleanup_archive_include_code_audit: true` to include audit runs and findings.
+
+PostgreSQL `DELETE` does not shrink table files. `pg_total_relation_size()` remaining flat after cleanup is
+expected; monitor `n_dead_tup` and free disk space, and use a maintenance-window `VACUUM FULL` or `pg_repack`
+when physical shrink is required.
 
 ## Add a real audit service
 
