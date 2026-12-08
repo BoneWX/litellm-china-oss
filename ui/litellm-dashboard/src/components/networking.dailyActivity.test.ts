@@ -222,11 +222,14 @@ describe("dailyActivityExportCall", () => {
 describe("dailyActivityOfficialBillAlignedExportCall", () => {
   it("POSTs the bill and financial options as multipart form data", async () => {
     const mockFetch = captureFetch();
-    const file = new File(["bill"], "deepseek-costs.csv", { type: "text/csv" });
+    const deepseekFile = new File(["bill"], "deepseek-costs.csv", { type: "text/csv" });
+    const zhipuFile = new File(["bill"], "zhipu-costs.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
     const request = {
       exportType: "daily_with_models" as const,
-      provider: "deepseek" as const,
-      file,
+      deepseekFile,
+      zhipuFile,
       spendDecimals: 3,
       omitZeroSpend: true,
       columns: ["date", "entity_alias", "model", "spend"] as const,
@@ -241,12 +244,12 @@ describe("dailyActivityOfficialBillAlignedExportCall", () => {
     expect(url.searchParams.get("team_ids")).toBe("team-a");
     expect(init.method).toBe("POST");
     expect(formData.get("export_type")).toBe("daily_with_models");
-    expect(formData.get("provider")).toBe("deepseek");
-    expect(formData.get("format")).toBe("csv");
+    expect(formData.get("format")).toBe("xlsx");
+    expect(formData.get("deepseek_file")).toBe(deepseekFile);
+    expect(formData.get("zhipu_file")).toBe(zhipuFile);
     expect(formData.get("spend_decimals")).toBe("3");
     expect(formData.get("omit_zero_spend")).toBe("true");
     expect(formData.getAll("columns")).toEqual(["date", "entity_alias", "model", "spend"]);
-    expect(formData.get("file")).toBe(file);
   });
 });
 

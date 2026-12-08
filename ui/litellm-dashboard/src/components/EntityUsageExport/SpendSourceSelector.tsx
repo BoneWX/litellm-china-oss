@@ -23,7 +23,7 @@ const SpendSourceSelector: React.FC<SpendSourceSelectorProps> = ({ value, onChan
         <RadioGroupItem value="official_bill_aligned" className="mt-0.5" />
         <div className="ml-3">
           <div className="text-sm font-medium">Official bill aligned</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">Align spend to the uploaded provider bill</div>
+          <div className="mt-0.5 text-xs text-muted-foreground">Align spend to both uploaded provider bills</div>
         </div>
       </label>
     </RadioGroup>

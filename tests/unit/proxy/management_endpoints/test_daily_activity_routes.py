@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from pydantic import SecretStr
 
 from litellm import constants
@@ -1321,7 +1321,7 @@ def test_export_csv_uses_selected_columns_decimals_and_stable_titles(
     assert len(records[1][2].rsplit(".", 1)[1]) == 4
 
 
-def test_deepseek_route_aligns_gateway_shares_to_the_uploaded_bill() -> None:
+def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
     repository: Final = _FakeRepository(
         _activity_for_entity(
             DailyActivityTable.TEAM,
@@ -1329,10 +1329,12 @@ def test_deepseek_route_aligns_gateway_shares_to_the_uploaded_bill() -> None:
             (
                 ("key-flash", "2025-01-01", "openai/deepseek-flash", 60.0, 0),
                 ("key-pro", "2025-01-01", "deepseek/deepseek-v4-pro", 40.0, 0),
+                ("key-glm", "2025-01-01", "openai/glm-5.3", 30.0, 0),
+                ("key-glm-flash", "2025-01-01", "glm-5.3-flash", 20.0, 0),
             ),
         )
     )
-    bill: Final = _deepseek_bill_csv(
+    deepseek_bill: Final = _deepseek_bill_csv(
         (
             (
                 "account",
@@ -1360,44 +1362,7 @@ def test_deepseek_route_aligns_gateway_shares_to_the_uploaded_bill() -> None:
             ),
         )
     )
-
-    with _daily_activity_client_for(repository) as client:
-        response: Final = client.post(
-            "/team/daily/activity/export/official-bill-aligned",
-            params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-01"},
-            data={
-                "export_type": ExportType.DAILY_WITH_MODELS.value,
-                "provider": "deepseek",
-                "format": "csv",
-                "spend_decimals": "2",
-                "omit_zero_spend": "true",
-                "columns": ["date", "model", "spend"],
-            },
-            files={"file": ("deepseek.csv", bill, "text/csv")},
-        )
-
-    assert response.status_code == 200, response.text
-    records: Final = tuple(csv.reader(io.StringIO(response.text)))
-    assert tuple(records[0]) == ("Date", "Model", "Spend (CNY)")
-    assert tuple(tuple(row) for row in records[1:]) == (
-        ("2025-01-01", "deepseek-flash", "20.00"),
-        ("2025-01-01", "deepseek-v4-pro", "10.00"),
-    )
-    assert "official-bill-aligned.csv" in response.headers["content-disposition"]
-
-
-def test_zhipu_route_uses_only_the_configured_billing_identity() -> None:
-    repository: Final = _FakeRepository(
-        _activity_for_entity(
-            DailyActivityTable.TEAM,
-            "team-a",
-            (
-                ("key-a", "2025-01-01", "openai/glm-5.3", 60.0, 0),
-                ("key-b", "2025-01-01", "glm-5.3-flash", 40.0, 0),
-            ),
-        )
-    )
-    bill: Final = _zhipu_bill_xlsx(
+    zhipu_bill: Final = _zhipu_bill_xlsx(
         (
             ("2025-01-01", "deployment-a", "glm-5.3", 20, 20, 20, "CNY", "SUCCESS", 2),
             ("2025-01-01", "deployment-a", "glm-5.3-flash", 10, 10, 10, "CNY", "SUCCESS", 3),
@@ -1414,33 +1379,41 @@ def test_zhipu_route_uses_only_the_configured_billing_identity() -> None:
             params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-01"},
             data={
                 "export_type": ExportType.DAILY_WITH_MODELS.value,
-                "provider": "zhipu",
-                "format": "csv",
+                "format": "xlsx",
                 "columns": ["model", "spend"],
             },
             files={
-                "file": (
+                "deepseek_file": ("deepseek.csv", deepseek_bill, "text/csv"),
+                "zhipu_file": (
                     "zhipu.xlsx",
-                    bill,
+                    zhipu_bill,
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                )
+                ),
             },
         )
 
     assert response.status_code == 200, response.text
-    records: Final = tuple(csv.reader(io.StringIO(response.text)))
-    assert tuple(tuple(row) for row in records) == (
-        ("Model", "Spend (CNY)"),
-        ("glm-5.3", "20.00"),
-        ("glm-5.3-flash", "10.00"),
+    assert response.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert "official-bill-aligned.xlsx" in response.headers["content-disposition"]
+    workbook: Final = load_workbook(io.BytesIO(response.content), data_only=True, read_only=True)
+    sheet: Final = workbook.active
+    assert sheet is not None
+    records: Final = tuple(tuple(cell for cell in row) for row in sheet.iter_rows(values_only=True))
+    workbook.close()
+    assert tuple(records[0]) == ("Model", "Spend (CNY)")
+    assert records[1:] == (
+        ("deepseek-flash", 20),
+        ("deepseek-v4-pro", 10),
+        ("glm-5.3", 20),
+        ("glm-5.3-flash", 10),
     )
 
 
-def test_official_bill_route_rejects_a_mismatched_date_range(
-    daily_activity_client: tuple[TestClient, _FakeRepository],
-) -> None:
-    client, _ = daily_activity_client
-    bill: Final = _deepseek_bill_csv(
+def test_official_bill_route_rejects_a_mismatched_date_range() -> None:
+    repository: Final = _FakeRepository(_seeded_activity())
+    deepseek_bill: Final = _deepseek_bill_csv(
         (
             (
                 "account",
@@ -1468,16 +1441,43 @@ def test_official_bill_route_rejects_a_mismatched_date_range(
             ),
         )
     )
-
-    response: Final = client.post(
-        "/team/daily/activity/export/official-bill-aligned",
-        params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-01"},
-        data={"export_type": "daily_with_models", "provider": "deepseek", "format": "csv"},
-        files={"file": ("deepseek.csv", bill, "text/csv")},
+    zhipu_bill: Final = _zhipu_bill_xlsx((("2025-01-01", "deployment-a", "glm-5.3", 1, 1, 1, "CNY", "SUCCESS", 1),))
+    settings: Final = ProviderBillReconciliationSettings(
+        zhipu_billing_api_key=SecretStr("deployment-a"),
     )
+
+    with _daily_activity_client_for(repository, bill_settings=settings) as client:
+        response: Final = client.post(
+            "/team/daily/activity/export/official-bill-aligned",
+            params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-01"},
+            data={"export_type": "daily_with_models", "format": "xlsx"},
+            files={
+                "deepseek_file": ("deepseek.csv", deepseek_bill, "text/csv"),
+                "zhipu_file": (
+                    "zhipu.xlsx",
+                    zhipu_bill,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ),
+            },
+        )
 
     assert response.status_code == 400, response.text
     assert response.json()["detail"] == {"error": "The official bill date range must match the export date range"}
+
+
+def test_official_bill_route_requires_both_provider_files(
+    daily_activity_client: tuple[TestClient, _FakeRepository],
+) -> None:
+    client, _ = daily_activity_client
+    response: Final = client.post(
+        "/team/daily/activity/export/official-bill-aligned",
+        params={"team_ids": "team-a", **_DATE_PARAMS},
+        data={"export_type": "daily_with_models", "format": "xlsx"},
+        files={"deepseek_file": ("deepseek.csv", b"not-a-bill", "text/csv")},
+    )
+
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == {"error": "Both DeepSeek and Zhipu official bill files are required"}
 
 
 def test_official_bill_route_reuses_customer_scope_permissions(
@@ -1487,8 +1487,15 @@ def test_official_bill_route_reuses_customer_scope_permissions(
     response: Final = client.post(
         "/customer/daily/activity/export/official-bill-aligned",
         params={"end_user_ids": "customer-a", **_DATE_PARAMS},
-        data={"export_type": "daily_with_models", "provider": "deepseek", "format": "csv"},
-        files={"file": ("deepseek.csv", b"not-a-bill", "text/csv")},
+        data={"export_type": "daily_with_models", "format": "xlsx"},
+        files={
+            "deepseek_file": ("deepseek.csv", b"not-a-bill", "text/csv"),
+            "zhipu_file": (
+                "zhipu.xlsx",
+                b"not-a-bill",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+        },
         headers={
             "x-user-role": LitellmUserRoles.INTERNAL_USER.value,
             "x-user-id": "user-a",

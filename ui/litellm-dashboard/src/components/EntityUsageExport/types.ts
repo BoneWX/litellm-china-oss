@@ -7,10 +7,9 @@ import type {
   ExportFormat,
   ExportType,
   OfficialBillAlignedExportRequest,
-  OfficialBillProvider,
 } from "@/components/UsagePage/dailyActivityApi";
 
-export type { DailyActivityExportOptions, ExportColumn, ExportFormat, ExportType, OfficialBillProvider };
+export type { DailyActivityExportOptions, ExportColumn, ExportFormat, ExportType };
 export type EntityType = DailyActivityEntity;
 
 export interface EntityUsageExportModalProps {

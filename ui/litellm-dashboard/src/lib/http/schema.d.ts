@@ -27261,30 +27261,27 @@ export interface components {
         Body_agent_official_bill_export_agent_daily_activity_export_official_bill_aligned_post: {
             /** Columns */
             columns?: components["schemas"]["ExportColumn"][] | null;
+            /** Deepseek File */
+            deepseek_file?: string | null;
             export_type: components["schemas"]["ExportType"];
-            /** File */
-            file: string;
             /**
              * Format
-             * @default csv
+             * @default xlsx
              * @constant
              */
-            format: "csv";
+            format: "xlsx";
             /**
              * Omit Zero Spend
              * @default true
              */
             omit_zero_spend: boolean;
             /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "deepseek" | "zhipu";
-            /**
              * Spend Decimals
              * @default 2
              */
             spend_decimals: number;
+            /** Zhipu File */
+            zhipu_file?: string | null;
         };
         /** Body_audio_transcriptions_audio_transcriptions_post */
         Body_audio_transcriptions_audio_transcriptions_post: {
@@ -27403,59 +27400,53 @@ export interface components {
         Body_customer_official_bill_export_customer_daily_activity_export_official_bill_aligned_post: {
             /** Columns */
             columns?: components["schemas"]["ExportColumn"][] | null;
+            /** Deepseek File */
+            deepseek_file?: string | null;
             export_type: components["schemas"]["ExportType"];
-            /** File */
-            file: string;
             /**
              * Format
-             * @default csv
+             * @default xlsx
              * @constant
              */
-            format: "csv";
+            format: "xlsx";
             /**
              * Omit Zero Spend
              * @default true
              */
             omit_zero_spend: boolean;
             /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "deepseek" | "zhipu";
-            /**
              * Spend Decimals
              * @default 2
              */
             spend_decimals: number;
+            /** Zhipu File */
+            zhipu_file?: string | null;
         };
         /** Body_customer_official_bill_export_end_user_daily_activity_export_official_bill_aligned_post */
         Body_customer_official_bill_export_end_user_daily_activity_export_official_bill_aligned_post: {
             /** Columns */
             columns?: components["schemas"]["ExportColumn"][] | null;
+            /** Deepseek File */
+            deepseek_file?: string | null;
             export_type: components["schemas"]["ExportType"];
-            /** File */
-            file: string;
             /**
              * Format
-             * @default csv
+             * @default xlsx
              * @constant
              */
-            format: "csv";
+            format: "xlsx";
             /**
              * Omit Zero Spend
              * @default true
              */
             omit_zero_spend: boolean;
             /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "deepseek" | "zhipu";
-            /**
              * Spend Decimals
              * @default 2
              */
             spend_decimals: number;
+            /** Zhipu File */
+            zhipu_file?: string | null;
         };
         /** Body_image_edit_api_images_edits_post */
         Body_image_edit_api_images_edits_post: {
@@ -27499,30 +27490,27 @@ export interface components {
         Body_organization_official_bill_export_organization_daily_activity_export_official_bill_aligned_post: {
             /** Columns */
             columns?: components["schemas"]["ExportColumn"][] | null;
+            /** Deepseek File */
+            deepseek_file?: string | null;
             export_type: components["schemas"]["ExportType"];
-            /** File */
-            file: string;
             /**
              * Format
-             * @default csv
+             * @default xlsx
              * @constant
              */
-            format: "csv";
+            format: "xlsx";
             /**
              * Omit Zero Spend
              * @default true
              */
             omit_zero_spend: boolean;
             /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "deepseek" | "zhipu";
-            /**
              * Spend Decimals
              * @default 2
              */
             spend_decimals: number;
+            /** Zhipu File */
+            zhipu_file?: string | null;
         };
         /** Body_revoke_endpoint_revoke_post */
         Body_revoke_endpoint_revoke_post: {
@@ -27535,59 +27523,53 @@ export interface components {
         Body_tag_official_bill_export_tag_daily_activity_export_official_bill_aligned_post: {
             /** Columns */
             columns?: components["schemas"]["ExportColumn"][] | null;
+            /** Deepseek File */
+            deepseek_file?: string | null;
             export_type: components["schemas"]["ExportType"];
-            /** File */
-            file: string;
             /**
              * Format
-             * @default csv
+             * @default xlsx
              * @constant
              */
-            format: "csv";
+            format: "xlsx";
             /**
              * Omit Zero Spend
              * @default true
              */
             omit_zero_spend: boolean;
             /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "deepseek" | "zhipu";
-            /**
              * Spend Decimals
              * @default 2
              */
             spend_decimals: number;
+            /** Zhipu File */
+            zhipu_file?: string | null;
         };
         /** Body_team_official_bill_export_team_daily_activity_export_official_bill_aligned_post */
         Body_team_official_bill_export_team_daily_activity_export_official_bill_aligned_post: {
             /** Columns */
             columns?: components["schemas"]["ExportColumn"][] | null;
+            /** Deepseek File */
+            deepseek_file?: string | null;
             export_type: components["schemas"]["ExportType"];
-            /** File */
-            file: string;
             /**
              * Format
-             * @default csv
+             * @default xlsx
              * @constant
              */
-            format: "csv";
+            format: "xlsx";
             /**
              * Omit Zero Spend
              * @default true
              */
             omit_zero_spend: boolean;
             /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "deepseek" | "zhipu";
-            /**
              * Spend Decimals
              * @default 2
              */
             spend_decimals: number;
+            /** Zhipu File */
+            zhipu_file?: string | null;
         };
         /** Body_test_model_connection_health_test_connection_post */
         Body_test_model_connection_health_test_connection_post: {
@@ -27678,30 +27660,27 @@ export interface components {
         Body_user_official_bill_export_user_daily_activity_export_official_bill_aligned_post: {
             /** Columns */
             columns?: components["schemas"]["ExportColumn"][] | null;
+            /** Deepseek File */
+            deepseek_file?: string | null;
             export_type: components["schemas"]["ExportType"];
-            /** File */
-            file: string;
             /**
              * Format
-             * @default csv
+             * @default xlsx
              * @constant
              */
-            format: "csv";
+            format: "xlsx";
             /**
              * Omit Zero Spend
              * @default true
              */
             omit_zero_spend: boolean;
             /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "deepseek" | "zhipu";
-            /**
              * Spend Decimals
              * @default 2
              */
             spend_decimals: number;
+            /** Zhipu File */
+            zhipu_file?: string | null;
         };
         /** Body_video_create_character_v1_videos_characters_post */
         Body_video_create_character_v1_videos_characters_post: {
@@ -51927,13 +51906,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Official bill aligned CSV export */
+            /** @description Official bill aligned XLSX export */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */
@@ -57471,13 +57450,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Official bill aligned CSV export */
+            /** @description Official bill aligned XLSX export */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */
@@ -58493,13 +58472,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Official bill aligned CSV export */
+            /** @description Official bill aligned XLSX export */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */
@@ -67347,13 +67326,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Official bill aligned CSV export */
+            /** @description Official bill aligned XLSX export */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */
@@ -72739,13 +72718,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Official bill aligned CSV export */
+            /** @description Official bill aligned XLSX export */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */
@@ -73478,13 +73457,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Official bill aligned CSV export */
+            /** @description Official bill aligned XLSX export */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */
@@ -76058,13 +76037,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Official bill aligned CSV export */
+            /** @description Official bill aligned XLSX export */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description Validation Error */

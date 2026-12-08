@@ -10,7 +10,7 @@ const downloadBlob = vi.fn();
 vi.mock("./utils", () => ({
   downloadBlob: (...args: unknown[]) => downloadBlob(...args),
   exportFilename: vi.fn(() => "tag_usage_daily_2025-10-01_2025-10-14.csv"),
-  officialBillExportFilename: vi.fn(() => "tag_usage_daily_2025-10-01_2025-10-14_official_bill_aligned.csv"),
+  officialBillExportFilename: vi.fn(() => "tag_usage_daily_2025-10-01_2025-10-14_official_bill_aligned.xlsx"),
 }));
 
 describe("EntityUsageExportModal", () => {
@@ -73,36 +73,45 @@ describe("EntityUsageExportModal", () => {
     const user = userEvent.setup();
     renderWithProviders(<EntityUsageExportModal {...baseProps} />);
 
-    expect(screen.queryByLabelText("Official bill file")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("DeepSeek bill CSV")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Export CSV/i }));
 
     expect(onOfficialBillExport).not.toHaveBeenCalled();
   });
 
-  it("requires a provider bill file before official aligned export", async () => {
+  it("requires both provider bill files before official aligned export", async () => {
     const user = userEvent.setup();
     renderWithProviders(<EntityUsageExportModal {...baseProps} />);
 
     await user.click(screen.getByRole("radio", { name: /Official bill aligned/i }));
 
-    expect(screen.getByLabelText("Official bill file")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export aligned CSV" })).toBeDisabled();
+    expect(screen.getByLabelText("DeepSeek bill CSV")).toBeInTheDocument();
+    expect(screen.getByLabelText("Zhipu bill XLSX")).toBeInTheDocument();
+    await user.upload(
+      screen.getByLabelText("DeepSeek bill CSV"),
+      new File(["data"], "deepseek-costs.csv", { type: "text/csv" }),
+    );
+    expect(screen.getByRole("button", { name: "Export aligned XLSX" })).toBeDisabled();
     expect(onOfficialBillExport).not.toHaveBeenCalled();
   });
 
-  it("uploads the DeepSeek bill with the selected financial options", async () => {
+  it("uploads both provider bills with the selected financial options", async () => {
     const user = userEvent.setup();
     renderWithProviders(<EntityUsageExportModal {...baseProps} />);
-    const bill = new File(["start_time_iso,end_time_iso\n"], "deepseek-costs.csv", { type: "text/csv" });
+    const deepseekBill = new File(["start_time_iso,end_time_iso\n"], "deepseek-costs.csv", { type: "text/csv" });
+    const zhipuBill = new File(["bill"], "zhipu-costs.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
 
     await user.click(screen.getByRole("radio", { name: /Official bill aligned/i }));
-    await user.upload(screen.getByLabelText("Official bill file"), bill);
-    await user.click(screen.getByRole("button", { name: "Export aligned CSV" }));
+    await user.upload(screen.getByLabelText("DeepSeek bill CSV"), deepseekBill);
+    await user.upload(screen.getByLabelText("Zhipu bill XLSX"), zhipuBill);
+    await user.click(screen.getByRole("button", { name: "Export aligned XLSX" }));
 
     const expectedRequest = {
       exportType: "daily",
-      provider: "deepseek",
-      file: bill,
+      deepseekFile: deepseekBill,
+      zhipuFile: zhipuBill,
       spendDecimals: 2,
       omitZeroSpend: true,
       columns: FULL_DETAIL_COLUMNS,
@@ -111,36 +120,39 @@ describe("EntityUsageExportModal", () => {
     expect(onExport).not.toHaveBeenCalled();
     expect(downloadBlob).toHaveBeenCalledWith(
       expect.any(Blob),
-      "tag_usage_daily_2025-10-01_2025-10-14_official_bill_aligned.csv",
+      "tag_usage_daily_2025-10-01_2025-10-14_official_bill_aligned.xlsx",
     );
   });
 
-  it("rejects a bill extension that does not match the selected provider", async () => {
+  it("rejects a bill with the wrong provider extension", async () => {
     const user = userEvent.setup();
     renderWithProviders(<EntityUsageExportModal {...baseProps} />);
-    const wrongFile = new File(["data"], "costs.xlsx", {
+    const wrongFile = new File(["data"], "costs.xlsx", { type: "text/csv" });
+
+    await user.click(screen.getByRole("radio", { name: /Official bill aligned/i }));
+    await user.upload(screen.getByLabelText("DeepSeek bill CSV"), wrongFile);
+
+    expect(screen.getByRole("button", { name: "Export aligned XLSX" })).toBeDisabled();
+    expect(onOfficialBillExport).not.toHaveBeenCalled();
+  });
+
+  it("clears both uploaded bills after closing the modal", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<EntityUsageExportModal {...baseProps} />);
+    const deepseekBill = new File(["data"], "deepseek-costs.csv", { type: "text/csv" });
+    const zhipuBill = new File(["data"], "zhipu-costs.xlsx", {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
 
     await user.click(screen.getByRole("radio", { name: /Official bill aligned/i }));
-    await user.upload(screen.getByLabelText("Official bill file"), wrongFile);
-
-    expect(screen.getByRole("button", { name: "Export aligned CSV" })).toBeDisabled();
-    expect(onOfficialBillExport).not.toHaveBeenCalled();
-  });
-
-  it("clears the uploaded bill after closing the modal", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<EntityUsageExportModal {...baseProps} />);
-    const bill = new File(["data"], "deepseek-costs.csv", { type: "text/csv" });
-
-    await user.click(screen.getByRole("radio", { name: /Official bill aligned/i }));
-    await user.upload(screen.getByLabelText("Official bill file"), bill);
+    await user.upload(screen.getByLabelText("DeepSeek bill CSV"), deepseekBill);
+    await user.upload(screen.getByLabelText("Zhipu bill XLSX"), zhipuBill);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("radio", { name: /Official bill aligned/i }));
 
-    expect(screen.getByLabelText("Official bill file")).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Export aligned CSV" })).toBeDisabled();
+    expect(screen.getByLabelText("DeepSeek bill CSV")).toHaveValue("");
+    expect(screen.getByLabelText("Zhipu bill XLSX")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Export aligned XLSX" })).toBeDisabled();
   });
 
   it("applies the finance column preset and disables aligned export without spend", async () => {
@@ -151,7 +163,7 @@ describe("EntityUsageExportModal", () => {
     await user.click(screen.getByRole("radio", { name: /Official bill aligned/i }));
     await user.click(screen.getByRole("checkbox", { name: "Spend (CNY)" }));
 
-    expect(screen.getByRole("button", { name: "Export aligned CSV" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export aligned XLSX" })).toBeDisabled();
     expect(screen.getByText("Select the Spend (CNY) column to export aligned spend.")).toBeInTheDocument();
   });
 

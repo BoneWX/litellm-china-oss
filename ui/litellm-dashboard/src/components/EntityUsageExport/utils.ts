@@ -18,7 +18,7 @@ export const officialBillExportFilename = (
   exportType: ExportType,
   dateRange: DateRangePickerValue,
 ): string =>
-  `${entityType}_usage_${exportType}_${fileDay(dateRange.from)}_${fileDay(dateRange.to)}_official_bill_aligned.csv`;
+  `${entityType}_usage_${exportType}_${fileDay(dateRange.from)}_${fileDay(dateRange.to)}_official_bill_aligned.xlsx`;
 
 export const downloadBlob = (blob: Blob, filename: string): void => {
   const url = window.URL.createObjectURL(blob);

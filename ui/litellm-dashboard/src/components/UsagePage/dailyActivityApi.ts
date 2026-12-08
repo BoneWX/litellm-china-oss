@@ -7,7 +7,6 @@ export type DailyActivityMetadata = components["schemas"]["DailySpendMetadata"];
 export type ExportType = components["schemas"]["ExportType"];
 export type ExportColumn = components["schemas"]["ExportColumn"];
 export type ExportFormat = "csv" | "json";
-export type OfficialBillProvider = "deepseek" | "zhipu";
 
 export interface DailyActivityExportOptions {
   spendDecimals: number;
@@ -22,8 +21,8 @@ export interface DailyActivityExportRequest {
 
 export interface OfficialBillAlignedExportRequest extends DailyActivityExportOptions {
   exportType: ExportType;
-  provider: OfficialBillProvider;
-  file: File;
+  deepseekFile: File;
+  zhipuFile: File;
 }
 
 export type KeyActivityRow = components["schemas"]["KeyActivityRow"];

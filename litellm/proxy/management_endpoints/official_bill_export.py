@@ -10,8 +10,9 @@ from itertools import accumulate, groupby, islice
 from types import MappingProxyType
 from typing import Final, Literal, TypeAlias
 
-from openpyxl import load_workbook
-from openpyxl.workbook.workbook import Workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 from litellm.types.repositories.daily_activity import (
@@ -23,6 +24,7 @@ from litellm.types.repositories.daily_activity import (
 )
 
 BillProvider: TypeAlias = Literal["deepseek", "zhipu"]
+ExportCellValue: TypeAlias = str | int | float | date | None
 
 MAX_BILL_FILE_BYTES: Final = 10 * 1024 * 1024
 MAX_XLSX_UNCOMPRESSED_BYTES: Final = 50 * 1024 * 1024
@@ -789,7 +791,75 @@ def align_export_rows(
     return visible
 
 
-def _csv_cell(value: object) -> object:
+def align_export_rows_for_bills(
+    rows: Sequence[ExportRow],
+    bills: Sequence[NormalizedBill],
+    *,
+    export_type: ExportType,
+    spend_decimals: int = 2,
+    omit_zero_spend: bool = True,
+) -> tuple[AlignedExportRow, ...]:
+    if not bills:
+        raise OfficialBillExportError("At least one official bill is required")
+    providers: Final = tuple(bill.provider for bill in bills)
+    if len(frozenset(providers)) != len(providers):
+        raise OfficialBillExportError("Duplicate official bill providers are not allowed")
+
+    aligned: Final = tuple(
+        row
+        for bill in bills
+        for row in align_export_rows(
+            rows,
+            bill,
+            export_type=export_type,
+            spend_decimals=spend_decimals,
+            omit_zero_spend=False,
+        )
+    )
+    keyed: Final = tuple(
+        sorted(
+            ((_visible_group_key_from_aligned(row, export_type), row) for row in aligned),
+            key=lambda item: item[0],
+        )
+    )
+    merged: Final = tuple(
+        _merged_aligned_row(tuple(group), export_type=export_type)
+        for _, group_iter in groupby(keyed, key=lambda item: item[0])
+        for group in (tuple(group_iter),)
+    )
+    if omit_zero_spend:
+        return tuple(row for row in merged if row.spend != 0)
+    return merged
+
+
+def _merged_aligned_row(
+    group: Sequence[tuple[tuple[str, ...], AlignedExportRow]],
+    *,
+    export_type: ExportType,
+) -> AlignedExportRow:
+    first: Final = group[0][1]
+    return AlignedExportRow(
+        date=first.date,
+        entity_id=first.entity_id,
+        entity_alias=first.entity_alias,
+        api_key=first.api_key,
+        key_alias=first.key_alias,
+        user_id=first.user_id,
+        user_email=first.user_email,
+        model=first.model if export_type is ExportType.DAILY_WITH_MODELS else None,
+        spend=sum((item[1].spend for item in group), _ZERO),
+        flat_cost=sum((item[1].flat_cost for item in group), _ZERO),
+        prompt_tokens=sum(item[1].prompt_tokens for item in group),
+        completion_tokens=sum(item[1].completion_tokens for item in group),
+        api_requests=sum(item[1].api_requests for item in group),
+        successful_requests=sum(item[1].successful_requests for item in group),
+        failed_requests=sum(item[1].failed_requests for item in group),
+        cache_read_input_tokens=sum(item[1].cache_read_input_tokens for item in group),
+        cache_creation_input_tokens=sum(item[1].cache_creation_input_tokens for item in group),
+    )
+
+
+def _csv_cell(value: ExportCellValue) -> ExportCellValue:
     if (
         isinstance(value, str)
         and value.startswith(("=", "+", "-", "@", "\t", "\r"))
@@ -804,7 +874,11 @@ def _money(value: Decimal | float, decimals: int) -> str:
     return f"{decimal_value:.{decimals}f}"
 
 
-def _column_value(row: ExportRow | AlignedExportRow, column: ExportColumn, spend_decimals: int) -> object:
+def _column_value(
+    row: ExportRow | AlignedExportRow,
+    column: ExportColumn,
+    spend_decimals: int,
+) -> ExportCellValue:
     match column:
         case ExportColumn.DATE:
             return row.date
@@ -844,7 +918,7 @@ def _column_value(row: ExportRow | AlignedExportRow, column: ExportColumn, spend
             return row.cache_creation_input_tokens
 
 
-def _csv_record(values: Sequence[object]) -> str:
+def _csv_record(values: Sequence[ExportCellValue]) -> str:
     output: Final = io.StringIO(newline="")
     csv.writer(output, lineterminator="\r\n").writerow(tuple(_csv_cell(value) for value in values))
     return output.getvalue()
@@ -861,7 +935,7 @@ def export_row_values(
     row: ExportRow | AlignedExportRow,
     columns: Sequence[ExportColumn],
     spend_decimals: int,
-) -> tuple[object, ...]:
+) -> tuple[ExportCellValue, ...]:
     return tuple(_column_value(row, column, spend_decimals) for column in columns)
 
 
@@ -883,3 +957,119 @@ def serialize_export_csv(
     )
     body: Final = "".join(_csv_record(export_row_values(row, selected, spend_decimals)) for row in output_rows)
     return (_csv_record(header) + body).encode()
+
+
+def _xlsx_cell(
+    row: ExportRow | AlignedExportRow,
+    column: ExportColumn,
+    spend_decimals: int,
+) -> ExportCellValue:
+    quantum: Final = Decimal(1).scaleb(-spend_decimals)
+    match column:
+        case ExportColumn.DATE:
+            return date.fromisoformat(row.date)
+        case ExportColumn.SPEND:
+            spend: Final = row.spend if isinstance(row.spend, Decimal) else Decimal(str(row.spend))
+            return float(spend.quantize(quantum, rounding=ROUND_HALF_UP))
+        case ExportColumn.FLAT_COST:
+            return float(
+                (row.flat_cost if isinstance(row.flat_cost, Decimal) else Decimal(str(row.flat_cost))).quantize(
+                    quantum,
+                    rounding=ROUND_HALF_UP,
+                )
+            )
+        case _:
+            return _csv_cell(_column_value(row, column, spend_decimals))
+
+
+def serialize_export_xlsx(
+    rows: Sequence[ExportRow | AlignedExportRow],
+    columns: Sequence[ExportColumn] | None = None,
+    spend_decimals: int = 2,
+    omit_zero_spend: bool = False,
+) -> bytes:
+    if not 0 <= spend_decimals <= 6:
+        raise OfficialBillExportError("spend_decimals must be between 0 and 6")
+    selected: Final = selected_export_columns(columns)
+    if not selected:
+        raise OfficialBillExportError("Select at least one export column")
+    header: Final = tuple(EXPORT_COLUMN_HEADERS[column] for column in selected)
+    output_rows: Final = tuple(
+        row
+        for row in rows
+        if not omit_zero_spend
+        or Decimal(str(row.spend)).quantize(Decimal(1).scaleb(-spend_decimals), rounding=ROUND_HALF_UP) != 0
+    )
+
+    workbook: Final = Workbook()
+    sheet: Final = workbook.active
+    assert sheet is not None
+    sheet.title = "Usage Export"
+    sheet.sheet_view.showGridLines = False
+    for column_index, title in enumerate(header, start=1):
+        sheet.cell(row=1, column=column_index, value=title)
+    for row_index, row in enumerate(output_rows, start=2):
+        for column_index, column in enumerate(selected, start=1):
+            sheet.cell(row=row_index, column=column_index, value=_xlsx_cell(row, column, spend_decimals))
+
+    header_fill: Final = PatternFill(fill_type="solid", fgColor="233B50")
+    header_font: Final = Font(name="Helvetica Neue", size=10, bold=True, color="FFFFFF")
+    body_font: Final = Font(name="Helvetica Neue", size=10)
+    for cell in sheet[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+    sheet.row_dimensions[1].height = 20
+
+    money_format: Final = "0" if spend_decimals == 0 else f"0.{'0' * spend_decimals}"
+    for row_index, row in enumerate(sheet.iter_rows(min_row=2), start=2):
+        for column_index, cell in enumerate(row, start=1):
+            column = selected[column_index - 1]
+            cell.font = body_font
+            cell.alignment = Alignment(
+                horizontal="right" if column in (ExportColumn.SPEND, ExportColumn.FLAT_COST) else "left",
+                vertical="center",
+            )
+            if column in (ExportColumn.SPEND, ExportColumn.FLAT_COST):
+                cell.number_format = money_format
+            elif column is ExportColumn.DATE:
+                cell.number_format = "yyyy-mm-dd"
+        sheet.row_dimensions[row_index].height = 14
+
+    widths: Final = tuple(
+        min(
+            48,
+            max(
+                12,
+                len(header[index]) + 2,
+                max(
+                    (
+                        len(str(sheet.cell(row=row_index, column=index + 1).value or ""))
+                        for row_index in range(1, sheet.max_row + 1)
+                    ),
+                    default=0,
+                )
+                + 2,
+            ),
+        )
+        for index in range(len(selected))
+    )
+    for index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    if sheet.sheet_properties.pageSetUpPr is not None:
+        sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    sheet.page_margins.left = 0.25
+    sheet.page_margins.right = 0.25
+    sheet.page_margins.top = 0.25
+    sheet.page_margins.bottom = 0.25
+
+    output: Final = io.BytesIO()
+    workbook.save(output)
+    workbook.close()
+    return output.getvalue()

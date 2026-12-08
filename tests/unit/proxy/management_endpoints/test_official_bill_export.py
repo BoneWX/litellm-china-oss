@@ -3,14 +3,16 @@ import io
 from decimal import Decimal
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 from litellm.proxy.management_endpoints.official_bill_export import (
     OfficialBillExportError,
     align_export_rows,
+    align_export_rows_for_bills,
     parse_deepseek_bill,
     parse_zhipu_bill,
     serialize_export_csv,
+    serialize_export_xlsx,
 )
 from litellm.types.repositories.daily_activity import ExportColumn, ExportRow, ExportType
 
@@ -19,6 +21,7 @@ def _export_row(
     *,
     date: str = "2025-01-01",
     entity_id: str = "team-a",
+    entity_alias: str | None = None,
     api_key: str | None = None,
     model: str | None,
     spend: float,
@@ -29,7 +32,7 @@ def _export_row(
     return ExportRow(
         date=date,
         entity_id=entity_id,
-        entity_alias=None,
+        entity_alias=entity_alias,
         api_key=api_key,
         key_alias=None,
         user_id=None,
@@ -430,6 +433,48 @@ def test_large_negative_rounding_residual_never_creates_negative_spend() -> None
     assert len(rows) == 50
 
 
+def test_multiple_bills_merge_matching_export_groups_after_provider_alignment() -> None:
+    deepseek_bill = parse_deepseek_bill(
+        _deepseek_csv(
+            (
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account",
+                    "sk-***",
+                    "input",
+                    "2",
+                    "10",
+                ),
+            )
+        )
+    )
+    zhipu_bill = parse_zhipu_bill(
+        _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "30", "30", "30", "CNY", "SUCCESS", 1),)),
+        billing_identity="mine",
+    )
+
+    rows = align_export_rows_for_bills(
+        (
+            _export_row(api_key="key-a", model="deepseek-flash", spend=10, api_requests=2),
+            _export_row(api_key="key-b", model="deepseek-flash", spend=30, api_requests=3),
+            _export_row(api_key="key-a", model="openai/glm-a", spend=10, api_requests=4),
+            _export_row(api_key="key-b", model="glm-a", spend=20, api_requests=5),
+        ),
+        (deepseek_bill, zhipu_bill),
+        export_type=ExportType.DAILY_WITH_KEYS,
+    )
+
+    assert tuple((row.api_key, row.spend, row.api_requests) for row in rows) == (
+        ("key-a", Decimal("15.00"), 6),
+        ("key-b", Decimal("35.00"), 8),
+    )
+    assert sum((row.spend for row in rows), Decimal(0)) == Decimal("50.00")
+
+
 def test_csv_columns_use_stable_titles_and_fixed_money_format() -> None:
     output = serialize_export_csv(
         (_export_row(model="deepseek-flash", spend=0.00001),),
@@ -475,3 +520,41 @@ def test_csv_omits_rounded_zero_spend_rows_only_when_requested() -> None:
         "zero,0.00",
         "nonzero,1.00",
     )
+
+
+def test_xlsx_export_uses_typed_values_and_protects_formula_text() -> None:
+    output = serialize_export_xlsx(
+        (
+            _export_row(
+                model="deepseek-flash",
+                entity_alias="=entity",
+                spend=1.234,
+                prompt_tokens=10,
+                completion_tokens=5,
+            ),
+        ),
+        columns=(
+            ExportColumn.DATE,
+            ExportColumn.ENTITY_ALIAS,
+            ExportColumn.MODEL,
+            ExportColumn.SPEND,
+            ExportColumn.TOTAL_TOKENS,
+        ),
+        spend_decimals=2,
+    )
+
+    workbook = load_workbook(io.BytesIO(output), data_only=True)
+    sheet = workbook.active
+    assert sheet is not None
+    assert sheet.title == "Usage Export"
+    assert tuple(cell.value for cell in sheet[1]) == ("Date", "Team", "Model", "Spend (CNY)", "Total Tokens")
+    assert sheet["A2"].value.date().isoformat() == "2025-01-01"
+    assert sheet["B2"].value == "'=entity"
+    assert sheet["B2"].data_type == "s"
+    assert sheet["C2"].value == "deepseek-flash"
+    assert sheet["D2"].value == 1.23
+    assert sheet["D2"].number_format == "0.00"
+    assert sheet["E2"].value == 15
+    assert sheet.freeze_panes == "A2"
+    assert sheet.auto_filter.ref == "A1:E2"
+    workbook.close()

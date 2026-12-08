@@ -263,12 +263,14 @@ Official bill aligned
 
 选择 `Official bill aligned` 后显示：
 
-- DeepSeek 官方费用文件上传。
+- DeepSeek 官方 CSV 上传。
+- 智谱官方 XLSX 上传。
+- 两份账单必须同时上传并合并为同一个 XLSX 导出文件。
 - 是否删除零费用行。
 - Spend 小数位数。
 - 导出列选择。
 
-按钮文字使用 `Export aligned CSV`。
+按钮文字使用 `Export aligned XLSX`。
 
 中文名称使用“官方账单对齐”。不使用“已对账”或“最终账单”，因为团队、用户和 Key 的金额仍包含比例分配。
 
@@ -297,7 +299,7 @@ Official bill aligned
 
 ## 12. 自定义导出列
 
-CSV 表头由导出列定义生成，不再直接使用内部字段名。
+导出表头由导出列定义生成，不再直接使用内部字段名。
 
 第一版支持选择列和调整顺序，至少提供：
 
@@ -350,14 +352,15 @@ POST /{entity}/daily/activity/export/official-bill-aligned
 
 - 原导出筛选参数。
 - `export_type`。
-- `format`。
-- `provider`，第一版支持 `deepseek` 和 `zhipu`。
-- 官方费用文件。
+- `format=xlsx`。
+- `deepseek_file`，DeepSeek CSV。
+- `zhipu_file`，智谱 XLSX。
+- 两份账单必须同时提供。
 - `spend_decimals`。
 - `omit_zero_spend`。
 - 选中的导出列及顺序。
 
-原有普通导出继续流式返回数据。对齐导出可以先在内存中完成文件解析和分组计算，再生成 CSV。
+原有普通导出继续流式返回 CSV 或 JSON。对齐导出先在内存中完成两份账单解析、Provider 分别校正和分组合并，再生成 XLSX。
 
 ## 14. 校验和失败处理
 
@@ -377,11 +380,11 @@ POST /{entity}/daily/activity/export/official-bill-aligned
 ## 15. 验收条件
 
 - 普通 Gateway estimate 导出结果保持不变。
-- 上传 DeepSeek CSV 后能够生成对齐 CSV。
-- 上传智谱 XLSX 后，能够只保留当前实例 `apiKey` 标识对应的费用并生成对齐 CSV。
-- 对齐 CSV 的 Spend 合计与官方费用合计相差不超过 0.01 元。
-- DeepSeek 对齐 CSV 只包含 `deepseek-flash` 和 `deepseek-v4-pro` 两个模型。
-- 智谱对齐 CSV 包含当前实例过滤后账单中出现的官方模型。
+- 同时上传 DeepSeek CSV 和智谱 XLSX 后能够生成一个合并 XLSX。
+- 智谱只保留当前实例 `apiKey` 标识对应的费用。
+- 合并 XLSX 的 Spend 合计与两份官方费用合计相差不超过 0.01 元。
+- DeepSeek 行只包含 `deepseek-flash` 和 `deepseek-v4-pro` 两个模型。
+- 智谱行包含当前实例过滤后账单中出现的官方模型。
 - 同一模型内，团队、用户和 Key 的花费份额保持网关原始比例。
 - DeepSeek 的 `server-tool-search` 费用计入总额，但不产生独立导出行。
 - 请求数、成功失败数和 Token 数不变。
@@ -393,7 +396,7 @@ POST /{entity}/daily/activity/export/official-bill-aligned
 
 ## 16. 第一版实现范围
 
-- 支持 DeepSeek CSV 和智谱 XLSX 两种费用文件。
+- 同时支持 DeepSeek CSV 和智谱 XLSX，并在一次请求中生成合并 XLSX。
 - 仅新增导出模式，不修改主用量页面。
 - 模型映射和账单标识使用 Provider 配置，不引入外部插件体系。
 - 使用请求级上传，不长期保存原始官方文件。
@@ -444,7 +447,7 @@ litellm/proxy/management_endpoints/daily_activity_routes.py
 - 普通导出支持 `spend_decimals`、`omit_zero_spend` 和 `columns`。
 - 新增 `POST /{entity}/daily/activity/export/official-bill-aligned`。
 - 新路由复用现有权限、实体范围和 `repository.export_rows`。
-- 对齐导出只支持 CSV。普通导出继续支持 CSV 和 JSON。
+- 对齐导出一次接收两份 Provider 文件并只返回 XLSX。普通导出继续支持 CSV 和 JSON。
 
 建议把表格化和流式输出拆成独立模块，避免继续扩大路由文件。
 
@@ -511,7 +514,7 @@ ui/litellm-dashboard/src/components/networking.tsx
 需要增加：
 
 - 费用来源选择。
-- `Official bill aligned` 的 Provider 选择和文件上传。
+- `Official bill aligned` 的 DeepSeek CSV 和智谱 XLSX 双文件上传。
 - Spend 小数位数。
 - 零费用行开关。
 - 导出列选择。
@@ -623,10 +626,10 @@ POST /{entity}/daily/activity/export/official-bill-aligned
 使用 multipart form：
 
 ```text
-provider: "deepseek" | "zhipu"
-file: UploadFile
+deepseek_file: UploadFile
+zhipu_file: UploadFile
 export_type: ExportType
-format: "csv"
+format: "xlsx"
 spend_decimals: int = 2
 omit_zero_spend: bool = true
 columns: optional repeated field
@@ -634,7 +637,7 @@ columns: optional repeated field
 
 实体和日期筛选继续复用现有 query dependency，例如团队 ID、用户 ID、start_date、end_date、timezone 等。
 
-只支持 CSV。对齐导出文件中的 Spend 合计必须与官方控制总额一致。
+两份文件都必填。对齐导出文件中的 Spend 合计必须与两份官方控制总额之和一致。
 
 ## 21. 标准化账单契约
 
@@ -816,9 +819,9 @@ Full detail:
 1. 用户选择现有 Export type。
 2. 用户选择 `Spend source`。
 3. Gateway estimate 显示现有选项。
-4. Official bill aligned 额外显示 Provider、账单文件、零费用开关和列选择。
-5. 未选择文件时禁用导出。
-6. 选择不匹配的文件扩展名时在客户端提示。
+4. Official bill aligned 额外显示 DeepSeek CSV、智谱 XLSX、零费用开关和列选择。
+5. 未同时选择两份账单时禁用导出。
+6. 文件扩展名不匹配时在客户端提示。
 7. 导出期间显示 loading。
 8. 后端错误原样显示为 toast，不回显账单内容。
 
@@ -832,7 +835,7 @@ Align spend to the uploaded provider bill
 按钮：
 
 ```text
-Export aligned CSV
+Export aligned XLSX
 ```
 
 ## 27. 安全和资源限制
@@ -844,7 +847,7 @@ Export aligned CSV
 - 不持久化原始账单文件。
 - 不记录账单内容。
 - 日志只记录 Provider、行数、总费用和错误行号，不记录 apiKey 标识完整值。
-- CSV 输出继续使用现有公式注入保护。
+- 文本单元格继续使用公式注入保护，金额和计数使用 Excel 数值类型。
 - 错误信息不得包含真实 API Key 或账单明细。
 
 ## 28. 测试清单
@@ -875,7 +878,7 @@ Export aligned CSV
 ### 28.3 路由测试
 
 - 普通导出未传新参数时兼容现有行为。
-- 对齐导出要求上传文件。
+- 对齐导出要求同时上传两份文件。
 - 普通用户和团队管理员沿用现有权限。
 - 大文件、损坏 XLSX、缺列 CSV、空文件均明确失败。
 - `omit_zero_spend` 和 `spend_decimals` 正确传递。
@@ -884,8 +887,8 @@ Export aligned CSV
 ### 28.4 前端测试
 
 - Gateway estimate 流程不显示上传控件。
-- Official bill aligned 流程显示 Provider 和文件上传。
-- 未选文件时不能提交。
+- Official bill aligned 流程显示 DeepSeek CSV 和智谱 XLSX 上传。
+- 未同时选择两份文件时不能提交。
 - 导出请求携带正确 FormData。
 - 列选择、零费用开关和精度正确发送。
 - 后端错误显示给用户。
@@ -894,9 +897,9 @@ Export aligned CSV
 
 使用人造账单文件和已构造的团队、用户、Key 数据：
 
-- 下载 CSV。
-- 解析下载文件。
-- Sum Spend 与官方总额一致到两位小数。
+- 下载 XLSX。
+- 解析下载工作簿。
+- Sum Spend 与两份官方总额之和一致到两位小数。
 - 同一模型内团队、用户和 Key 的份额保持预期。
 - 请求数和 Token 不变。
 
@@ -918,8 +921,8 @@ Export aligned CSV
 ## 30. 完成定义
 
 - 普通导出兼容。
-- DeepSeek 和智谱都能上传并生成官方账单对齐 CSV。
-- 两个 Provider 的对齐总额都满足到分一致。
+- DeepSeek CSV 和智谱 XLSX 能同时上传并生成一个官方账单对齐 XLSX。
+- 两个 Provider 的对齐总额之和满足到分一致。
 - 智谱只使用当前 LiteLLM 配置的 `apiKey` 行。
 - 模型内分摊比例稳定。
 - 不修改原始 SpendLogs、每日汇总、预算和限流。

@@ -10,7 +10,7 @@ Changing request costs or historical daily spend would make live budgets and lim
 
 ## Decision
 
-An explicit official-bill-aligned export mode parses a provider bill during the request and uses it only as the control total for that response. Gateway daily spend remains the allocation basis. For each official model, the export computes one Decimal factor from the filtered official model cost and the gateway spend mapped to that model. Every team, key, user, and date row keeps its original share within that model. DeepSeek provider tool costs are allocated across the two model targets in proportion to their official model costs.
+An explicit official-bill-aligned export mode accepts DeepSeek and Zhipu bills in the same request and uses them only as control totals for that response. Gateway daily spend remains the allocation basis. For each official model, the export computes one Decimal factor from the filtered official model cost and the gateway spend mapped to that model. Every team, key, user, and date row keeps its original share within that model. DeepSeek provider tool costs are allocated across the two model targets in proportion to their official model costs. Provider-aligned rows are then merged by the selected export grouping and returned as one XLSX workbook.
 
 The export rounds only after all Decimal calculations, removes zero rows at the configured precision, and assigns the rounding residual to the largest spend row. Gateway request counts, successful and failed requests, and token counts pass through unchanged. The export does not write provider bill rows, adjusted spend, or derived factors to any database table.
 

@@ -43,12 +43,12 @@ from litellm.proxy.management_endpoints.daily_activity_scopes import (
 )
 from litellm.proxy.management_endpoints.official_bill_export import (
     OfficialBillExportError,
-    align_export_rows,
+    align_export_rows_for_bills,
     export_row_values,
     parse_deepseek_bill,
     parse_zhipu_bill,
     selected_export_columns,
-    serialize_export_csv,
+    serialize_export_xlsx,
 )
 from litellm.proxy.management_endpoints.ptu_consumption import single_team_id, with_ptu_consumption
 from litellm.proxy.management_endpoints.team_endpoints import aggregated_date_range_error
@@ -337,19 +337,19 @@ def _official_bill_filename(
     export_type: ExportType,
 ) -> str:
     return (
-        f"{entity}-usage-{start_date.isoformat()}-{end_date.isoformat()}-{export_type.value}-official-bill-aligned.csv"
+        f"{entity}-usage-{start_date.isoformat()}-{end_date.isoformat()}-{export_type.value}-official-bill-aligned.xlsx"
     )
 
 
-async def _read_official_bill_upload(file: UploadFile) -> bytes:
+async def _read_official_bill_upload(file: UploadFile, *, provider: str) -> bytes:
     try:
         content: Final = await file.read(MAX_OFFICIAL_BILL_UPLOAD_BYTES + 1)
     finally:
         await file.close()
     if not content:
-        raise OfficialBillExportError("The official bill file is empty")
+        raise OfficialBillExportError(f"The {provider} official bill file is empty")
     if len(content) > MAX_OFFICIAL_BILL_UPLOAD_BYTES:
-        raise OfficialBillExportError("The official bill file exceeds the 10 MB limit")
+        raise OfficialBillExportError(f"The {provider} official bill file exceeds the 10 MB limit")
     return content
 
 
@@ -397,15 +397,17 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
             ProviderBillReconciliationSettings | None,
             Depends(get_provider_bill_reconciliation_settings),
         ],
-        file: Annotated[UploadFile, File()],
         export_type: Annotated[ExportType, Form()],
-        provider: Annotated[Literal["deepseek", "zhipu"], Form()],
-        file_format: Annotated[Literal["csv"], Form(alias="format")] = "csv",
+        deepseek_file: Annotated[UploadFile | None, File()] = None,
+        zhipu_file: Annotated[UploadFile | None, File()] = None,
+        file_format: Annotated[Literal["xlsx"], Form(alias="format")] = "xlsx",
         spend_decimals: Annotated[int, Form(ge=0, le=6)] = 2,
         omit_zero_spend: Annotated[bool, Form()] = True,
         columns: Annotated[list[ExportColumn] | None, Form()] = None,
     ) -> Response:
         try:
+            if deepseek_file is None or zhipu_file is None:
+                raise OfficialBillExportError("Both DeepSeek and Zhipu official bill files are required")
             requested_columns: Final = _validate_export_columns(columns, require_spend=True)
             resolved: Final = await _resolved_scope(
                 resolver,
@@ -414,13 +416,19 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
                 prisma_client,
                 user_aggregated=False,
             )
-            content: Final = await _read_official_bill_upload(file)
-            bill: Final = (
-                parse_deepseek_bill(content)
-                if provider == "deepseek"
-                else parse_zhipu_bill(content, billing_identity=_zhipu_billing_api_key(settings))
+            deepseek_content: Final = await _read_official_bill_upload(deepseek_file, provider="DeepSeek")
+            zhipu_content: Final = await _read_official_bill_upload(zhipu_file, provider="Zhipu")
+            bills: Final = (
+                parse_deepseek_bill(deepseek_content),
+                parse_zhipu_bill(zhipu_content, billing_identity=_zhipu_billing_api_key(settings)),
             )
-            _validate_bill_range(bill.start_date, bill.end_date, resolved.scope.start_date, resolved.scope.end_date)
+            for bill in bills:
+                _validate_bill_range(
+                    bill.start_date,
+                    bill.end_date,
+                    resolved.scope.start_date,
+                    resolved.scope.end_date,
+                )
             gateway_rows: Final = tuple(
                 [
                     row
@@ -431,17 +439,17 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
                     )
                 ]
             )
-            aligned_rows: Final = align_export_rows(
+            aligned_rows: Final = align_export_rows_for_bills(
                 gateway_rows,
-                bill,
+                bills,
                 export_type=export_type,
                 spend_decimals=spend_decimals,
                 omit_zero_spend=omit_zero_spend,
             )
-            response_body: Final = serialize_export_csv(aligned_rows, requested_columns, spend_decimals)
+            response_body: Final = serialize_export_xlsx(aligned_rows, requested_columns, spend_decimals)
             return Response(
                 content=response_body,
-                media_type="text/csv",
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 headers={
                     "Cache-Control": "no-store",
                     "Content-Disposition": (
@@ -467,8 +475,12 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
         response_class=Response,
         responses={
             200: {
-                "description": "Official bill aligned CSV export",
-                "content": {"text/csv": {"schema": {"type": "string"}}},
+                "description": "Official bill aligned XLSX export",
+                "content": {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                },
             }
         },
         include_in_schema=prefix != "/end_user",

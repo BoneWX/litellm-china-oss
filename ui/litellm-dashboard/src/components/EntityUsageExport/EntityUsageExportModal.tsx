@@ -2,7 +2,6 @@ import { Loader2 } from "lucide-react";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "@/lib/toast";
 import ExportColumnSelector from "./ExportColumnSelector";
 import { FULL_DETAIL_COLUMNS } from "./exportColumns";
@@ -10,20 +9,11 @@ import ExportFormatSelector from "./ExportFormatSelector";
 import ExportSummary from "./ExportSummary";
 import ExportTypeSelector from "./ExportTypeSelector";
 import SpendSourceSelector, { type SpendSource } from "./SpendSourceSelector";
-import type {
-  EntityUsageExportModalProps,
-  ExportColumn,
-  ExportFormat,
-  ExportType,
-  OfficialBillProvider,
-} from "./types";
+import type { EntityUsageExportModalProps, ExportColumn, ExportFormat, ExportType } from "./types";
 import { downloadBlob, exportFilename, officialBillExportFilename } from "./utils";
 
 const MAX_BILL_BYTES = 10 * 1024 * 1024;
-const BILL_EXTENSIONS: Record<OfficialBillProvider, string> = {
-  deepseek: ".csv",
-  zhipu: ".xlsx",
-};
+type BillKind = "deepseek" | "zhipu";
 
 const EntityUsageExportModal: React.FC<EntityUsageExportModalProps> = ({
   isOpen,
@@ -38,8 +28,8 @@ const EntityUsageExportModal: React.FC<EntityUsageExportModalProps> = ({
   const [exportFormat, setExportFormat] = useState<ExportFormat>("csv");
   const [exportType, setExportType] = useState<ExportType>("daily");
   const [spendSource, setSpendSource] = useState<SpendSource>("gateway");
-  const [provider, setProvider] = useState<OfficialBillProvider>("deepseek");
-  const [billFile, setBillFile] = useState<File | null>(null);
+  const [deepseekBillFile, setDeepseekBillFile] = useState<File | null>(null);
+  const [zhipuBillFile, setZhipuBillFile] = useState<File | null>(null);
   const [spendDecimals, setSpendDecimals] = useState(2);
   const [omitZeroSpend, setOmitZeroSpend] = useState(false);
   const [columns, setColumns] = useState<readonly ExportColumn[]>(FULL_DETAIL_COLUMNS);
@@ -49,14 +39,16 @@ const EntityUsageExportModal: React.FC<EntityUsageExportModalProps> = ({
   const modalTitle = customTitle || `Export ${entityLabel} Usage`;
   const isOfficial = spendSource === "official_bill_aligned";
   const hasSpendColumn = columns.includes("spend");
-  const hasOfficialRequirements = Boolean(billFile && onOfficialBillExport && columns.length > 0);
+  const officialFiles =
+    deepseekBillFile && zhipuBillFile ? { deepseekFile: deepseekBillFile, zhipuFile: zhipuBillFile } : null;
+  const hasOfficialRequirements = Boolean(officialFiles && onOfficialBillExport && columns.length > 0);
   const canExport = isOfficial ? hasOfficialRequirements && hasSpendColumn : Boolean(columns.length > 0);
-  const exportButtonLabel = isOfficial ? "Export aligned CSV" : `Export ${exportFormat.toUpperCase()}`;
+  const exportButtonLabel = isOfficial ? "Export aligned XLSX" : `Export ${exportFormat.toUpperCase()}`;
   const exportOptions = { spendDecimals, omitZeroSpend, columns };
   const closeModal = () => {
-    setBillFile(null);
+    setDeepseekBillFile(null);
+    setZhipuBillFile(null);
     setSpendSource("gateway");
-    setProvider("deepseek");
     setOmitZeroSpend(false);
     setExportFormat("csv");
     onClose();
@@ -65,41 +57,37 @@ const EntityUsageExportModal: React.FC<EntityUsageExportModalProps> = ({
   const changeSpendSource = (next: SpendSource) => {
     setSpendSource(next);
     setOmitZeroSpend(next === "official_bill_aligned");
-    if (next === "official_bill_aligned") setExportFormat("csv");
   };
 
-  const changeProvider = (next: OfficialBillProvider) => {
-    setProvider(next);
-    setBillFile(null);
-  };
-
-  const changeBillFile = (file: File | null) => {
+  const changeBillFile = (kind: BillKind, file: File | null) => {
+    const setFile = kind === "deepseek" ? setDeepseekBillFile : setZhipuBillFile;
+    const extension = kind === "deepseek" ? ".csv" : ".xlsx";
+    const provider = kind === "deepseek" ? "DeepSeek" : "Zhipu";
     if (!file) {
-      setBillFile(null);
+      setFile(null);
       return;
     }
-    if (!file.name.toLowerCase().endsWith(BILL_EXTENSIONS[provider])) {
-      setBillFile(null);
-      toast.error(`Select a ${BILL_EXTENSIONS[provider]} file for ${provider === "deepseek" ? "DeepSeek" : "Zhipu"}`);
+    if (!file.name.toLowerCase().endsWith(extension)) {
+      setFile(null);
+      toast.error(`Select a ${extension} file for ${provider}`);
       return;
     }
     if (file.size > MAX_BILL_BYTES) {
-      setBillFile(null);
+      setFile(null);
       toast.error("The official bill file must be 10 MB or smaller");
       return;
     }
-    setBillFile(file);
+    setFile(file);
   };
 
   const handleExport = async () => {
     if (!canExport) return;
     setIsExporting(true);
     try {
-      if (isOfficial && billFile && onOfficialBillExport) {
+      if (isOfficial && officialFiles && onOfficialBillExport) {
         const officialRequest = {
           exportType,
-          provider,
-          file: billFile,
+          ...officialFiles,
           ...exportOptions,
         };
         const blob = await onOfficialBillExport(officialRequest);
@@ -136,36 +124,38 @@ const EntityUsageExportModal: React.FC<EntityUsageExportModalProps> = ({
           <SpendSourceSelector value={spendSource} onChange={changeSpendSource} />
           {isOfficial ? (
             <div className="space-y-4 rounded-xl border border-border p-4">
-              <div>
-                <label className="mb-2 block text-sm font-medium text-foreground">Billing provider</label>
-                <RadioGroup value={provider} onValueChange={(next) => changeProvider(next as OfficialBillProvider)}>
-                  <div className="flex gap-6">
-                    <label className="flex items-center gap-2 text-sm">
-                      <RadioGroupItem value="deepseek" />
-                      DeepSeek
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                      <RadioGroupItem value="zhipu" />
-                      Zhipu
-                    </label>
-                  </div>
-                </RadioGroup>
+              <p className="text-sm text-muted-foreground">
+                Upload both provider bills to generate one merged XLSX export.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="deepseek-bill-file" className="mb-2 block text-sm font-medium text-foreground">
+                    DeepSeek bill CSV
+                  </label>
+                  <input
+                    id="deepseek-bill-file"
+                    type="file"
+                    accept=".csv"
+                    className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm file:font-medium file:text-secondary-foreground"
+                    onChange={(event) => changeBillFile("deepseek", event.target.files?.[0] ?? null)}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="zhipu-bill-file" className="mb-2 block text-sm font-medium text-foreground">
+                    Zhipu bill XLSX
+                  </label>
+                  <input
+                    id="zhipu-bill-file"
+                    type="file"
+                    accept=".xlsx"
+                    className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm file:font-medium file:text-secondary-foreground"
+                    onChange={(event) => changeBillFile("zhipu", event.target.files?.[0] ?? null)}
+                  />
+                </div>
               </div>
-              <div>
-                <label htmlFor="official-bill-file" className="mb-2 block text-sm font-medium text-foreground">
-                  Official bill file
-                </label>
-                <input
-                  id="official-bill-file"
-                  type="file"
-                  accept={BILL_EXTENSIONS[provider]}
-                  className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm file:font-medium file:text-secondary-foreground"
-                  onChange={(event) => changeBillFile(event.target.files?.[0] ?? null)}
-                />
-                <p className="mt-1 text-xs text-muted-foreground">
-                  The file is used only for this export and is not stored.
-                </p>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                The files are used only for this export and are not stored.
+              </p>
               {!hasSpendColumn && (
                 <p className="text-sm text-destructive">Select the Spend (CNY) column to export aligned spend.</p>
               )}

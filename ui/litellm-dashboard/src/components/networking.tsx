@@ -1487,9 +1487,9 @@ export const dailyActivityOfficialBillAlignedExportCall = (
 ): Promise<Blob> => {
   const formData = new FormData();
   formData.append("export_type", request.exportType);
-  formData.append("provider", request.provider);
-  formData.append("format", "csv");
-  formData.append("file", request.file);
+  formData.append("format", "xlsx");
+  formData.append("deepseek_file", request.deepseekFile);
+  formData.append("zhipu_file", request.zhipuFile);
   formData.append("spend_decimals", String(request.spendDecimals));
   formData.append("omit_zero_spend", String(request.omitZeroSpend));
   request.columns.forEach((column) => formData.append("columns", column));
