@@ -4,6 +4,7 @@ import {
   cacheLeakageKeysCall,
   dailyActivityAggregatedCall,
   dailyActivityExportCall,
+  dailyActivityOfficialBillAlignedExportCall,
   dailyActivityKeySearchCall,
   dailyActivityModelTopKeysCall,
 } from "./networking";
@@ -190,13 +191,62 @@ describe("dailyActivityExportCall", () => {
   it("GETs the export route with export_type and format", async () => {
     const mockFetch = captureFetch();
 
-    await dailyActivityExportCall("organization", req({ entityIds: ["o1"] }), "daily_with_keys", "csv");
+    await dailyActivityExportCall("organization", req({ entityIds: ["o1"] }), "daily_with_keys", { format: "csv" });
 
     const url = requestedUrl(mockFetch);
     expect(url.pathname).toBe("/organization/daily/activity/export");
     expect(url.searchParams.get("export_type")).toBe("daily_with_keys");
     expect(url.searchParams.get("format")).toBe("csv");
     expect(url.searchParams.get("organization_ids")).toBe("o1");
+  });
+
+  it("sends precision, zero-row, and selected-column options when provided", async () => {
+    const mockFetch = captureFetch();
+
+    await dailyActivityExportCall("organization", req(), "daily_with_models", {
+      format: "csv",
+      options: {
+        spendDecimals: 4,
+        omitZeroSpend: true,
+        columns: ["date", "model", "spend"],
+      },
+    });
+
+    const url = requestedUrl(mockFetch);
+    expect(url.searchParams.get("spend_decimals")).toBe("4");
+    expect(url.searchParams.get("omit_zero_spend")).toBe("true");
+    expect(url.searchParams.getAll("columns")).toEqual(["date", "model", "spend"]);
+  });
+});
+
+describe("dailyActivityOfficialBillAlignedExportCall", () => {
+  it("POSTs the bill and financial options as multipart form data", async () => {
+    const mockFetch = captureFetch();
+    const file = new File(["bill"], "deepseek-costs.csv", { type: "text/csv" });
+    const request = {
+      exportType: "daily_with_models" as const,
+      provider: "deepseek" as const,
+      file,
+      spendDecimals: 3,
+      omitZeroSpend: true,
+      columns: ["date", "entity_alias", "model", "spend"] as const,
+    };
+
+    await dailyActivityOfficialBillAlignedExportCall("team", req({ entityIds: ["team-a"] }), request);
+
+    const url = requestedUrl(mockFetch);
+    const init = mockFetch.mock.calls[0][1] as RequestInit;
+    const formData = init.body as FormData;
+    expect(url.pathname).toBe("/team/daily/activity/export/official-bill-aligned");
+    expect(url.searchParams.get("team_ids")).toBe("team-a");
+    expect(init.method).toBe("POST");
+    expect(formData.get("export_type")).toBe("daily_with_models");
+    expect(formData.get("provider")).toBe("deepseek");
+    expect(formData.get("format")).toBe("csv");
+    expect(formData.get("spend_decimals")).toBe("3");
+    expect(formData.get("omit_zero_spend")).toBe("true");
+    expect(formData.getAll("columns")).toEqual(["date", "entity_alias", "model", "spend"]);
+    expect(formData.get("file")).toBe(file);
   });
 });
 

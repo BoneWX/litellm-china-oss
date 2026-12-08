@@ -467,3 +467,36 @@ def test_export_without_cursor_omits_cursor_predicate_and_parameters(export_type
         *((PTU_SENTINEL_API_KEY,) if export_type is not ExportType.DAILY else ()),
         2,
     )
+
+
+def test_export_can_carry_a_model_dimension_for_official_bill_alignment() -> None:
+    model_expression: Final = "COALESCE(NULLIF(model, ''), 'unknown-model')"
+    query = build_export_sql(
+        _scope(entity_ids=None),
+        export_type=ExportType.DAILY_WITH_KEYS,
+        after=ExportCursor(
+            date="2026-01-12",
+            entity_id="user-2",
+            group_key="key-3",
+            model="deepseek-flash",
+        ),
+        batch_size=2,
+        include_model_dimension=True,
+    )
+
+    assert f"{model_expression} AS model" in query.sql
+    group_by_line: Final = next(line for line in query.sql.splitlines() if "GROUP BY " in line)
+    assert group_by_line.endswith(model_expression)
+    assert "ORDER BY scoped.date, COALESCE(scoped.\"user_id\", ''), " in query.sql
+    assert f", {model_expression}\n        LIMIT $8" in query.sql
+    assert f", {model_expression}) > (" in query.sql
+    assert query.params == (
+        "2026-01-01",
+        "2026-01-31",
+        PTU_SENTINEL_API_KEY,
+        "2026-01-12",
+        "user-2",
+        "key-3",
+        "deepseek-flash",
+        2,
+    )

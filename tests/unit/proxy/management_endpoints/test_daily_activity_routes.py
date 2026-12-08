@@ -1,7 +1,8 @@
 import csv
 import io
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
-from dataclasses import dataclass, fields
+from collections.abc import AsyncIterator, Generator, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
 from itertools import chain
 from types import MappingProxyType, SimpleNamespace
 from typing import Final
@@ -10,21 +11,33 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from openpyxl import Workbook
+from pydantic import SecretStr
 
 from litellm import constants
 from litellm.llms.azure.ptu_capacity import AZURE_PTU_CAPACITY
-from litellm.proxy._types import LiteLLM_TeamTable, LiteLLM_UserTable, LitellmUserRoles, Member, UserAPIKeyAuth
+from litellm.proxy._types import (
+    LiteLLM_TeamTable,
+    LiteLLM_UserTable,
+    LitellmUserRoles,
+    Member,
+    ProviderBillReconciliationSettings,
+    UserAPIKeyAuth,
+)
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 from litellm.proxy.management_endpoints.daily_activity_routes import (
     _csv_cell,
     get_daily_activity_llm_router,
     get_daily_activity_prisma_client,
     get_daily_activity_repository,
+    get_provider_bill_reconciliation_settings,
     router,
 )
 from litellm.router import Router
 from litellm.types.proxy.management_endpoints.common_daily_activity import KeySpendMetrics, SpendMetrics
 from litellm.types.repositories.daily_activity import (
+    EXPORT_COLUMN_HEADERS,
+    EXPORT_COLUMNS,
     AggregatedRows,
     DailyActivityScope,
     DailyActivityTable,
@@ -368,7 +381,13 @@ class _FakeRepository:
             for key in api_keys
         }
 
-    async def export_rows(self, scope: DailyActivityScope, *, export_type: ExportType) -> AsyncIterator[ExportRow]:
+    async def export_rows(
+        self,
+        scope: DailyActivityScope,
+        *,
+        export_type: ExportType,
+        include_model_dimension: bool = False,
+    ) -> AsyncIterator[ExportRow]:
         if self.export_rows_error is not None:
             raise self.export_rows_error
         for row in self._matching_rows(scope):
@@ -580,9 +599,12 @@ def _prisma_client() -> object:
     return SimpleNamespace(db=db, writer_db=db)
 
 
-@pytest.fixture
-def daily_activity_client() -> Iterator[tuple[TestClient, _FakeRepository]]:
-    repository: Final = _FakeRepository(_seeded_activity())
+@contextmanager
+def _daily_activity_client_for(
+    repository: _FakeRepository,
+    *,
+    bill_settings: ProviderBillReconciliationSettings | None = None,
+) -> Generator[TestClient]:
     prisma_client: Final = _prisma_client()
     app: Final = FastAPI()
     app.include_router(router)
@@ -601,12 +623,68 @@ def daily_activity_client() -> Iterator[tuple[TestClient, _FakeRepository]]:
     app.dependency_overrides[get_daily_activity_repository] = lambda: repository
     app.dependency_overrides[get_daily_activity_prisma_client] = lambda: prisma_client
     app.dependency_overrides[user_api_key_auth] = resolve_auth
+    if bill_settings is not None:
+        app.dependency_overrides[get_provider_bill_reconciliation_settings] = lambda: bill_settings
     with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def daily_activity_client() -> Iterator[tuple[TestClient, _FakeRepository]]:
+    repository: Final = _FakeRepository(_seeded_activity())
+    with _daily_activity_client_for(repository) as client:
         yield client, repository
 
 
 def _entity_params(query_name: str, entity_id: str) -> dict[str, str]:
     return {**_DATE_PARAMS, query_name: entity_id}
+
+
+def _deepseek_bill_csv(rows: Sequence[Sequence[str]]) -> bytes:
+    output: Final = io.StringIO(newline="")
+    writer: Final = csv.writer(output)
+    writer.writerow(
+        (
+            "user_id",
+            "start_time_iso",
+            "end_time_iso",
+            "model",
+            "name",
+            "api_key_name",
+            "api_key",
+            "type",
+            "price",
+            "amount",
+        )
+    )
+    writer.writerows(rows)
+    return output.getvalue().encode()
+
+
+def _zhipu_bill_xlsx(rows: Sequence[tuple[str | int | float | None, ...]]) -> bytes:
+    workbook: Final = Workbook()
+    sheet: Final = workbook.active
+    assert sheet is not None
+    sheet.title = "Cost Details"
+    sheet.append(
+        (
+            "账期(自然日)",
+            "apiKey",
+            "模型编码（推理专用）",
+            "总消费金额（结算金额加总）",
+            "应付金额",
+            "已付款金额",
+            "币种",
+            "结算状态（SUCCESS：已结算，WAIT：待结算）",
+            "请求次数 (仅API)",
+        )
+    )
+    for row in rows:
+        sheet.append(row)
+    output: Final = io.BytesIO()
+    workbook.save(output)
+    workbook.close()
+    return output.getvalue()
 
 
 @pytest.mark.parametrize(("prefix", "query_name", "entity_id"), _ENTITY_CASES)
@@ -1156,10 +1234,12 @@ def test_export_routes_stream_csv_and_preserve_row_counts(
     assert response.headers["cache-control"] == "no-store"
     assert "attachment;" in response.headers["content-disposition"]
     records: Final = tuple(csv.reader(io.StringIO(response.text)))
-    assert tuple(records[0]) == tuple(field.name for field in fields(ExportRow))
+    assert tuple(records[0]) == tuple(EXPORT_COLUMN_HEADERS[column] for column in EXPORT_COLUMNS)
     assert len(records) == 7
     assert records[1][2] == "'=entity"
     assert records[1][4] == "'+key"
+    assert records[1][8] == "1.00"
+    assert records[1][12] == "15"
 
 
 @pytest.mark.parametrize(("prefix", "query_name", "entity_id"), _ENTITY_CASES)
@@ -1193,7 +1273,7 @@ def test_export_first_row_error_returns_json_error_before_streaming(
     )
     assert response.status_code >= 400
     assert response.headers["content-type"].startswith("application/json")
-    assert response.text != ",".join(field.name for field in fields(ExportRow)) + "\r\n"
+    assert response.text != ",".join(EXPORT_COLUMN_HEADERS.values()) + "\r\n"
     assert "database query failed" in response.text
 
 
@@ -1206,7 +1286,7 @@ def test_csv_export_with_no_rows_contains_only_header(
         params={**_entity_params("team_ids", "team-a"), "api_key": "missing-key"},
     )
     assert response.status_code == 200, response.text
-    assert response.text == ",".join(field.name for field in fields(ExportRow)) + "\r\n"
+    assert response.text == ",".join(EXPORT_COLUMN_HEADERS.values()) + "\r\n"
 
 
 def test_json_export_with_no_rows_is_an_empty_array(
@@ -1219,6 +1299,203 @@ def test_json_export_with_no_rows_is_an_empty_array(
     )
     assert response.status_code == 200, response.text
     assert response.json() == []
+
+
+def test_export_csv_uses_selected_columns_decimals_and_stable_titles(
+    daily_activity_client: tuple[TestClient, _FakeRepository],
+) -> None:
+    client, _ = daily_activity_client
+    response: Final = client.get(
+        "/team/daily/activity/export",
+        params={
+            **_entity_params("team_ids", "team-a"),
+            "export_type": ExportType.DAILY_WITH_MODELS.value,
+            "spend_decimals": "4",
+            "columns": ["spend", "date", "model"],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    records: Final = tuple(csv.reader(io.StringIO(response.text)))
+    assert tuple(records[0]) == ("Date", "Model", "Spend (CNY)")
+    assert len(records[1][2].rsplit(".", 1)[1]) == 4
+
+
+def test_deepseek_route_aligns_gateway_shares_to_the_uploaded_bill() -> None:
+    repository: Final = _FakeRepository(
+        _activity_for_entity(
+            DailyActivityTable.TEAM,
+            "team-a",
+            (
+                ("key-flash", "2025-01-01", "openai/deepseek-flash", 60.0, 0),
+                ("key-pro", "2025-01-01", "deepseek/deepseek-v4-pro", 40.0, 0),
+            ),
+        )
+    )
+    bill: Final = _deepseek_bill_csv(
+        (
+            (
+                "account",
+                "2025-01-01T00:00:00+08:00",
+                "2025-01-01T23:59:59+08:00",
+                "deepseek-flash",
+                "flash",
+                "account-a",
+                "sk-***",
+                "input_cache_miss_tokens",
+                "2",
+                "10",
+            ),
+            (
+                "account",
+                "2025-01-01T00:00:00+08:00",
+                "2025-01-01T23:59:59+08:00",
+                "deepseek-v4-pro",
+                "pro",
+                "account-a",
+                "sk-***",
+                "output_tokens",
+                "1",
+                "10",
+            ),
+        )
+    )
+
+    with _daily_activity_client_for(repository) as client:
+        response: Final = client.post(
+            "/team/daily/activity/export/official-bill-aligned",
+            params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-01"},
+            data={
+                "export_type": ExportType.DAILY_WITH_MODELS.value,
+                "provider": "deepseek",
+                "format": "csv",
+                "spend_decimals": "2",
+                "omit_zero_spend": "true",
+                "columns": ["date", "model", "spend"],
+            },
+            files={"file": ("deepseek.csv", bill, "text/csv")},
+        )
+
+    assert response.status_code == 200, response.text
+    records: Final = tuple(csv.reader(io.StringIO(response.text)))
+    assert tuple(records[0]) == ("Date", "Model", "Spend (CNY)")
+    assert tuple(tuple(row) for row in records[1:]) == (
+        ("2025-01-01", "deepseek-flash", "20.00"),
+        ("2025-01-01", "deepseek-v4-pro", "10.00"),
+    )
+    assert "official-bill-aligned.csv" in response.headers["content-disposition"]
+
+
+def test_zhipu_route_uses_only_the_configured_billing_identity() -> None:
+    repository: Final = _FakeRepository(
+        _activity_for_entity(
+            DailyActivityTable.TEAM,
+            "team-a",
+            (
+                ("key-a", "2025-01-01", "openai/glm-5.3", 60.0, 0),
+                ("key-b", "2025-01-01", "glm-5.3-flash", 40.0, 0),
+            ),
+        )
+    )
+    bill: Final = _zhipu_bill_xlsx(
+        (
+            ("2025-01-01", "deployment-a", "glm-5.3", 20, 20, 20, "CNY", "SUCCESS", 2),
+            ("2025-01-01", "deployment-a", "glm-5.3-flash", 10, 10, 10, "CNY", "SUCCESS", 3),
+            ("2025-01-01", "deployment-b", "glm-5.3", 999, 999, 999, "CNY", "SUCCESS", 50),
+        )
+    )
+    settings: Final = ProviderBillReconciliationSettings(
+        zhipu_billing_api_key=SecretStr("deployment-a"),
+    )
+
+    with _daily_activity_client_for(repository, bill_settings=settings) as client:
+        response: Final = client.post(
+            "/team/daily/activity/export/official-bill-aligned",
+            params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-01"},
+            data={
+                "export_type": ExportType.DAILY_WITH_MODELS.value,
+                "provider": "zhipu",
+                "format": "csv",
+                "columns": ["model", "spend"],
+            },
+            files={
+                "file": (
+                    "zhipu.xlsx",
+                    bill,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
+            },
+        )
+
+    assert response.status_code == 200, response.text
+    records: Final = tuple(csv.reader(io.StringIO(response.text)))
+    assert tuple(tuple(row) for row in records) == (
+        ("Model", "Spend (CNY)"),
+        ("glm-5.3", "20.00"),
+        ("glm-5.3-flash", "10.00"),
+    )
+
+
+def test_official_bill_route_rejects_a_mismatched_date_range(
+    daily_activity_client: tuple[TestClient, _FakeRepository],
+) -> None:
+    client, _ = daily_activity_client
+    bill: Final = _deepseek_bill_csv(
+        (
+            (
+                "account",
+                "2025-01-01T00:00:00+08:00",
+                "2025-01-01T23:59:59+08:00",
+                "deepseek-flash",
+                "flash",
+                "account-a",
+                "sk-***",
+                "input",
+                "1",
+                "1",
+            ),
+            (
+                "account",
+                "2025-01-02T00:00:00+08:00",
+                "2025-01-02T23:59:59+08:00",
+                "deepseek-flash",
+                "flash",
+                "account-a",
+                "sk-***",
+                "input",
+                "1",
+                "1",
+            ),
+        )
+    )
+
+    response: Final = client.post(
+        "/team/daily/activity/export/official-bill-aligned",
+        params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-01"},
+        data={"export_type": "daily_with_models", "provider": "deepseek", "format": "csv"},
+        files={"file": ("deepseek.csv", bill, "text/csv")},
+    )
+
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == {"error": "The official bill date range must match the export date range"}
+
+
+def test_official_bill_route_reuses_customer_scope_permissions(
+    daily_activity_client: tuple[TestClient, _FakeRepository],
+) -> None:
+    client, _ = daily_activity_client
+    response: Final = client.post(
+        "/customer/daily/activity/export/official-bill-aligned",
+        params={"end_user_ids": "customer-a", **_DATE_PARAMS},
+        data={"export_type": "daily_with_models", "provider": "deepseek", "format": "csv"},
+        files={"file": ("deepseek.csv", b"not-a-bill", "text/csv")},
+        headers={
+            "x-user-role": LitellmUserRoles.INTERNAL_USER.value,
+            "x-user-id": "user-a",
+        },
+    )
+
+    assert response.status_code == 403, response.text
 
 
 def test_user_routes_preserve_scope_denials_and_service_account_guard(

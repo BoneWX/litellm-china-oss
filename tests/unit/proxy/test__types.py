@@ -601,3 +601,20 @@ def test_batch_file_caps_accept_only_positive_limits(setting):
         with pytest.raises(ValidationError):
             ConfigGeneralSettings.model_validate({setting: invalid})
     assert getattr(ConfigGeneralSettings.model_validate({setting: 3}), setting) == 3
+
+
+def test_provider_bill_reconciliation_keeps_the_zhipu_identity_secret() -> None:
+    from litellm.proxy._types import ConfigGeneralSettings
+
+    settings = ConfigGeneralSettings.model_validate(
+        {
+            "provider_bill_reconciliation": {
+                "zhipu_billing_api_key": "billing-identity",
+            }
+        }
+    )
+
+    assert settings.provider_bill_reconciliation is not None
+    assert settings.provider_bill_reconciliation.zhipu_billing_api_key is not None
+    assert settings.provider_bill_reconciliation.zhipu_billing_api_key.get_secret_value() == "billing-identity"
+    assert "billing-identity" not in repr(settings)

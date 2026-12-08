@@ -137,6 +137,7 @@ import type {
   CacheLeakageKeysResponse,
   DailyActivityAggregatedResponse,
   DailyActivityEntity,
+  DailyActivityExportRequest,
   DailyActivityKeyPageResponse,
   DailyActivityKeySearchResponse,
   DailyActivityRequest,
@@ -144,6 +145,7 @@ import type {
   ExportFormat,
   ExportType,
   ModelTopKeysResponse,
+  OfficialBillAlignedExportRequest,
 } from "./UsagePage/dailyActivityApi";
 import { resolveApiBase } from "@/lib/http/resolveApiBase";
 import {
@@ -1461,12 +1463,42 @@ export const dailyActivityExportCall = (
   entity: DailyActivityEntity,
   req: DailyActivityRequest,
   exportType: ExportType,
-  format: ExportFormat,
+  request: DailyActivityExportRequest,
 ): Promise<Blob> =>
   apiClient.getBlob(`/${entity}/daily/activity/export`, {
     accessToken: req.accessToken,
-    query: dailyActivityQuery(entity, req, { export_type: exportType, format }),
+    query: dailyActivityQuery(entity, req, {
+      export_type: exportType,
+      format: request.format,
+      ...(request.options
+        ? {
+            spend_decimals: request.options.spendDecimals,
+            omit_zero_spend: request.options.omitZeroSpend,
+            columns: [...request.options.columns],
+          }
+        : {}),
+    }),
   });
+
+export const dailyActivityOfficialBillAlignedExportCall = (
+  entity: DailyActivityEntity,
+  req: DailyActivityRequest,
+  request: OfficialBillAlignedExportRequest,
+): Promise<Blob> => {
+  const formData = new FormData();
+  formData.append("export_type", request.exportType);
+  formData.append("provider", request.provider);
+  formData.append("format", "csv");
+  formData.append("file", request.file);
+  formData.append("spend_decimals", String(request.spendDecimals));
+  formData.append("omit_zero_spend", String(request.omitZeroSpend));
+  request.columns.forEach((column) => formData.append("columns", column));
+  return apiClient.postBlob(`/${entity}/daily/activity/export/official-bill-aligned`, {
+    accessToken: req.accessToken,
+    query: dailyActivityQuery(entity, req),
+    rawBody: formData,
+  });
+};
 
 export const userDailyActivityUserPageCall = (
   req: DailyActivityRequest,

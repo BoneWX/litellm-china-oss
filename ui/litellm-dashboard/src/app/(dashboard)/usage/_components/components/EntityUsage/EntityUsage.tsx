@@ -404,11 +404,7 @@ const EntityUsage: React.FC<EntityUsageProps> = ({
         accessorKey: "metrics.spend",
         meta: { numeric: true, ...QUIET_HEADER },
         cell: ({ row }) => (
-          <MoneyCell
-            value={row.original.metrics.spend}
-            decimals={4}
-            currencySymbol={USAGE_CURRENCY_SYMBOL}
-          />
+          <MoneyCell value={row.original.metrics.spend} decimals={4} currencySymbol={USAGE_CURRENCY_SYMBOL} />
         ),
       },
       {
@@ -704,9 +700,14 @@ const EntityUsage: React.FC<EntityUsageProps> = ({
         <UsageExportHeader
           dateValue={dateValue}
           entityType={entityType}
-          onExport={(exportType, format) =>
+          onExport={(exportType, format, options) =>
             request
-              ? api.exportRows(request, exportType, format)
+              ? api.exportRows(request, exportType, format, options)
+              : Promise.reject(new Error(t("usagePage.entity.selectDateRange")))
+          }
+          onOfficialBillExport={(exportRequest) =>
+            request
+              ? api.exportOfficialBill(request, exportRequest)
               : Promise.reject(new Error(t("usagePage.entity.selectDateRange")))
           }
           showFilters={filterSlot === undefined && entityList !== null}

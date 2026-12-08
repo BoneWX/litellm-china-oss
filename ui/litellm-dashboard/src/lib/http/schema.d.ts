@@ -944,6 +944,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/daily/activity/export/official-bill-aligned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Agent Official Bill Export */
+        post: operations["agent_official_bill_export_agent_daily_activity_export_official_bill_aligned_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/alerting/settings": {
         parameters: {
             query?: never;
@@ -2962,6 +2979,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config/cleanup/run-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Log Cleanup Now
+         * @description Start one cleanup/archive pass in the background.
+         */
+        post: operations["run_log_cleanup_now_config_cleanup_run_now_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/cost_discount_config": {
         parameters: {
             query?: never;
@@ -4330,6 +4367,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/customer/daily/activity/export/official-bill-aligned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Customer Official Bill Export */
+        post: operations["customer_official_bill_export_customer_daily_activity_export_official_bill_aligned_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/customer/delete": {
         parameters: {
             query?: never;
@@ -4958,6 +5012,23 @@ export interface paths {
         get: operations["get_customer_daily_activity_export_end_user_daily_activity_export_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/end_user/daily/activity/export/official-bill-aligned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Customer Official Bill Export */
+        post: operations["customer_official_bill_export_end_user_daily_activity_export_official_bill_aligned_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11501,6 +11572,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organization/daily/activity/export/official-bill-aligned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Organization Official Bill Export */
+        post: operations["organization_official_bill_export_organization_daily_activity_export_official_bill_aligned_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/organization/delete": {
         parameters: {
             query?: never;
@@ -15934,6 +16022,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tag/daily/activity/export/official-bill-aligned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tag Official Bill Export */
+        post: operations["tag_official_bill_export_tag_daily_activity_export_official_bill_aligned_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tag/dau": {
         parameters: {
             query?: never;
@@ -16487,6 +16592,23 @@ export interface paths {
         get: operations["get_team_daily_activity_export_team_daily_activity_export_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team/daily/activity/export/official-bill-aligned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Team Official Bill Export */
+        post: operations["team_official_bill_export_team_daily_activity_export_official_bill_aligned_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18344,6 +18466,23 @@ export interface paths {
         get: operations["get_user_daily_activity_export_user_daily_activity_export_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/daily/activity/export/official-bill-aligned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** User Official Bill Export */
+        post: operations["user_official_bill_export_user_daily_activity_export_official_bill_aligned_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -27118,6 +27257,35 @@ export interface components {
              */
             keyword: string;
         };
+        /** Body_agent_official_bill_export_agent_daily_activity_export_official_bill_aligned_post */
+        Body_agent_official_bill_export_agent_daily_activity_export_official_bill_aligned_post: {
+            /** Columns */
+            columns?: components["schemas"]["ExportColumn"][] | null;
+            export_type: components["schemas"]["ExportType"];
+            /** File */
+            file: string;
+            /**
+             * Format
+             * @default csv
+             * @constant
+             */
+            format: "csv";
+            /**
+             * Omit Zero Spend
+             * @default true
+             */
+            omit_zero_spend: boolean;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "deepseek" | "zhipu";
+            /**
+             * Spend Decimals
+             * @default 2
+             */
+            spend_decimals: number;
+        };
         /** Body_audio_transcriptions_audio_transcriptions_post */
         Body_audio_transcriptions_audio_transcriptions_post: {
             /** File */
@@ -27231,6 +27399,64 @@ export interface components {
              */
             target_storage: string;
         };
+        /** Body_customer_official_bill_export_customer_daily_activity_export_official_bill_aligned_post */
+        Body_customer_official_bill_export_customer_daily_activity_export_official_bill_aligned_post: {
+            /** Columns */
+            columns?: components["schemas"]["ExportColumn"][] | null;
+            export_type: components["schemas"]["ExportType"];
+            /** File */
+            file: string;
+            /**
+             * Format
+             * @default csv
+             * @constant
+             */
+            format: "csv";
+            /**
+             * Omit Zero Spend
+             * @default true
+             */
+            omit_zero_spend: boolean;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "deepseek" | "zhipu";
+            /**
+             * Spend Decimals
+             * @default 2
+             */
+            spend_decimals: number;
+        };
+        /** Body_customer_official_bill_export_end_user_daily_activity_export_official_bill_aligned_post */
+        Body_customer_official_bill_export_end_user_daily_activity_export_official_bill_aligned_post: {
+            /** Columns */
+            columns?: components["schemas"]["ExportColumn"][] | null;
+            export_type: components["schemas"]["ExportType"];
+            /** File */
+            file: string;
+            /**
+             * Format
+             * @default csv
+             * @constant
+             */
+            format: "csv";
+            /**
+             * Omit Zero Spend
+             * @default true
+             */
+            omit_zero_spend: boolean;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "deepseek" | "zhipu";
+            /**
+             * Spend Decimals
+             * @default 2
+             */
+            spend_decimals: number;
+        };
         /** Body_image_edit_api_images_edits_post */
         Body_image_edit_api_images_edits_post: {
             /** Image */
@@ -27269,12 +27495,99 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** Body_organization_official_bill_export_organization_daily_activity_export_official_bill_aligned_post */
+        Body_organization_official_bill_export_organization_daily_activity_export_official_bill_aligned_post: {
+            /** Columns */
+            columns?: components["schemas"]["ExportColumn"][] | null;
+            export_type: components["schemas"]["ExportType"];
+            /** File */
+            file: string;
+            /**
+             * Format
+             * @default csv
+             * @constant
+             */
+            format: "csv";
+            /**
+             * Omit Zero Spend
+             * @default true
+             */
+            omit_zero_spend: boolean;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "deepseek" | "zhipu";
+            /**
+             * Spend Decimals
+             * @default 2
+             */
+            spend_decimals: number;
+        };
         /** Body_revoke_endpoint_revoke_post */
         Body_revoke_endpoint_revoke_post: {
             /** Client Id */
             client_id: string;
             /** Token */
             token: string;
+        };
+        /** Body_tag_official_bill_export_tag_daily_activity_export_official_bill_aligned_post */
+        Body_tag_official_bill_export_tag_daily_activity_export_official_bill_aligned_post: {
+            /** Columns */
+            columns?: components["schemas"]["ExportColumn"][] | null;
+            export_type: components["schemas"]["ExportType"];
+            /** File */
+            file: string;
+            /**
+             * Format
+             * @default csv
+             * @constant
+             */
+            format: "csv";
+            /**
+             * Omit Zero Spend
+             * @default true
+             */
+            omit_zero_spend: boolean;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "deepseek" | "zhipu";
+            /**
+             * Spend Decimals
+             * @default 2
+             */
+            spend_decimals: number;
+        };
+        /** Body_team_official_bill_export_team_daily_activity_export_official_bill_aligned_post */
+        Body_team_official_bill_export_team_daily_activity_export_official_bill_aligned_post: {
+            /** Columns */
+            columns?: components["schemas"]["ExportColumn"][] | null;
+            export_type: components["schemas"]["ExportType"];
+            /** File */
+            file: string;
+            /**
+             * Format
+             * @default csv
+             * @constant
+             */
+            format: "csv";
+            /**
+             * Omit Zero Spend
+             * @default true
+             */
+            omit_zero_spend: boolean;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "deepseek" | "zhipu";
+            /**
+             * Spend Decimals
+             * @default 2
+             */
+            spend_decimals: number;
         };
         /** Body_test_model_connection_health_test_connection_post */
         Body_test_model_connection_health_test_connection_post: {
@@ -27360,6 +27673,35 @@ export interface components {
         Body_upload_logo_upload_logo_post: {
             /** File */
             file: string;
+        };
+        /** Body_user_official_bill_export_user_daily_activity_export_official_bill_aligned_post */
+        Body_user_official_bill_export_user_daily_activity_export_official_bill_aligned_post: {
+            /** Columns */
+            columns?: components["schemas"]["ExportColumn"][] | null;
+            export_type: components["schemas"]["ExportType"];
+            /** File */
+            file: string;
+            /**
+             * Format
+             * @default csv
+             * @constant
+             */
+            format: "csv";
+            /**
+             * Omit Zero Spend
+             * @default true
+             */
+            omit_zero_spend: boolean;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "deepseek" | "zhipu";
+            /**
+             * Spend Decimals
+             * @default 2
+             */
+            spend_decimals: number;
         };
         /** Body_video_create_character_v1_videos_characters_post */
         Body_video_create_character_v1_videos_characters_post: {
@@ -29864,6 +30206,11 @@ export interface components {
              */
             maximum_autorouter_session_retention_period?: string | null;
             /**
+             * Maximum Code Audit Retention Period
+             * @description Maximum retention period for code audit evidence (e.g., '180d'). Rows whose started_at is older than this are deleted by the spend log cleanup job. Unset means audit evidence is never deleted by the job.
+             */
+            maximum_code_audit_retention_period?: string | null;
+            /**
              * Maximum Daily Tag Spend Retention Period
              * @description Maximum retention period for per-day tag spend aggregate rows (e.g., '90d'). Rows whose day is older than this are deleted by the spend log cleanup job, on that job's schedule. Unset means rows are never deleted. Only historical tag usage analytics are affected; tag budgets read the lifetime counter.
              */
@@ -29874,6 +30221,21 @@ export interface components {
              */
             maximum_health_check_retention_period?: string | null;
             /**
+             * Maximum Spend Logs Cleanup Archive Directory
+             * @description Server-side directory for compressed cleanup archives. Must be under the configured archive root.
+             */
+            maximum_spend_logs_cleanup_archive_directory?: string | null;
+            /**
+             * Maximum Spend Logs Cleanup Archive Enabled
+             * @description Archive each spend-log cleanup batch before deleting it. Archive failures stop deletion.
+             */
+            maximum_spend_logs_cleanup_archive_enabled?: boolean | null;
+            /**
+             * Maximum Spend Logs Cleanup Archive Include Code Audit
+             * @description Include code-audit runs and findings when archiving cleanup batches. Defaults to true when unset.
+             */
+            maximum_spend_logs_cleanup_archive_include_code_audit?: boolean | null;
+            /**
              * Maximum Spend Logs Cleanup Batch Size
              * @description Rows deleted per DELETE statement by the spend log cleanup job. Defaults to 1000.
              */
@@ -29883,6 +30245,11 @@ export interface components {
              * @description Postgres statement_timeout and lock_timeout applied to each spend log cleanup delete batch (e.g. '30s'), so cleanup cannot hold row locks or a connection indefinitely. Defaults to '30s'.
              */
             maximum_spend_logs_cleanup_batch_timeout?: string | null;
+            /**
+             * Maximum Spend Logs Cleanup Cron
+             * @description Cron expression for the retention cleanup and archive job (e.g. '30 3 * * *').
+             */
+            maximum_spend_logs_cleanup_cron?: string | null;
             /**
              * Maximum Spend Logs Cleanup Max Batches
              * @description Maximum DELETE statements the spend log cleanup job issues per table per run. Defaults to 500.
@@ -29898,6 +30265,11 @@ export interface components {
              * @description Level a size-triggered cleanup run deletes down to (e.g. '20GB'). Must be below maximum_spend_logs_size. Unset means the run stops as soon as the tables are back under maximum_spend_logs_size.
              */
             maximum_spend_logs_cleanup_target_size?: string | null;
+            /**
+             * Maximum Spend Logs Cleanup Timezone
+             * @description IANA timezone used to evaluate maximum_spend_logs_cleanup_cron (e.g. 'Asia/Shanghai').
+             */
+            maximum_spend_logs_cleanup_timezone?: string | null;
             /**
              * Maximum Spend Logs Retention Period
              * @description Maximum retention period for spend logs (e.g., '7d' for 7 days). Logs older than this will be deleted.
@@ -30019,6 +30391,8 @@ export interface components {
              * @description external services registered as embeddable UI plugins
              */
             plugins?: components["schemas"]["PluginConfig"][] | null;
+            /** @description Provider billing identity and export reconciliation settings. */
+            provider_bill_reconciliation?: components["schemas"]["ProviderBillReconciliationSettings"] | null;
             /**
              * Provider Url Destination Allowed Hosts
              * @description Allowlist of hosts a request may redirect a provider call's destination URL to.
@@ -32044,6 +32418,11 @@ export interface components {
             /** Updated At */
             updated_at?: number | null;
         };
+        /**
+         * ExportColumn
+         * @enum {string}
+         */
+        ExportColumn: "date" | "entity_id" | "entity_alias" | "api_key" | "key_alias" | "user_id" | "user_email" | "model" | "spend" | "flat_cost" | "prompt_tokens" | "completion_tokens" | "total_tokens" | "api_requests" | "successful_requests" | "failed_requests" | "cache_read_input_tokens" | "cache_creation_input_tokens";
         /**
          * ExportType
          * @enum {string}
@@ -41320,6 +41699,14 @@ export interface components {
             /** Tokencount */
             tokenCount: number;
         };
+        /** ProviderBillReconciliationSettings */
+        ProviderBillReconciliationSettings: {
+            /**
+             * Zhipu Billing Api Key
+             * @description Billing-side apiKey identifier for this LiteLLM deployment. This is not a model API key.
+             */
+            zhipu_billing_api_key?: string | null;
+        };
         /**
          * ProviderBudgetResponse
          * @description Complete provider budget configuration and status.
@@ -44231,20 +44618,6 @@ export interface components {
             object: string | null;
             /** Run Id */
             run_id: string;
-        };
-        /** RunSource */
-        RunSource: {
-            /** Title */
-            title: string;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "slack" | "teams" | "discord" | "linear" | "github" | "jira" | "custom";
-            /** Url */
-            url: string;
-            /** User */
-            user?: string;
         };
         /** SCIMEnterpriseUser */
         SCIMEnterpriseUser: {
@@ -47324,27 +47697,6 @@ export interface components {
             /** Enabled */
             enabled: boolean;
         };
-        /** UIField */
-        UIField: {
-            /** Key */
-            key: string;
-            /** Value */
-            value: string;
-        };
-        /** UIMessage */
-        UIMessage: {
-            /** Content */
-            content: string;
-            /** Name */
-            name?: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "system" | "user" | "assistant" | "tool";
-            /** Tool Calls */
-            tool_calls?: components["schemas"]["UIToolCall"][];
-        };
         /**
          * UISettingsResponse
          * @description Response model for UI settings
@@ -47407,13 +47759,6 @@ export interface components {
             values: {
                 [key: string]: unknown;
             };
-        };
-        /** UIToolCall */
-        UIToolCall: {
-            /** Arguments */
-            arguments: string;
-            /** Name */
-            name: string;
         };
         /** UiDiscoveryEndpoints */
         UiDiscoveryEndpoints: {
@@ -51523,6 +51868,9 @@ export interface operations {
             query?: {
                 export_type?: components["schemas"]["ExportType"];
                 format?: "csv" | "json";
+                spend_decimals?: number;
+                omit_zero_spend?: boolean;
+                columns?: components["schemas"]["ExportColumn"][] | null;
                 agent_ids?: string | null;
                 start_date?: string | null;
                 end_date?: string | null;
@@ -51544,6 +51892,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_official_bill_export_agent_daily_activity_export_official_bill_aligned_post: {
+        parameters: {
+            query?: {
+                agent_ids?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                model?: string | null;
+                api_key?: string | null;
+                exclude_agent_ids?: string | null;
+                timezone?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_agent_official_bill_export_agent_daily_activity_export_official_bill_aligned_post"];
+            };
+        };
+        responses: {
+            /** @description Official bill aligned CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "text/csv": string;
                 };
             };
@@ -54915,6 +55304,26 @@ export interface operations {
             };
         };
     };
+    run_log_cleanup_now_config_cleanup_run_now_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     get_cost_discount_config_config_cost_discount_config_get: {
         parameters: {
             query?: never;
@@ -57003,6 +57412,9 @@ export interface operations {
             query?: {
                 export_type?: components["schemas"]["ExportType"];
                 format?: "csv" | "json";
+                spend_decimals?: number;
+                omit_zero_spend?: boolean;
+                columns?: components["schemas"]["ExportColumn"][] | null;
                 end_user_ids?: string | null;
                 start_date?: string | null;
                 end_date?: string | null;
@@ -57024,6 +57436,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    customer_official_bill_export_customer_daily_activity_export_official_bill_aligned_post: {
+        parameters: {
+            query?: {
+                end_user_ids?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                model?: string | null;
+                api_key?: string | null;
+                exclude_end_user_ids?: string | null;
+                timezone?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_customer_official_bill_export_customer_daily_activity_export_official_bill_aligned_post"];
+            };
+        };
+        responses: {
+            /** @description Official bill aligned CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "text/csv": string;
                 };
             };
@@ -57981,6 +58434,9 @@ export interface operations {
             query?: {
                 export_type?: components["schemas"]["ExportType"];
                 format?: "csv" | "json";
+                spend_decimals?: number;
+                omit_zero_spend?: boolean;
+                columns?: components["schemas"]["ExportColumn"][] | null;
                 end_user_ids?: string | null;
                 start_date?: string | null;
                 end_date?: string | null;
@@ -58002,6 +58458,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    customer_official_bill_export_end_user_daily_activity_export_official_bill_aligned_post: {
+        parameters: {
+            query?: {
+                end_user_ids?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                model?: string | null;
+                api_key?: string | null;
+                exclude_end_user_ids?: string | null;
+                timezone?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_customer_official_bill_export_end_user_daily_activity_export_official_bill_aligned_post"];
+            };
+        };
+        responses: {
+            /** @description Official bill aligned CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "text/csv": string;
                 };
             };
@@ -66791,6 +67288,9 @@ export interface operations {
             query?: {
                 export_type?: components["schemas"]["ExportType"];
                 format?: "csv" | "json";
+                spend_decimals?: number;
+                omit_zero_spend?: boolean;
+                columns?: components["schemas"]["ExportColumn"][] | null;
                 organization_ids?: string | null;
                 start_date?: string | null;
                 end_date?: string | null;
@@ -66812,6 +67312,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    organization_official_bill_export_organization_daily_activity_export_official_bill_aligned_post: {
+        parameters: {
+            query?: {
+                organization_ids?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                model?: string | null;
+                api_key?: string | null;
+                exclude_organization_ids?: string | null;
+                timezone?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_organization_official_bill_export_organization_daily_activity_export_official_bill_aligned_post"];
+            };
+        };
+        responses: {
+            /** @description Official bill aligned CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "text/csv": string;
                 };
             };
@@ -72141,6 +72682,9 @@ export interface operations {
             query?: {
                 export_type?: components["schemas"]["ExportType"];
                 format?: "csv" | "json";
+                spend_decimals?: number;
+                omit_zero_spend?: boolean;
+                columns?: components["schemas"]["ExportColumn"][] | null;
                 start_date?: string | null;
                 end_date?: string | null;
                 model?: string | null;
@@ -72161,6 +72705,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tag_official_bill_export_tag_daily_activity_export_official_bill_aligned_post: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                model?: string | null;
+                api_key?: string | null;
+                tags?: string | null;
+                timezone?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_tag_official_bill_export_tag_daily_activity_export_official_bill_aligned_post"];
+            };
+        };
+        responses: {
+            /** @description Official bill aligned CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "text/csv": string;
                 };
             };
@@ -72835,6 +73419,9 @@ export interface operations {
             query?: {
                 export_type?: components["schemas"]["ExportType"];
                 format?: "csv" | "json";
+                spend_decimals?: number;
+                omit_zero_spend?: boolean;
+                columns?: components["schemas"]["ExportColumn"][] | null;
                 team_ids?: string | null;
                 start_date?: string | null;
                 end_date?: string | null;
@@ -72856,6 +73443,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    team_official_bill_export_team_daily_activity_export_official_bill_aligned_post: {
+        parameters: {
+            query?: {
+                team_ids?: string | null;
+                start_date?: string | null;
+                end_date?: string | null;
+                model?: string | null;
+                api_key?: string | null;
+                exclude_team_ids?: string | null;
+                timezone?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_team_official_bill_export_team_daily_activity_export_official_bill_aligned_post"];
+            };
+        };
+        responses: {
+            /** @description Official bill aligned CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "text/csv": string;
                 };
             };
@@ -75357,6 +75985,9 @@ export interface operations {
             query?: {
                 export_type?: components["schemas"]["ExportType"];
                 format?: "csv" | "json";
+                spend_decimals?: number;
+                omit_zero_spend?: boolean;
+                columns?: components["schemas"]["ExportColumn"][] | null;
                 /** @description Start date in YYYY-MM-DD format */
                 start_date?: string | null;
                 /** @description End date in YYYY-MM-DD format */
@@ -75385,6 +76016,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    user_official_bill_export_user_daily_activity_export_official_bill_aligned_post: {
+        parameters: {
+            query?: {
+                /** @description Start date in YYYY-MM-DD format */
+                start_date?: string | null;
+                /** @description End date in YYYY-MM-DD format */
+                end_date?: string | null;
+                /** @description Filter by specific model */
+                model?: string | null;
+                /** @description Filter by reporting API key ID. Missing keys are reported as unattributed. For a literal key unattributed or a key starting with raw:, add an extra raw: prefix */
+                api_key?: string | null;
+                /** @description Filter by specific user ID. Admins can filter by any user or omit for global view. Non-admins must provide their own user_id. */
+                user_id?: string | null;
+                /** @description Timezone offset in minutes from UTC (e.g., 480 for PST). Matches JavaScript's Date.getTimezoneOffset() convention. */
+                timezone?: number | null;
+                /** @description When the range ends on the caller's current local day, extend it to today's UTC bucket so spend written after the caller's local midnight (in UTC terms) is included. Requires the timezone parameter. Historical ranges are never extended. */
+                include_current_utc_day?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_user_official_bill_export_user_daily_activity_export_official_bill_aligned_post"];
+            };
+        };
+        responses: {
+            /** @description Official bill aligned CSV export */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "text/csv": string;
                 };
             };

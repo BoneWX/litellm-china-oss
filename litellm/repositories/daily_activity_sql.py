@@ -33,6 +33,7 @@ class ExportCursor:
     date: str
     entity_id: str
     group_key: str
+    model: str = ""
 
 
 PRISMA_TO_PG_TABLE: Final[Mapping[DailyActivityTable, str]] = MappingProxyType(
@@ -447,14 +448,22 @@ def build_cache_leakage_keys_sql(scope: DailyActivityScope, *, limit: int) -> Sq
 
 
 def build_export_sql(
-    scope: DailyActivityScope, *, export_type: ExportType, after: ExportCursor | None, batch_size: int
+    scope: DailyActivityScope,
+    *,
+    export_type: ExportType,
+    after: ExportCursor | None,
+    batch_size: int,
+    include_model_dimension: bool = False,
 ) -> SqlQuery:
     _bounded_limit(batch_size)
     where_clause, where_params = build_where_clause(scope)
     group_key, output_key, user_fields, type_joins = _export_grouping(export_type)
+    has_model_output: Final = include_model_dimension or export_type is ExportType.DAILY_WITH_MODELS
+    has_extra_model_dimension: Final = include_model_dimension and export_type is not ExportType.DAILY_WITH_MODELS
     grouping_keys: Final = (
         f"scoped.date, COALESCE(scoped.\"{scope.entity_id_field}\", '')",
         *((group_key,) if export_type is not ExportType.DAILY else ()),
+        *((_MODEL_EXPR,) if has_extra_model_dimension else ()),
     )
     entity_joins: Final = (
         ('LEFT JOIN "LiteLLM_TeamTable" tt ON tt.team_id = scoped.team_id',)
@@ -473,10 +482,16 @@ def build_export_sql(
     )
     parameter_indexes: Final = count(len(where_params) + 1)
     sentinel_param: Final = next(parameter_indexes) if export_type is not ExportType.DAILY else None
-    cursor_indexes: Final = tuple(islice(parameter_indexes, 3)) if after is not None else ()
+    cursor_indexes: Final = (
+        tuple(islice(parameter_indexes, 3 + int(has_extra_model_dimension))) if after is not None else ()
+    )
     limit_param: Final = next(parameter_indexes)
     cursor_clause, cursor_params = _export_cursor_clause(
-        scope, after=after, cursor_indexes=cursor_indexes, group_key=group_key
+        scope,
+        after=after,
+        cursor_indexes=cursor_indexes,
+        group_key=group_key,
+        include_model_dimension=has_extra_model_dimension,
     )
     sentinel_clause: Final = f" AND api_key <> ${sentinel_param}" if sentinel_param is not None else ""
     table: Final = PRISMA_TO_PG_TABLE[scope.table]
@@ -492,7 +507,7 @@ def build_export_sql(
             {alias_expression} AS entity_alias,
             {output_key} AS api_key,
             {user_fields},
-            {_MODEL_EXPR if export_type is ExportType.DAILY_WITH_MODELS else "NULL::text"} AS model,
+            {_MODEL_EXPR if has_model_output else "NULL::text"} AS model,
             COALESCE(SUM(scoped.spend), 0)::float AS spend,
             {flat_cost} AS flat_cost,
             COALESCE(SUM(scoped.prompt_tokens), 0)::bigint AS prompt_tokens,
@@ -582,12 +597,15 @@ def _export_cursor_clause(
     after: ExportCursor | None,
     cursor_indexes: tuple[int, ...],
     group_key: str,
+    include_model_dimension: bool,
 ) -> tuple[str, tuple[object, ...]]:
     if after is None:
         return "", ()
     first_cursor_index: Final = cursor_indexes[0]
+    model_column: Final = f", {_MODEL_EXPR}" if include_model_dimension else ""
+    model_placeholder: Final = f", ${cursor_indexes[3]}" if include_model_dimension else ""
     clause: Final = (
-        f""" AND (scoped.date, COALESCE(scoped."{scope.entity_id_field}", ''), {group_key}) """
-        f"> (${first_cursor_index}, ${cursor_indexes[1]}, ${cursor_indexes[2]})"
+        f""" AND (scoped.date, COALESCE(scoped."{scope.entity_id_field}", ''), {group_key}{model_column}) """
+        f"> (${first_cursor_index}, ${cursor_indexes[1]}, ${cursor_indexes[2]}{model_placeholder})"
     )
-    return clause, (after.date, after.entity_id, after.group_key)
+    return clause, (after.date, after.entity_id, after.group_key, *((after.model,) if include_model_dimension else ()))

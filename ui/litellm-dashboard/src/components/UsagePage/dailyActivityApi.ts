@@ -5,7 +5,26 @@ export type DailyActivityEntity = "user" | "team" | "tag" | "organization" | "cu
 export type DailyActivityAggregatedResponse = components["schemas"]["SpendAnalyticsPaginatedResponse"];
 export type DailyActivityMetadata = components["schemas"]["DailySpendMetadata"];
 export type ExportType = components["schemas"]["ExportType"];
+export type ExportColumn = components["schemas"]["ExportColumn"];
 export type ExportFormat = "csv" | "json";
+export type OfficialBillProvider = "deepseek" | "zhipu";
+
+export interface DailyActivityExportOptions {
+  spendDecimals: number;
+  omitZeroSpend: boolean;
+  columns: readonly ExportColumn[];
+}
+
+export interface DailyActivityExportRequest {
+  format: ExportFormat;
+  options?: DailyActivityExportOptions;
+}
+
+export interface OfficialBillAlignedExportRequest extends DailyActivityExportOptions {
+  exportType: ExportType;
+  provider: OfficialBillProvider;
+  file: File;
+}
 
 export type KeyActivityRow = components["schemas"]["KeyActivityRow"];
 export type KeySpendActivityRow = components["schemas"]["KeySpendActivityRow"];

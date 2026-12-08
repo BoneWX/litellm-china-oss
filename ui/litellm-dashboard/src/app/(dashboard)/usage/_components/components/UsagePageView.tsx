@@ -843,9 +843,14 @@ const UsagePage: React.FC<UsagePageProps> = ({ teams, organizations, teamsLoadin
         isOpen={isGlobalExportModalOpen}
         onClose={() => setIsGlobalExportModalOpen(false)}
         entityType="user"
-        onExport={(exportType, format) =>
+        onExport={(exportType, format, options) =>
           dailyActivityRequest
-            ? ENTITY_API.user.exportRows(dailyActivityRequest, exportType, format)
+            ? ENTITY_API.user.exportRows(dailyActivityRequest, exportType, format, options)
+            : Promise.reject(new Error("Missing access token or date range"))
+        }
+        onOfficialBillExport={(request) =>
+          dailyActivityRequest
+            ? ENTITY_API.user.exportOfficialBill(dailyActivityRequest, request)
             : Promise.reject(new Error("Missing access token or date range"))
         }
         dateRange={dateValue}

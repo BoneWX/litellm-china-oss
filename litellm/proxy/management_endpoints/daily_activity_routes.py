@@ -1,18 +1,24 @@
 import csv
 import io
 import json
+import re
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import asdict, fields, replace
+from dataclasses import asdict, replace
 from datetime import date, datetime
-from typing import Annotated, Final, Literal
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Annotated, Final, Literal, NoReturn
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from litellm import constants
 from litellm._logging import verbose_proxy_logger
-from litellm.proxy._types import CommonProxyErrors, UserAPIKeyAuth
+from litellm.proxy._types import (
+    CommonProxyErrors,
+    ProviderBillReconciliationSettings,
+    UserAPIKeyAuth,
+)
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 from litellm.proxy.management_endpoints.common_daily_activity import (
     InvalidDateRange,
@@ -34,6 +40,15 @@ from litellm.proxy.management_endpoints.daily_activity_scopes import (
     EntityQuery,
     EntityScopeResolver,
     ResolvedScope,
+)
+from litellm.proxy.management_endpoints.official_bill_export import (
+    OfficialBillExportError,
+    align_export_rows,
+    export_row_values,
+    parse_deepseek_bill,
+    parse_zhipu_bill,
+    selected_export_columns,
+    serialize_export_csv,
 )
 from litellm.proxy.management_endpoints.ptu_consumption import single_team_id, with_ptu_consumption
 from litellm.proxy.management_endpoints.team_endpoints import aggregated_date_range_error
@@ -57,6 +72,9 @@ from litellm.types.proxy.management_endpoints.common_daily_activity import (
     UserActivityRow,
 )
 from litellm.types.repositories.daily_activity import (
+    EXPORT_COLUMN_HEADERS,
+    EXPORT_COLUMNS,
+    ExportColumn,
     ExportRow,
     ExportType,
     KeyMetadataRow,
@@ -66,6 +84,9 @@ from litellm.types.repositories.daily_activity import (
 )
 
 router = APIRouter()
+
+MAX_OFFICIAL_BILL_UPLOAD_BYTES: Final = 10 * 1024 * 1024
+_PLAIN_DECIMAL_CELL: Final = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
 
 
 def get_daily_activity_prisma_client() -> PrismaClient:
@@ -80,6 +101,17 @@ def get_daily_activity_llm_router() -> Router | None:
     from litellm.proxy.proxy_server import llm_router
 
     return llm_router
+
+
+def get_provider_bill_reconciliation_settings() -> ProviderBillReconciliationSettings | None:
+    from litellm.proxy.proxy_server import general_settings_view
+
+    raw: Final[object | None] = general_settings_view().get("provider_bill_reconciliation")
+    if raw is None:
+        return None
+    if isinstance(raw, ProviderBillReconciliationSettings):
+        return raw
+    return ProviderBillReconciliationSettings.model_validate(raw)
 
 
 def _date_range_error(query: EntityQuery, *, user_aggregated: bool) -> InvalidDateRange | None:
@@ -221,7 +253,11 @@ def _search_rows(keys: Sequence[str], response: SpendAnalyticsPaginatedResponse)
 
 
 def _csv_cell(value: object) -> object:
-    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+    if (
+        isinstance(value, str)
+        and value.startswith(("=", "+", "-", "@", "\t", "\r"))
+        and _PLAIN_DECIMAL_CELL.fullmatch(value) is None
+    ):
         return f"'{value}"
     return value
 
@@ -236,25 +272,207 @@ def _stream_export_rows(
     first_row: ExportRow | None,
     rows: AsyncIterator[ExportRow],
     file_format: Literal["csv", "json"],
+    columns: Sequence[ExportColumn] | None,
+    spend_decimals: int,
+    omit_zero_spend: bool,
 ) -> AsyncIterator[bytes]:
+    requested_columns: Final = tuple(columns) if columns is not None else EXPORT_COLUMNS
+
+    def included(row: ExportRow) -> bool:
+        if not omit_zero_spend:
+            return True
+        quantum: Final = Decimal(1).scaleb(-spend_decimals)
+        return Decimal(str(row.spend)).quantize(quantum, rounding=ROUND_HALF_UP) != 0
+
+    def json_row(row: ExportRow) -> bytes:
+        payload: Final = (
+            dict(
+                zip(
+                    (column.value for column in requested_columns),
+                    export_row_values(row, requested_columns, spend_decimals),
+                    strict=True,
+                )
+            )
+            if columns is not None
+            else asdict(row)
+        )
+        return json.dumps(jsonable_encoder(payload), separators=(",", ":")).encode()
+
+    async def first_included(source: AsyncIterator[ExportRow]) -> ExportRow | None:
+        async for row in source:
+            if included(row):
+                return row
+        return None
+
     async def stream() -> AsyncIterator[bytes]:
         if file_format == "csv":
-            yield _csv_row(tuple(field.name for field in fields(ExportRow)))
-            if first_row is not None:
-                yield _csv_row(tuple(asdict(first_row).values()))
+            yield _csv_row(tuple(EXPORT_COLUMN_HEADERS[column] for column in requested_columns))
+            if first_row is not None and included(first_row):
+                yield _csv_row(export_row_values(first_row, requested_columns, spend_decimals))
             async for row in rows:
-                yield _csv_row(tuple(asdict(row).values()))
+                if included(row):
+                    yield _csv_row(export_row_values(row, requested_columns, spend_decimals))
             return
 
-        if first_row is None:
-            yield b"[]"
-            return
-        yield b"[" + json.dumps(jsonable_encoder(first_row), separators=(",", ":")).encode()
+        if first_row is None or not included(first_row):
+            found_row: Final = await first_included(rows)
+            if found_row is None:
+                yield b"[]"
+                return
+            yield b"[" + json_row(found_row)
+        else:
+            yield b"[" + json_row(first_row)
         async for row in rows:
-            yield b"," + json.dumps(jsonable_encoder(row), separators=(",", ":")).encode()
+            if included(row):
+                yield b"," + json_row(row)
         yield b"]"
 
     return stream()
+
+
+def _official_bill_filename(
+    entity: str,
+    start_date: date,
+    end_date: date,
+    export_type: ExportType,
+) -> str:
+    return (
+        f"{entity}-usage-{start_date.isoformat()}-{end_date.isoformat()}-{export_type.value}-official-bill-aligned.csv"
+    )
+
+
+async def _read_official_bill_upload(file: UploadFile) -> bytes:
+    try:
+        content: Final = await file.read(MAX_OFFICIAL_BILL_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
+    if not content:
+        raise OfficialBillExportError("The official bill file is empty")
+    if len(content) > MAX_OFFICIAL_BILL_UPLOAD_BYTES:
+        raise OfficialBillExportError("The official bill file exceeds the 10 MB limit")
+    return content
+
+
+def _validate_export_columns(
+    columns: Sequence[ExportColumn] | None, *, require_spend: bool
+) -> tuple[ExportColumn, ...]:
+    requested: Final = tuple(columns) if columns is not None else EXPORT_COLUMNS
+    if not requested:
+        raise OfficialBillExportError("Select at least one export column")
+    if len(set(requested)) != len(requested):
+        raise OfficialBillExportError("Export columns cannot contain duplicates")
+    if require_spend and ExportColumn.SPEND not in requested:
+        raise OfficialBillExportError("Official bill aligned export requires the Spend column")
+    return selected_export_columns(requested)
+
+
+def _zhipu_billing_api_key(settings: ProviderBillReconciliationSettings | None) -> str:
+    if settings is None or settings.zhipu_billing_api_key is None:
+        raise OfficialBillExportError(
+            "Zhipu official bill export requires general_settings.provider_bill_reconciliation.zhipu_billing_api_key"
+        )
+    value: Final = settings.zhipu_billing_api_key.get_secret_value()
+    if not value:
+        raise OfficialBillExportError("Zhipu official bill export requires a non-empty zhipu_billing_api_key")
+    return value
+
+
+def _validate_bill_range(bill_start: date, bill_end: date, scope_start: str, scope_end: str) -> None:
+    if bill_start != date.fromisoformat(scope_start) or bill_end != date.fromisoformat(scope_end):
+        raise OfficialBillExportError("The official bill date range must match the export date range")
+
+
+def _raise_official_bill_error(exc: OfficialBillExportError) -> NoReturn:
+    raise HTTPException(status_code=400, detail={"error": str(exc)}) from exc
+
+
+def _register_official_bill_export_route(router: APIRouter, resolver: EntityScopeResolver, prefix: str) -> None:
+    @management_endpoint_wrapper
+    async def official_bill_export(
+        entity_query: Annotated[EntityQuery, Depends(resolver.query)],
+        user_api_key_dict: Annotated[UserAPIKeyAuth, Depends(user_api_key_auth)],
+        repository: Annotated[DailyActivityRepository, Depends(get_daily_activity_repository)],
+        prisma_client: Annotated[PrismaClient, Depends(get_daily_activity_prisma_client)],
+        settings: Annotated[
+            ProviderBillReconciliationSettings | None,
+            Depends(get_provider_bill_reconciliation_settings),
+        ],
+        file: Annotated[UploadFile, File()],
+        export_type: Annotated[ExportType, Form()],
+        provider: Annotated[Literal["deepseek", "zhipu"], Form()],
+        file_format: Annotated[Literal["csv"], Form(alias="format")] = "csv",
+        spend_decimals: Annotated[int, Form(ge=0, le=6)] = 2,
+        omit_zero_spend: Annotated[bool, Form()] = True,
+        columns: Annotated[list[ExportColumn] | None, Form()] = None,
+    ) -> Response:
+        try:
+            requested_columns: Final = _validate_export_columns(columns, require_spend=True)
+            resolved: Final = await _resolved_scope(
+                resolver,
+                entity_query,
+                user_api_key_dict,
+                prisma_client,
+                user_aggregated=False,
+            )
+            content: Final = await _read_official_bill_upload(file)
+            bill: Final = (
+                parse_deepseek_bill(content)
+                if provider == "deepseek"
+                else parse_zhipu_bill(content, billing_identity=_zhipu_billing_api_key(settings))
+            )
+            _validate_bill_range(bill.start_date, bill.end_date, resolved.scope.start_date, resolved.scope.end_date)
+            gateway_rows: Final = tuple(
+                [
+                    row
+                    async for row in repository.export_rows(
+                        resolved.scope,
+                        export_type=export_type,
+                        include_model_dimension=True,
+                    )
+                ]
+            )
+            aligned_rows: Final = align_export_rows(
+                gateway_rows,
+                bill,
+                export_type=export_type,
+                spend_decimals=spend_decimals,
+                omit_zero_spend=omit_zero_spend,
+            )
+            response_body: Final = serialize_export_csv(aligned_rows, requested_columns, spend_decimals)
+            return Response(
+                content=response_body,
+                media_type="text/csv",
+                headers={
+                    "Cache-Control": "no-store",
+                    "Content-Disposition": (
+                        f'attachment; filename="{_official_bill_filename(resolver.entity, date.fromisoformat(resolved.scope.start_date), date.fromisoformat(resolved.scope.end_date), export_type)}"'
+                    ),
+                },
+            )
+        except HTTPException:
+            raise
+        except OfficialBillExportError as exc:
+            _raise_official_bill_error(exc)
+        except Exception as exc:
+            verbose_proxy_logger.exception("Official bill aligned export failed: %s", exc)
+            raise HTTPException(status_code=500, detail={"error": "Official bill aligned export failed"}) from exc
+
+    router.add_api_route(
+        f"{prefix}/daily/activity/export/official-bill-aligned",
+        official_bill_export,
+        methods=["POST"],
+        name=resolver.operation_names.get("official_bill_export", f"{resolver.entity}_official_bill_export"),
+        tags=list(resolver.tags),
+        dependencies=(Depends(user_api_key_auth),),
+        response_class=Response,
+        responses={
+            200: {
+                "description": "Official bill aligned CSV export",
+                "content": {"text/csv": {"schema": {"type": "string"}}},
+            }
+        },
+        include_in_schema=prefix != "/end_user",
+    )
 
 
 def _register_aggregated_route(router: APIRouter, resolver: EntityScopeResolver, prefix: str) -> None:
@@ -486,8 +704,14 @@ def _register_export_route(router: APIRouter, resolver: EntityScopeResolver, pre
         prisma_client: Annotated[PrismaClient, Depends(get_daily_activity_prisma_client)],
         export_type: Annotated[ExportType, Query()] = ExportType.DAILY,
         file_format: Annotated[Literal["csv", "json"], Query(alias="format")] = "csv",
+        spend_decimals: Annotated[int, Query(ge=0, le=6)] = 2,
+        omit_zero_spend: Annotated[bool, Query()] = False,
+        columns: Annotated[list[ExportColumn] | None, Query()] = None,
     ) -> StreamingResponse:
         try:
+            requested_columns: Final = (
+                _validate_export_columns(columns, require_spend=False) if columns is not None else None
+            )
             resolved: ResolvedScope = await _resolved_scope(
                 resolver,
                 entity_query,
@@ -498,7 +722,14 @@ def _register_export_route(router: APIRouter, resolver: EntityScopeResolver, pre
             rows: Final = repository.export_rows(resolved.scope, export_type=export_type)
             first_row: Final = await anext(rows, None)
             return StreamingResponse(
-                _stream_export_rows(first_row, rows, file_format),
+                _stream_export_rows(
+                    first_row,
+                    rows,
+                    file_format,
+                    requested_columns,
+                    spend_decimals,
+                    omit_zero_spend,
+                ),
                 media_type="text/csv" if file_format == "csv" else "application/json",
                 headers={
                     "Cache-Control": "no-store",
@@ -513,6 +744,8 @@ def _register_export_route(router: APIRouter, resolver: EntityScopeResolver, pre
             )
         except HTTPException:
             raise
+        except OfficialBillExportError as exc:
+            _raise_official_bill_error(exc)
         except Exception as exc:
             verbose_proxy_logger.exception("Daily activity export failed: %s", exc)
             raise HTTPException(status_code=500, detail={"error": f"Failed to fetch analytics: {exc}"})
@@ -632,6 +865,7 @@ def register_daily_activity_routes(router: APIRouter, resolver: EntityScopeResol
         _register_search_route(router, resolver, prefix)
         _register_model_top_keys_route(router, resolver, prefix)
         _register_export_route(router, resolver, prefix)
+        _register_official_bill_export_route(router, resolver, prefix)
         if resolver.entity == "user":
             _register_user_page_route(router, resolver, prefix)
             _register_cache_leakage_route(router, resolver, prefix)

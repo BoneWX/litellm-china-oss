@@ -1,0 +1,477 @@
+import csv
+import io
+from decimal import Decimal
+
+import pytest
+from openpyxl import Workbook
+
+from litellm.proxy.management_endpoints.official_bill_export import (
+    OfficialBillExportError,
+    align_export_rows,
+    parse_deepseek_bill,
+    parse_zhipu_bill,
+    serialize_export_csv,
+)
+from litellm.types.repositories.daily_activity import ExportColumn, ExportRow, ExportType
+
+
+def _export_row(
+    *,
+    date: str = "2025-01-01",
+    entity_id: str = "team-a",
+    api_key: str | None = None,
+    model: str | None,
+    spend: float,
+    prompt_tokens: int = 10,
+    completion_tokens: int = 5,
+    api_requests: int = 1,
+) -> ExportRow:
+    return ExportRow(
+        date=date,
+        entity_id=entity_id,
+        entity_alias=None,
+        api_key=api_key,
+        key_alias=None,
+        user_id=None,
+        user_email=None,
+        model=model,
+        spend=spend,
+        flat_cost=0.0,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        api_requests=api_requests,
+        successful_requests=api_requests,
+        failed_requests=0,
+        cache_read_input_tokens=0,
+        cache_creation_input_tokens=0,
+    )
+
+
+def _deepseek_csv(rows: tuple[tuple[str, ...], ...]) -> bytes:
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        (
+            "user_id",
+            "start_time_iso",
+            "end_time_iso",
+            "model",
+            "name",
+            "api_key_name",
+            "api_key",
+            "type",
+            "price",
+            "amount",
+        )
+    )
+    writer.writerows(rows)
+    return output.getvalue().encode()
+
+
+def _zhipu_xlsx(rows: tuple[tuple[str | int | float | None, ...], ...]) -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Cost Details"
+    sheet.append(
+        (
+            "账期(自然日)",
+            "apiKey",
+            "模型编码（推理专用）",
+            "总消费金额（结算金额加总）",
+            "应付金额",
+            "已付款金额",
+            "币种",
+            "结算状态（SUCCESS：已结算，WAIT：待结算）",
+            "请求次数 (仅API)",
+        )
+    )
+    for row in rows:
+        sheet.append(row)
+    output = io.BytesIO()
+    workbook.save(output)
+    workbook.close()
+    return output.getvalue()
+
+
+def test_deepseek_bill_sums_price_intervals_and_allocates_server_tool_cost() -> None:
+    bill = parse_deepseek_bill(
+        _deepseek_csv(
+            (
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account-a",
+                    "sk-***",
+                    "input_cache_miss_tokens",
+                    "0.5",
+                    "20",
+                ),
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account-a",
+                    "sk-***",
+                    "input_cache_miss_tokens",
+                    "1",
+                    "10",
+                ),
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-v4-pro",
+                    "pro",
+                    "account-a",
+                    "sk-***",
+                    "output_tokens",
+                    "5",
+                    "1",
+                ),
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account-a",
+                    "sk-***",
+                    "request_count",
+                    "",
+                    "7",
+                ),
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "",
+                    "server-tool-search",
+                    "account-a",
+                    "sk-***",
+                    "function_call",
+                    "0.1",
+                    "10",
+                ),
+            )
+        )
+    )
+
+    assert bill.total_cost == Decimal(26)
+    assert bill.rows[3].cost == 0
+    assert bill.rows[3].quantity == 7
+    assert bill.rows[4].model is None
+
+    rows = align_export_rows(
+        (
+            _export_row(model="openai/deepseek-flash", spend=10),
+            _export_row(model="deepseek-v4-flash-vision-exp", spend=20),
+            _export_row(model="deepseek/deepseek-v4-pro", spend=10),
+        ),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+    )
+
+    assert {row.model for row in rows} == {"deepseek-flash", "deepseek-v4-pro"}
+    assert sum((row.spend for row in rows), Decimal(0)) == Decimal("26.00")
+    assert tuple((row.model, row.spend) for row in rows) == (
+        ("deepseek-flash", Decimal("20.80")),
+        ("deepseek-v4-pro", Decimal("5.20")),
+    )
+    assert tuple((row.model, row.api_requests, row.prompt_tokens, row.completion_tokens) for row in rows) == (
+        ("deepseek-flash", 2, 20, 10),
+        ("deepseek-v4-pro", 1, 10, 5),
+    )
+
+
+def test_zhipu_bill_filters_billing_identity_and_aligns_each_model() -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx(
+            (
+                ("2025-01-01", "mine", "glm-a", "12", "12", "12", "CNY", "SUCCESS", "2"),
+                ("2025-01-01", "mine", "glm-b", "8", "8", "8", "CNY", "SUCCESS", "3"),
+                ("2025-01-01", "other", "glm-a", "100", "100", "100", "CNY", "SUCCESS", "50"),
+            )
+        ),
+        billing_identity="mine",
+    )
+
+    assert bill.total_cost == Decimal(20)
+    assert tuple(row.account_alias for row in bill.rows) == ("mine", "mine")
+    rows = align_export_rows(
+        (
+            _export_row(entity_id="team-a", model="openai/glm-a", spend=1),
+            _export_row(entity_id="team-b", model="glm-a", spend=3),
+            _export_row(entity_id="team-a", model="openai/glm-b", spend=1),
+            _export_row(entity_id="team-b", model="glm-b", spend=3),
+            _export_row(entity_id="team-a", model="gpt-4.1", spend=1000),
+        ),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+    )
+
+    assert {row.model for row in rows} == {"glm-a", "glm-b"}
+    assert sum((row.spend for row in rows), Decimal(0)) == Decimal("20.00")
+    assert tuple((row.entity_id, row.model, row.spend) for row in rows) == (
+        ("team-a", "glm-a", Decimal("3.00")),
+        ("team-a", "glm-b", Decimal("2.00")),
+        ("team-b", "glm-a", Decimal("9.00")),
+        ("team-b", "glm-b", Decimal("6.00")),
+    )
+
+
+def test_zhipu_blank_request_count_is_zero() -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "1", "1", "1", "CNY", "SUCCESS", None),)),
+        billing_identity="mine",
+    )
+
+    assert bill.rows[0].quantity == 0
+
+
+def test_zhipu_requires_a_row_for_the_configured_identity() -> None:
+    with pytest.raises(OfficialBillExportError, match="no rows for this deployment"):
+        parse_zhipu_bill(
+            _zhipu_xlsx((("2025-01-01", "other", "glm-a", "1", "1", "1", "CNY", "SUCCESS", 1),)),
+            billing_identity="mine",
+        )
+
+
+def test_zhipu_rejects_a_damaged_xlsx() -> None:
+    with pytest.raises(OfficialBillExportError, match="not a valid XLSX"):
+        parse_zhipu_bill(b"not-an-xlsx", billing_identity="mine")
+
+
+def test_unknown_deepseek_gateway_model_with_spend_fails() -> None:
+    bill = parse_deepseek_bill(
+        _deepseek_csv(
+            (
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account",
+                    "sk-***",
+                    "input",
+                    "1",
+                    "1",
+                ),
+            )
+        )
+    )
+
+    with pytest.raises(OfficialBillExportError, match="cannot be mapped"):
+        align_export_rows(
+            (_export_row(model="deepseek-unlisted", spend=1),),
+            bill,
+            export_type=ExportType.DAILY_WITH_MODELS,
+        )
+
+
+def test_official_spend_without_gateway_rows_fails() -> None:
+    bill = parse_deepseek_bill(
+        _deepseek_csv(
+            (
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account",
+                    "sk-***",
+                    "input",
+                    "1",
+                    "1",
+                ),
+            )
+        )
+    )
+
+    with pytest.raises(OfficialBillExportError, match="no matching spend"):
+        align_export_rows(
+            (_export_row(model="gpt-4.1", spend=1),),
+            bill,
+            export_type=ExportType.DAILY_WITH_MODELS,
+        )
+
+
+def test_malformed_deepseek_number_reports_one_based_row_number() -> None:
+    with pytest.raises(OfficialBillExportError, match="Row 2: amount"):
+        parse_deepseek_bill(
+            _deepseek_csv(
+                (
+                    (
+                        "user",
+                        "2025-01-01T00:00:00+08:00",
+                        "2025-01-01T23:59:59+08:00",
+                        "deepseek-flash",
+                        "flash",
+                        "account",
+                        "sk-***",
+                        "input",
+                        "1",
+                        "not-a-number",
+                    ),
+                )
+            )
+        )
+
+
+def test_rounding_residual_lands_on_largest_row_and_zero_rows_are_omitted() -> None:
+    bill = parse_deepseek_bill(
+        _deepseek_csv(
+            (
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account",
+                    "sk-***",
+                    "input",
+                    "1",
+                    "1",
+                ),
+            )
+        )
+    )
+
+    rows = align_export_rows(
+        (
+            _export_row(entity_id="a", model="deepseek-flash", spend=1),
+            _export_row(entity_id="b", model="deepseek-flash", spend=1),
+            _export_row(entity_id="c", model="deepseek-flash", spend=1),
+            _export_row(date="2025-01-02", entity_id="zero", model="deepseek-flash", spend=0),
+        ),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+    )
+
+    assert sum((row.spend for row in rows), Decimal(0)) == Decimal("1.00")
+    assert tuple((row.entity_id, row.spend) for row in rows) == (
+        ("a", Decimal("0.34")),
+        ("b", Decimal("0.33")),
+        ("c", Decimal("0.33")),
+    )
+
+
+def test_key_shares_stay_within_each_official_model_and_metrics_do_not_change() -> None:
+    bill = parse_deepseek_bill(
+        _deepseek_csv(
+            (
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account",
+                    "sk-***",
+                    "input",
+                    "2",
+                    "10",
+                ),
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-v4-pro",
+                    "pro",
+                    "account",
+                    "sk-***",
+                    "output",
+                    "1",
+                    "10",
+                ),
+            )
+        )
+    )
+
+    rows = align_export_rows(
+        (
+            _export_row(api_key="key-a", model="deepseek-flash", spend=10, api_requests=2),
+            _export_row(api_key="key-b", model="deepseek-flash", spend=30, api_requests=3),
+            _export_row(api_key="key-a", model="deepseek-v4-pro", spend=10, api_requests=4),
+        ),
+        bill,
+        export_type=ExportType.DAILY_WITH_KEYS,
+    )
+
+    assert tuple((row.api_key, row.spend, row.api_requests) for row in rows) == (
+        ("key-a", Decimal("15.00"), 6),
+        ("key-b", Decimal("15.00"), 3),
+    )
+
+
+def test_large_negative_rounding_residual_never_creates_negative_spend() -> None:
+    models = tuple(f"glm-e2e-{index:03d}" for index in range(100))
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx(tuple(("2025-01-01", "mine", model, 0.005, 0.005, 0.005, "CNY", "SUCCESS", 1) for model in models)),
+        billing_identity="mine",
+    )
+
+    rows = align_export_rows(
+        tuple(_export_row(model=model, spend=1) for model in models),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+    )
+
+    assert sum((row.spend for row in rows), Decimal(0)) == Decimal("0.50")
+    assert all(row.spend >= 0 for row in rows)
+    assert len(rows) == 50
+
+
+def test_csv_columns_use_stable_titles_and_fixed_money_format() -> None:
+    output = serialize_export_csv(
+        (_export_row(model="deepseek-flash", spend=0.00001),),
+        columns=(
+            ExportColumn.DATE,
+            ExportColumn.ENTITY_ID,
+            ExportColumn.MODEL,
+            ExportColumn.SPEND,
+            ExportColumn.TOTAL_TOKENS,
+        ),
+        spend_decimals=6,
+        omit_zero_spend=True,
+    )
+
+    assert tuple(output.decode().splitlines()) == (
+        "Date,Team ID,Model,Spend (CNY),Total Tokens",
+        "2025-01-01,team-a,deepseek-flash,0.000010,15",
+    )
+
+
+def test_csv_omits_rounded_zero_spend_rows_only_when_requested() -> None:
+    rows = (
+        _export_row(entity_id="zero", model="deepseek-flash", spend=0.001),
+        _export_row(entity_id="nonzero", model="deepseek-flash", spend=1),
+    )
+
+    omitted = serialize_export_csv(
+        rows,
+        columns=(ExportColumn.ENTITY_ID, ExportColumn.SPEND),
+        spend_decimals=2,
+        omit_zero_spend=True,
+    )
+    retained = serialize_export_csv(
+        rows,
+        columns=(ExportColumn.ENTITY_ID, ExportColumn.SPEND),
+        spend_decimals=2,
+        omit_zero_spend=False,
+    )
+
+    assert tuple(omitted.decode().splitlines()) == ("Team ID,Spend (CNY)", "nonzero,1.00")
+    assert tuple(retained.decode().splitlines()) == (
+        "Team ID,Spend (CNY)",
+        "zero,0.00",
+        "nonzero,1.00",
+    )

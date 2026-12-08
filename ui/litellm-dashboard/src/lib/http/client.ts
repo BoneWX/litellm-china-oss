@@ -126,6 +126,7 @@ export interface ApiClient {
   request<T = any>(method: HttpMethod, path: string, options?: RequestOptions): Promise<T>;
   get<T = any>(path: string, options?: RequestOptions): Promise<T>;
   getBlob(path: string, options?: RequestOptions): Promise<Blob>;
+  postBlob(path: string, options?: RequestOptions): Promise<Blob>;
   post<T = any>(path: string, options?: RequestOptions): Promise<T>;
   put<T = any>(path: string, options?: RequestOptions): Promise<T>;
   delete<T = any>(path: string, options?: RequestOptions): Promise<T>;
@@ -212,10 +213,16 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     return response.blob();
   }
 
+  async function postBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+    const response = await fetchChecked("POST", path, options);
+    return response.blob();
+  }
+
   return {
     request,
     get: (path, options) => request("GET", path, options),
     getBlob,
+    postBlob,
     post: (path, options) => request("POST", path, options),
     put: (path, options) => request("PUT", path, options),
     delete: (path, options) => request("DELETE", path, options),

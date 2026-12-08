@@ -140,7 +140,9 @@ def _daily_rows_table(
     raise AssertionError("unreachable")
 
 
-def _next_export_cursor(batch: tuple[ExportRow, ...], export_type: ExportType) -> ExportCursor:
+def _next_export_cursor(
+    batch: tuple[ExportRow, ...], export_type: ExportType, *, include_model_dimension: bool
+) -> ExportCursor:
     last: Final = batch[-1]
     cursor_key: Final = (
         last.api_key
@@ -151,7 +153,14 @@ def _next_export_cursor(batch: tuple[ExportRow, ...], export_type: ExportType) -
         if export_type is ExportType.DAILY_WITH_USERS
         else ""
     )
-    return ExportCursor(date=last.date, entity_id=last.entity_id, group_key=cursor_key or "")
+    return ExportCursor(
+        date=last.date,
+        entity_id=last.entity_id,
+        group_key=cursor_key or "",
+        model=(
+            (last.model or "") if include_model_dimension and export_type is not ExportType.DAILY_WITH_MODELS else ""
+        ),
+    )
 
 
 class DailyActivityRepository:
@@ -258,18 +267,32 @@ class DailyActivityRepository:
         query: Final = build_cache_leakage_keys_sql(scope, limit=limit)
         return _KEY_SPEND_ADAPTER.validate_python(await self._query(query))
 
-    async def export_rows(self, scope: DailyActivityScope, *, export_type: ExportType) -> AsyncIterator[ExportRow]:
+    async def export_rows(
+        self,
+        scope: DailyActivityScope,
+        *,
+        export_type: ExportType,
+        include_model_dimension: bool = False,
+    ) -> AsyncIterator[ExportRow]:
         batch_size: Final = constants.USAGE_EXPORT_BATCH_SIZE
         cursor: ExportCursor | None = None  # rebind-ok: each page advances the export keyset cursor
         while True:
             batch: tuple[ExportRow, ...] = _EXPORT_ADAPTER.validate_python(
-                await self._query(build_export_sql(scope, export_type=export_type, after=cursor, batch_size=batch_size))
+                await self._query(
+                    build_export_sql(
+                        scope,
+                        export_type=export_type,
+                        after=cursor,
+                        batch_size=batch_size,
+                        include_model_dimension=include_model_dimension,
+                    )
+                )
             )
             for row in batch:
                 yield row
             if len(batch) < batch_size:
                 return
-            cursor = _next_export_cursor(batch, export_type)
+            cursor = _next_export_cursor(batch, export_type, include_model_dimension=include_model_dimension)
 
     async def _active_token_rows(self, values: tuple[str, ...]) -> tuple[_VerificationTokenRow, ...]:
         return await find_many_in(self._prisma_client.db.litellm_verificationtoken, "token", values)

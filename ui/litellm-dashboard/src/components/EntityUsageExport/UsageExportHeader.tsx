@@ -16,13 +16,15 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 import EntityUsageExportModal from "./EntityUsageExportModal";
-import type { EntityType, ExportFormat, ExportType } from "./types";
+import type { DailyActivityExportOptions, EntityType, ExportFormat, ExportType } from "./types";
 import type { Team } from "@/components/key_team_helpers/key_list";
+import type { OfficialBillAlignedExportRequest } from "@/components/UsagePage/dailyActivityApi";
 
 interface UsageExportHeaderProps {
   dateValue: DateRangePickerValue;
   entityType: EntityType;
-  onExport: (exportType: ExportType, format: ExportFormat) => Promise<Blob>;
+  onExport: (exportType: ExportType, format: ExportFormat, options?: DailyActivityExportOptions) => Promise<Blob>;
+  onOfficialBillExport?: (request: OfficialBillAlignedExportRequest) => Promise<Blob>;
   // Optional filter props
   showFilters?: boolean;
   filterLabel?: string;
@@ -40,6 +42,7 @@ const UsageExportHeader: React.FC<UsageExportHeaderProps> = ({
   dateValue,
   entityType,
   onExport,
+  onOfficialBillExport,
   showFilters = false,
   filterLabel,
   filterPlaceholder,
@@ -134,6 +137,7 @@ const UsageExportHeader: React.FC<UsageExportHeaderProps> = ({
         onClose={() => setIsExportModalOpen(false)}
         entityType={entityType}
         onExport={onExport}
+        onOfficialBillExport={onOfficialBillExport}
         dateRange={dateValue}
         selectedFilters={selectedFilters}
         customTitle={customTitle}

@@ -107,6 +107,54 @@ class ExportType(str, Enum):
     DAILY_WITH_USERS = "daily_with_users"
 
 
+class ExportColumn(str, Enum):
+    DATE = "date"
+    ENTITY_ID = "entity_id"
+    ENTITY_ALIAS = "entity_alias"
+    API_KEY = "api_key"
+    KEY_ALIAS = "key_alias"
+    USER_ID = "user_id"
+    USER_EMAIL = "user_email"
+    MODEL = "model"
+    SPEND = "spend"
+    FLAT_COST = "flat_cost"
+    PROMPT_TOKENS = "prompt_tokens"
+    COMPLETION_TOKENS = "completion_tokens"
+    TOTAL_TOKENS = "total_tokens"
+    API_REQUESTS = "api_requests"
+    SUCCESSFUL_REQUESTS = "successful_requests"
+    FAILED_REQUESTS = "failed_requests"
+    CACHE_READ_INPUT_TOKENS = "cache_read_input_tokens"
+    CACHE_CREATION_INPUT_TOKENS = "cache_creation_input_tokens"
+
+
+EXPORT_COLUMN_HEADERS: Mapping[ExportColumn, str] = MappingProxyType(
+    {
+        ExportColumn.DATE: "Date",
+        ExportColumn.ENTITY_ID: "Team ID",
+        ExportColumn.ENTITY_ALIAS: "Team",
+        ExportColumn.API_KEY: "API Key",
+        ExportColumn.KEY_ALIAS: "Key Alias",
+        ExportColumn.USER_ID: "User ID",
+        ExportColumn.USER_EMAIL: "User Email",
+        ExportColumn.MODEL: "Model",
+        ExportColumn.SPEND: "Spend (CNY)",
+        ExportColumn.FLAT_COST: "Flat Cost (CNY)",
+        ExportColumn.PROMPT_TOKENS: "Prompt Tokens",
+        ExportColumn.COMPLETION_TOKENS: "Completion Tokens",
+        ExportColumn.TOTAL_TOKENS: "Total Tokens",
+        ExportColumn.API_REQUESTS: "Requests",
+        ExportColumn.SUCCESSFUL_REQUESTS: "Successful Requests",
+        ExportColumn.FAILED_REQUESTS: "Failed Requests",
+        ExportColumn.CACHE_READ_INPUT_TOKENS: "Cache Read Tokens",
+        ExportColumn.CACHE_CREATION_INPUT_TOKENS: "Cache Creation Tokens",
+    }
+)
+
+
+EXPORT_COLUMNS: tuple[ExportColumn, ...] = tuple(EXPORT_COLUMN_HEADERS)
+
+
 @dataclass(frozen=True, slots=True)
 class ExportRow:
     date: str

@@ -1,6 +1,7 @@
 import {
   dailyActivityAggregatedCall,
   dailyActivityExportCall,
+  dailyActivityOfficialBillAlignedExportCall,
   dailyActivityKeyPageCall,
   dailyActivityKeySearchCall,
   dailyActivityModelTopKeysCall,
@@ -9,12 +10,14 @@ import type { EntityType } from "@/components/EntityUsageExport/types";
 import type {
   DailyActivityAggregatedResponse,
   DailyActivityEntity,
+  DailyActivityExportOptions,
   DailyActivityKeySearchResponse,
   DailyActivityKeyPageResponse,
   DailyActivityRequest,
   ExportFormat,
   ExportType,
   ModelTopKeysResponse,
+  OfficialBillAlignedExportRequest,
 } from "@/components/UsagePage/dailyActivityApi";
 
 export interface EntityApi {
@@ -27,7 +30,13 @@ export interface EntityApi {
     byModelGroup: boolean,
     limit?: number,
   ): Promise<ModelTopKeysResponse>;
-  exportRows(req: DailyActivityRequest, exportType: ExportType, format: ExportFormat): Promise<Blob>;
+  exportRows(
+    req: DailyActivityRequest,
+    exportType: ExportType,
+    format: ExportFormat,
+    options?: DailyActivityExportOptions,
+  ): Promise<Blob>;
+  exportOfficialBill(req: DailyActivityRequest, request: OfficialBillAlignedExportRequest): Promise<Blob>;
 }
 
 const entityApi = (
@@ -39,7 +48,10 @@ const entityApi = (
   searchKeys: (req, search, limit) => dailyActivityKeySearchCall(entity, { ...defaults, ...req }, search, limit),
   modelTopKeys: (req, model, byModelGroup, limit) =>
     dailyActivityModelTopKeysCall(entity, { ...defaults, ...req }, model, byModelGroup, limit),
-  exportRows: (req, exportType, format) => dailyActivityExportCall(entity, { ...defaults, ...req }, exportType, format),
+  exportRows: (req, exportType, format, options) =>
+    dailyActivityExportCall(entity, { ...defaults, ...req }, exportType, { format, options }),
+  exportOfficialBill: (req, request) =>
+    dailyActivityOfficialBillAlignedExportCall(entity, { ...defaults, ...req }, request),
 });
 
 export const ENTITY_API: Record<EntityType, EntityApi> = {

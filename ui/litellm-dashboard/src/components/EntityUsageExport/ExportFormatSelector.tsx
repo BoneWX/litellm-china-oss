@@ -17,7 +17,7 @@ const ExportFormatSelector: React.FC<ExportFormatSelectorProps> = ({ value, onCh
     <div>
       <label className="text-sm font-medium text-foreground block mb-2">Format</label>
       <Select value={value} onValueChange={(next: ExportFormat | null) => next && onChange(next)}>
-        <SelectTrigger className="w-full">
+        <SelectTrigger aria-label="Format" className="w-full">
           <SelectValue>{FORMAT_LABELS[value]}</SelectValue>
         </SelectTrigger>
         <SelectContent>

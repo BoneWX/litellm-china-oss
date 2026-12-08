@@ -104,7 +104,7 @@ def _user_spend_row(user_id: str | None, **overrides: object) -> dict[str, objec
     }
 
 
-def _export_row(api_key: str | None) -> dict[str, object]:
+def _export_row(api_key: str | None, *, model: str | None = None) -> dict[str, object]:
     return {
         "date": "2026-01-01",
         "entity_id": "user-1",
@@ -113,7 +113,7 @@ def _export_row(api_key: str | None) -> dict[str, object]:
         "key_alias": None,
         "user_id": None,
         "user_email": None,
-        "model": None,
+        "model": model,
         "spend": 1.0,
         "flat_cost": 0.0,
         "prompt_tokens": 10,
@@ -708,4 +708,39 @@ async def test_export_is_lazy_and_uses_the_last_row_as_the_next_cursor(monkeypat
             batch_size=2,
         ).params
         == database.query_calls[1][1]
+    )
+
+
+@pytest.mark.asyncio
+async def test_export_model_dimension_advances_the_cursor_by_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(constants, "USAGE_EXPORT_BATCH_SIZE", 2)
+    database = _FakeDatabase(
+        (
+            (
+                _export_row("key-1", model="deepseek-flash"),
+                _export_row("key-2", model="deepseek-flash"),
+            ),
+            (_export_row("key-3", model="deepseek-v4-pro"),),
+        )
+    )
+    repository, _ = _repository(database)
+
+    rows = [
+        row
+        async for row in repository.export_rows(
+            _scope(),
+            export_type=ExportType.DAILY_WITH_KEYS,
+            include_model_dimension=True,
+        )
+    ]
+
+    assert tuple(row.api_key for row in rows) == ("key-1", "key-2", "key-3")
+    assert database.query_calls[1][1][-5:] == (
+        "2026-01-01",
+        "user-1",
+        "key-2",
+        "deepseek-flash",
+        2,
     )

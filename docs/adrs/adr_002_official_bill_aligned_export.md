@@ -1,0 +1,29 @@
+# ADR 002 - Official bill aligned usage exports
+
+Status: Accepted
+
+## Context
+
+Finance exports daily usage from LiteLLM, but provider bills can differ from the gateway estimate because of pricing tiers, provider-side tools, credits, or billing periods. DeepSeek reports costs by API key name and model, while Zhipu reports multiple billing identities and model codes in one file. The same export must retain gateway request, token, team, key, and user attribution while matching the provider's total cost.
+
+Changing request costs or historical daily spend would make live budgets and limits depend on a finance file that arrives later. It would also replace gateway attribution with an estimate that the gateway cannot reproduce per request.
+
+## Decision
+
+An explicit official-bill-aligned export mode parses a provider bill during the request and uses it only as the control total for that response. Gateway daily spend remains the allocation basis. For each official model, the export computes one Decimal factor from the filtered official model cost and the gateway spend mapped to that model. Every team, key, user, and date row keeps its original share within that model. DeepSeek provider tool costs are allocated across the two model targets in proportion to their official model costs.
+
+The export rounds only after all Decimal calculations, removes zero rows at the configured precision, and assigns the rounding residual to the largest spend row. Gateway request counts, successful and failed requests, and token counts pass through unchanged. The export does not write provider bill rows, adjusted spend, or derived factors to any database table.
+
+## Alternatives Considered
+
+We rejected rewriting individual request costs because provider bills do not identify every gateway request and the gateway cannot infer provider-side cache or tool pricing reliably.
+
+We rejected storing aligned spend in daily spend tables because finance exports must not affect budgets, limits, or live cost tracking.
+
+We rejected recomputing provider prices from token counts because the uploaded bill is the authoritative total and already reflects provider pricing changes and tool charges.
+
+## Consequences
+
+Finance can reproduce the provider total while preserving gateway attribution within each official model. The export depends on the uploaded bill covering the selected date range and on configured billing identities for providers that share one bill across deployments.
+
+The control-total allocation does not make each individual request's cost match the provider. Per-day totals also remain gateway daily distributions rather than provider daily subtotals. Future per-day or per-request reconciliation needs a separate design.

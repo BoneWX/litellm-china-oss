@@ -16,6 +16,7 @@ from pydantic import (
     Json,
     JsonValue,
     PositiveInt,
+    SecretStr,
     TypeAdapter,
     field_validator,
     model_validator,
@@ -2460,6 +2461,15 @@ class SpendLogsMetadataFields(BaseModel):
 DEFAULT_RESPONSES_WEBSOCKET_SESSION_LIMIT_SECONDS: Final[float] = 3600.0
 
 
+class ProviderBillReconciliationSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zhipu_billing_api_key: SecretStr | None = Field(
+        None,
+        description="Billing-side apiKey identifier for this LiteLLM deployment. This is not a model API key.",
+    )
+
+
 class ConfigGeneralSettings(LiteLLMPydanticObjectBase):
     """
     Documents all the fields supported by `general_settings` in config.yaml
@@ -2479,6 +2489,10 @@ class ConfigGeneralSettings(LiteLLMPydanticObjectBase):
     )
     accounting_sync_ack_failure_policy: Literal["fail_closed", "log"] = Field(
         "fail_closed", description="Return 503 or log the persistence failure after the response wait expires"
+    )
+    provider_bill_reconciliation: ProviderBillReconciliationSettings | None = Field(
+        None,
+        description="Provider billing identity and export reconciliation settings.",
     )
 
     request_tag_mappings: Sequence[RequestTagMapping] | None = Field(
