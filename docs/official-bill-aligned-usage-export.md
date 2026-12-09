@@ -199,7 +199,7 @@ glm-5.3-flash -> glm-5.3-flash
 
 智谱不能硬编码为两个模型。对齐逻辑应遍历过滤后账单中出现的官方模型，并对每个模型分别计算校正系数。
 
-如果网关使用了不包含官方模型编码的别名，例如 `glm-vision-main` 实际由 `glm-5v-turbo` 提供，需要在 `zhipu_model_aliases` 中显式配置。存在非零网关花费但无法完成映射时，对齐导出失败。
+对齐导出会自动读取当前 Router 的公开模型名和实际 base model。例如公开模型 `claude-glm-vision-main` 实际指向 `anthropic/glm-5v-turbo` 时，会自动归并到官方模型 `glm-5v-turbo`。一个公开模型同时指向多个官方账单模型时无法自动判断，需要使用 `zhipu_model_aliases` 覆盖。
 
 ## 7. 费用对齐
 
@@ -553,7 +553,8 @@ general_settings:
 
 - 该值不是模型调用密钥。
 - 每个部署只配置自己的一个智谱账单 `apiKey`。
-- 网关别名不含官方模型编码时，通过 `zhipu_model_aliases` 配置映射。
+- 网关公开模型到实际 base model 的映射默认从当前 Router 自动读取。
+- 自动映射存在歧义时，才通过 `zhipu_model_aliases` 显式覆盖。
 - 不出现实例角色、内外网或其他实例映射。
 - 未配置时，智谱对齐导出返回明确错误。
 - DeepSeek 当前按上传文件本身过滤，不需要额外账单标识配置。

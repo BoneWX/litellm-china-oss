@@ -488,6 +488,31 @@ def _zhipu_gateway_model(
     return next((candidate for candidate in candidates if candidate in official_models), None)
 
 
+def infer_zhipu_model_aliases(
+    official_models: frozenset[str],
+    upstream_models_by_public_name: Mapping[str, Sequence[str]],
+) -> Mapping[str, str]:
+    normalized_official: Final = frozenset(model.casefold() for model in official_models)
+
+    def infer(public_name: str, upstream_models: Sequence[str]) -> tuple[str, str] | None:
+        matches: Final = frozenset(
+            mapped
+            for upstream in upstream_models
+            if (mapped := _zhipu_gateway_model(upstream, normalized_official, MappingProxyType({}))) is not None
+        )
+        if len(matches) != 1 or public_name.casefold() in normalized_official:
+            return None
+        return public_name, next(iter(matches))
+
+    return MappingProxyType(
+        {
+            public_name: inferred[1]
+            for public_name, upstream_models in upstream_models_by_public_name.items()
+            if (inferred := infer(public_name, upstream_models)) is not None
+        }
+    )
+
+
 def _looks_like_zhipu_model(model: str | None) -> bool:
     if model is None:
         return False

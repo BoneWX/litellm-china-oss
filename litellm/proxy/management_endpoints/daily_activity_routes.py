@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import asdict, replace
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from types import MappingProxyType
 from typing import Annotated, Final, Literal, NoReturn
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
@@ -45,6 +46,7 @@ from litellm.proxy.management_endpoints.official_bill_export import (
     OfficialBillExportError,
     align_export_rows_for_bills,
     export_row_values,
+    infer_zhipu_model_aliases,
     parse_deepseek_bill,
     parse_zhipu_bill,
     selected_export_columns,
@@ -377,8 +379,27 @@ def _zhipu_billing_api_key(settings: ProviderBillReconciliationSettings | None) 
     return value
 
 
-def _zhipu_model_aliases(settings: ProviderBillReconciliationSettings | None) -> Mapping[str, str]:
-    return settings.zhipu_model_aliases if settings is not None else {}
+def _configured_zhipu_model_aliases(settings: ProviderBillReconciliationSettings | None) -> Mapping[str, str]:
+    if settings is None:
+        return {}
+    return MappingProxyType({alias.casefold(): model for alias, model in settings.zhipu_model_aliases.items()})
+
+
+def _upstream_models_by_public_name(
+    llm_router: Router | None,
+    *,
+    team_id: str | None,
+) -> Mapping[str, tuple[str, ...]]:
+    if llm_router is None:
+        return {}
+    registry: Final = llm_router.registry()
+    return MappingProxyType(
+        {
+            public_name: tuple(registry.names(public_name, kind="litellm_base_models", team_id=team_id))
+            or tuple(registry.names(public_name, kind="litellm_models", team_id=team_id))
+            for public_name in registry.names(kind="groups", team_id=team_id)
+        }
+    )
 
 
 def _validate_bill_range(bill_start: date, bill_end: date, scope_start: str, scope_end: str) -> None:
@@ -397,6 +418,7 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
         user_api_key_dict: Annotated[UserAPIKeyAuth, Depends(user_api_key_auth)],
         repository: Annotated[DailyActivityRepository, Depends(get_daily_activity_repository)],
         prisma_client: Annotated[PrismaClient, Depends(get_daily_activity_prisma_client)],
+        llm_router: Annotated[Router | None, Depends(get_daily_activity_llm_router)],
         settings: Annotated[
             ProviderBillReconciliationSettings | None,
             Depends(get_provider_bill_reconciliation_settings),
@@ -426,6 +448,24 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
                 parse_deepseek_bill(deepseek_content),
                 parse_zhipu_bill(zhipu_content, billing_identity=_zhipu_billing_api_key(settings)),
             )
+            zhipu_official_models: Final = frozenset(row.model for row in bills[1].rows if row.model is not None)
+            team_id: Final = (
+                resolved.scope.entity_ids[0]
+                if resolver.entity == "team"
+                and resolved.scope.entity_ids is not None
+                and len(resolved.scope.entity_ids) == 1
+                else None
+            )
+            automatic_model_aliases: Final = infer_zhipu_model_aliases(
+                zhipu_official_models,
+                _upstream_models_by_public_name(llm_router, team_id=team_id),
+            )
+            gateway_model_aliases: Final = MappingProxyType(
+                {
+                    **automatic_model_aliases,
+                    **_configured_zhipu_model_aliases(settings),
+                }
+            )
             for bill in bills:
                 _validate_bill_range(
                     bill.start_date,
@@ -449,7 +489,7 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
                 export_type=export_type,
                 spend_decimals=spend_decimals,
                 omit_zero_spend=omit_zero_spend,
-                gateway_model_aliases=_zhipu_model_aliases(settings),
+                gateway_model_aliases=gateway_model_aliases,
             )
             response_body: Final = serialize_export_xlsx(aligned_rows, requested_columns, spend_decimals)
             return Response(

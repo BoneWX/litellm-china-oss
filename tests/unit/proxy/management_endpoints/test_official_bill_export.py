@@ -1,6 +1,7 @@
 import csv
 import io
 from decimal import Decimal
+from types import MappingProxyType
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -9,6 +10,7 @@ from litellm.proxy.management_endpoints.official_bill_export import (
     OfficialBillExportError,
     align_export_rows,
     align_export_rows_for_bills,
+    infer_zhipu_model_aliases,
     parse_deepseek_bill,
     parse_zhipu_bill,
     serialize_export_csv,
@@ -242,6 +244,24 @@ def test_zhipu_gateway_alias_maps_to_official_bill_model() -> None:
     )
 
     assert tuple((row.model, row.spend) for row in rows) == (("glm-5v-turbo", Decimal("20.00")),)
+
+
+def test_zhipu_aliases_are_inferred_from_router_public_and_upstream_models() -> None:
+    aliases = infer_zhipu_model_aliases(
+        frozenset(("glm-5.3", "glm-5v-turbo")),
+        MappingProxyType(
+            {
+                "claude-glm-vision-main": ("anthropic/glm-5v-turbo",),
+                "glm-main": ("openai/glm-5.3",),
+                "ambiguous": ("anthropic/glm-5v-turbo", "openai/glm-5.3"),
+            }
+        ),
+    )
+
+    assert dict(aliases) == {
+        "claude-glm-vision-main": "glm-5v-turbo",
+        "glm-main": "glm-5.3",
+    }
 
 
 def test_zhipu_blank_request_count_is_zero() -> None:

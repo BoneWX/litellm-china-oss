@@ -604,6 +604,7 @@ def _daily_activity_client_for(
     repository: _FakeRepository,
     *,
     bill_settings: ProviderBillReconciliationSettings | None = None,
+    llm_router: Router | None = None,
 ) -> Generator[TestClient]:
     prisma_client: Final = _prisma_client()
     app: Final = FastAPI()
@@ -622,6 +623,7 @@ def _daily_activity_client_for(
 
     app.dependency_overrides[get_daily_activity_repository] = lambda: repository
     app.dependency_overrides[get_daily_activity_prisma_client] = lambda: prisma_client
+    app.dependency_overrides[get_daily_activity_llm_router] = lambda: llm_router
     app.dependency_overrides[user_api_key_auth] = resolve_auth
     if bill_settings is not None:
         app.dependency_overrides[get_provider_bill_reconciliation_settings] = lambda: bill_settings
@@ -1331,7 +1333,7 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
                 ("key-pro", "2025-01-01", "deepseek/deepseek-v4-pro", 40.0, 0),
                 ("key-glm", "2025-01-01", "openai/glm-5.3", 30.0, 0),
                 ("key-glm-flash", "2025-01-01", "glm-5.3-flash", 20.0, 0),
-                ("key-glm-vision", "2025-01-01", "glm-vision-main", 12.0, 0),
+                ("key-glm-vision", "2025-01-01", "claude-glm-vision-main", 12.0, 0),
             ),
         )
     )
@@ -1386,10 +1388,17 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
     )
     settings: Final = ProviderBillReconciliationSettings(
         zhipu_billing_api_key=SecretStr("deployment-a"),
-        zhipu_model_aliases={"glm-vision-main": "glm-5v-turbo"},
+    )
+    llm_router: Final = Router(
+        model_list=[
+            {
+                "model_name": "claude-glm-vision-main",
+                "litellm_params": {"model": "anthropic/glm-5v-turbo", "api_key": "sk-test"},
+            }
+        ]
     )
 
-    with _daily_activity_client_for(repository, bill_settings=settings) as client:
+    with _daily_activity_client_for(repository, bill_settings=settings, llm_router=llm_router) as client:
         response: Final = client.post(
             "/team/daily/activity/export/official-bill-aligned",
             params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-30"},
