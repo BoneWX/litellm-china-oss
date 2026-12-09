@@ -378,8 +378,8 @@ def _zhipu_billing_api_key(settings: ProviderBillReconciliationSettings | None) 
 
 
 def _validate_bill_range(bill_start: date, bill_end: date, scope_start: str, scope_end: str) -> None:
-    if bill_start != date.fromisoformat(scope_start) or bill_end != date.fromisoformat(scope_end):
-        raise OfficialBillExportError("The official bill date range must match the export date range")
+    if bill_start < date.fromisoformat(scope_start) or bill_end > date.fromisoformat(scope_end):
+        raise OfficialBillExportError("All official bill dates must fall within the export date range")
 
 
 def _raise_official_bill_error(exc: OfficialBillExportError) -> NoReturn:

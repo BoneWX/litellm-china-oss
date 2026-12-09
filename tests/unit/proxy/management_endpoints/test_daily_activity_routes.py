@@ -1360,13 +1360,26 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
                 "1",
                 "10",
             ),
+            (
+                "account",
+                "2025-01-30T00:00:00+08:00",
+                "2025-01-30T23:59:59+08:00",
+                "deepseek-flash",
+                "flash",
+                "account-a",
+                "sk-***",
+                "input_cache_miss_tokens",
+                "2",
+                "0",
+            ),
         )
     )
     zhipu_bill: Final = _zhipu_bill_xlsx(
         (
-            ("2025-01-01", "deployment-a", "glm-5.3", 20, 20, 20, "CNY", "SUCCESS", 2),
-            ("2025-01-01", "deployment-a", "glm-5.3-flash", 10, 10, 10, "CNY", "SUCCESS", 3),
-            ("2025-01-01", "deployment-b", "glm-5.3", 999, 999, 999, "CNY", "SUCCESS", 50),
+            ("2025-01-02", "deployment-a", "glm-5.3", 20, 20, 20, "CNY", "SUCCESS", 2),
+            ("2025-01-02", "deployment-a", "glm-5.3-flash", 10, 10, 10, "CNY", "SUCCESS", 3),
+            ("2025-01-02", "deployment-b", "glm-5.3", 999, 999, 999, "CNY", "SUCCESS", 50),
+            ("2025-01-30", "deployment-a", "glm-5.3", 0, 0, 0, "CNY", "SUCCESS", 0),
         )
     )
     settings: Final = ProviderBillReconciliationSettings(
@@ -1376,7 +1389,7 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
     with _daily_activity_client_for(repository, bill_settings=settings) as client:
         response: Final = client.post(
             "/team/daily/activity/export/official-bill-aligned",
-            params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-01"},
+            params={"team_ids": "team-a", "start_date": "2025-01-01", "end_date": "2025-01-30"},
             data={
                 "export_type": ExportType.DAILY_WITH_MODELS.value,
                 "format": "xlsx",
@@ -1462,7 +1475,7 @@ def test_official_bill_route_rejects_a_mismatched_date_range() -> None:
         )
 
     assert response.status_code == 400, response.text
-    assert response.json()["detail"] == {"error": "The official bill date range must match the export date range"}
+    assert response.json()["detail"] == {"error": "All official bill dates must fall within the export date range"}
 
 
 def test_official_bill_route_requires_both_provider_files(

@@ -24,6 +24,6 @@ We rejected recomputing provider prices from token counts because the uploaded b
 
 ## Consequences
 
-Finance can reproduce the provider total while preserving gateway attribution within each official model. The export depends on the uploaded bill covering the selected date range and on configured billing identities for providers that share one bill across deployments.
+Finance can reproduce the provider total while preserving gateway attribution within each official model. The export depends on the uploaded bills representing the selected date range and on configured billing identities for providers that share one bill across deployments. Provider files may omit natural days with no billed activity, so their row dates only need to fall within the export range.
 
 The control-total allocation does not make each individual request's cost match the provider. Per-day totals also remain gateway daily distributions rather than provider daily subtotals. Future per-day or per-request reconciliation needs a separate design.
