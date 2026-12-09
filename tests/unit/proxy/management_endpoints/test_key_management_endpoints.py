@@ -3560,6 +3560,41 @@ async def test_validate_key_team_change_with_member_permissions():
 
 
 @pytest.mark.asyncio
+async def test_validate_key_team_change_allows_proxy_admin_for_non_member():
+    key = LiteLLM_VerificationToken(token="hashed-key", user_id="key-owner", models=[])
+    team = LiteLLM_TeamTable(team_id="target-team", members_with_roles=[])
+
+    await validate_key_team_change(
+        key=key,
+        team=team,
+        change_initiated_by=UserAPIKeyAuth(
+            user_id="proxy-admin",
+            user_role=LitellmUserRoles.PROXY_ADMIN,
+        ),
+        llm_router=MagicMock(),
+    )
+
+
+@pytest.mark.asyncio
+async def test_validate_key_team_change_rejects_non_admin_for_non_member():
+    key = LiteLLM_VerificationToken(token="hashed-key", user_id="key-owner", models=[])
+    team = LiteLLM_TeamTable(team_id="target-team", members_with_roles=[])
+
+    with pytest.raises(HTTPException) as exc_info:
+        await validate_key_team_change(
+            key=key,
+            team=team,
+            change_initiated_by=UserAPIKeyAuth(
+                user_id="team-user",
+                user_role=LitellmUserRoles.INTERNAL_USER,
+            ),
+            llm_router=MagicMock(),
+        )
+
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_validate_key_team_change_skips_all_team_models_sentinel():
     """
     Test that validate_key_team_change skips the 'all-team-models' sentinel
