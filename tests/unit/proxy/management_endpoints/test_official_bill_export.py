@@ -237,6 +237,28 @@ def test_zhipu_blank_request_count_is_zero() -> None:
     assert bill.rows[0].quantity == 0
 
 
+@pytest.mark.parametrize(
+    "status",
+    ("SUCCESS", "已结算", "SUCCESS：已结算", "已结算（SUCCESS）", " success "),
+)
+def test_zhipu_accepts_success_and_chinese_settled_statuses(status: str) -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "1", "1", "1", "CNY", status, 1),)),
+        billing_identity="mine",
+    )
+
+    assert bill.total_cost == Decimal(1)
+
+
+@pytest.mark.parametrize("status", ("WAIT", "待结算", "WAIT：待结算"))
+def test_zhipu_still_rejects_pending_statuses(status: str) -> None:
+    with pytest.raises(OfficialBillExportError, match="not settled"):
+        parse_zhipu_bill(
+            _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "1", "1", "1", "CNY", status, 1),)),
+            billing_identity="mine",
+        )
+
+
 def test_zhipu_requires_a_row_for_the_configured_identity() -> None:
     with pytest.raises(OfficialBillExportError, match="no rows for this deployment"):
         parse_zhipu_bill(

@@ -70,7 +70,16 @@ _ZHIPU_REQUIRED_COLUMNS: Final = frozenset(
     )
 )
 _ZHIPU_REQUEST_COUNT_COLUMN: Final = "请求次数 (仅API)"
-_ZHIPU_SUCCESS_STATUS: Final = "SUCCESS"
+_ZHIPU_SETTLED_STATUS_ALIASES: Final = frozenset(
+    (
+        "success",
+        "已结算",
+        "success:已结算",
+        "success：已结算",
+        "已结算(success)",
+        "已结算（success）",
+    )
+)
 
 
 class OfficialBillExportError(ValueError):
@@ -316,6 +325,11 @@ def _zhipu_date(value: object, *, row_number: int) -> date:
         raise OfficialBillExportError(f"Row {row_number}: 账期(自然日) is not a valid date") from exc
 
 
+def _zhipu_status_is_settled(value: object) -> bool:
+    normalized: Final = re.sub(r"\s+", "", str(value or "")).casefold()
+    return normalized in _ZHIPU_SETTLED_STATUS_ALIASES
+
+
 def _zhipu_row(
     values: Sequence[object],
     *,
@@ -346,8 +360,8 @@ def _zhipu_row(
     currency: Final = str(_cell(values, headers, "币种") or "").strip().upper()
     if currency != "CNY":
         raise OfficialBillExportError(f"Row {row_number}: Zhipu bill currency must be CNY")
-    status: Final = str(_cell(values, headers, "结算状态（SUCCESS：已结算，WAIT：待结算）") or "").strip()
-    if status != _ZHIPU_SUCCESS_STATUS:
+    status: Final = _cell(values, headers, "结算状态（SUCCESS：已结算，WAIT：待结算）")
+    if not _zhipu_status_is_settled(status):
         raise OfficialBillExportError(f"Row {row_number}: Zhipu bill row is not settled")
     request_column: Final = headers.get(_ZHIPU_REQUEST_COUNT_COLUMN)
     request_value: Final = (
