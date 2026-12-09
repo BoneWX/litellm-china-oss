@@ -6,12 +6,14 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import asdict, replace
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import chain
 from types import MappingProxyType
 from typing import Annotated, Final, Literal, NoReturn
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import Response, StreamingResponse
+from pydantic import TypeAdapter
 
 from litellm import constants
 from litellm._logging import verbose_proxy_logger
@@ -88,6 +90,7 @@ from litellm.types.repositories.daily_activity import (
 router = APIRouter()
 
 MAX_OFFICIAL_BILL_UPLOAD_BYTES: Final = 10 * 1024 * 1024
+_ROUTER_MODEL_INFO: Final[TypeAdapter[dict[str, object] | None]] = TypeAdapter(dict[str, object] | None)
 _PLAIN_DECIMAL_CELL: Final = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$")
 
 
@@ -385,19 +388,83 @@ def _configured_zhipu_model_aliases(settings: ProviderBillReconciliationSettings
     return MappingProxyType({alias.casefold(): model for alias, model in settings.zhipu_model_aliases.items()})
 
 
+def _deployment_route_context(deployment: Mapping[str, object]) -> tuple[str, str | None] | None:
+    model_name: Final = deployment.get("model_name")
+    if not isinstance(model_name, str) or not model_name:
+        return None
+    model_info: Final = _ROUTER_MODEL_INFO.validate_python(deployment.get("model_info"))
+    owner_team_id: Final = model_info.get("team_id") if model_info is not None else None
+    team_public_name: Final = model_info.get("team_public_model_name") if model_info is not None else None
+    public_name: Final = team_public_name if isinstance(team_public_name, str) and team_public_name else model_name
+    return public_name, owner_team_id if isinstance(owner_team_id, str) and owner_team_id else None
+
+
+def _deployment_route_contexts(
+    deployments: Sequence[Mapping[str, object]],
+) -> tuple[tuple[str, str | None], ...]:
+    return tuple(
+        dict.fromkeys(
+            context
+            for deployment in deployments
+            if (context := _deployment_route_context(deployment)) is not None
+        )
+    )
+
+
+def _resolved_models_for_team(
+    llm_router: Router,
+    *,
+    public_name: str,
+    team_id: str | None,
+) -> tuple[str, ...]:
+    registry: Final = llm_router.registry()
+    return tuple(
+        dict.fromkeys(
+            chain(
+                registry.names(public_name, kind="litellm_models", team_id=team_id),
+                registry.names(public_name, kind="litellm_base_models", team_id=team_id),
+            )
+        )
+    )
+
+
+def _resolved_upstream_models(
+    llm_router: Router,
+    *,
+    public_name: str,
+    team_ids: Sequence[str | None],
+) -> tuple[str, ...]:
+    resolved: Final = tuple(
+        _resolved_models_for_team(llm_router, public_name=public_name, team_id=team_id) for team_id in team_ids
+    )
+    return tuple(dict.fromkeys(chain.from_iterable(resolved)))
+
+
 def _upstream_models_by_public_name(
     llm_router: Router | None,
     *,
-    team_id: str | None,
+    team_ids: Sequence[str] | None,
 ) -> Mapping[str, tuple[str, ...]]:
     if llm_router is None:
         return {}
-    registry: Final = llm_router.registry()
+    deployments: Final = llm_router.registry().deployments(source="group") or ()
+    contexts: Final = _deployment_route_contexts(deployments)
+    scoped_contexts: Final = tuple(
+        context
+        for context in contexts
+        if team_ids is None or context[1] is None or context[1] in team_ids
+    )
+    public_names: Final = tuple(dict.fromkeys(public_name for public_name, _ in scoped_contexts))
     return MappingProxyType(
         {
-            public_name: tuple(registry.names(public_name, kind="litellm_base_models", team_id=team_id))
-            or tuple(registry.names(public_name, kind="litellm_models", team_id=team_id))
-            for public_name in registry.names(kind="groups", team_id=team_id)
+            public_name: _resolved_upstream_models(
+                llm_router,
+                public_name=public_name,
+                team_ids=tuple(
+                    dict.fromkeys(team_id for name, team_id in scoped_contexts if name == public_name)
+                ),
+            )
+            for public_name in public_names
         }
     )
 
@@ -449,16 +516,10 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
                 parse_zhipu_bill(zhipu_content, billing_identity=_zhipu_billing_api_key(settings)),
             )
             zhipu_official_models: Final = frozenset(row.model for row in bills[1].rows if row.model is not None)
-            team_id: Final = (
-                resolved.scope.entity_ids[0]
-                if resolver.entity == "team"
-                and resolved.scope.entity_ids is not None
-                and len(resolved.scope.entity_ids) == 1
-                else None
-            )
+            team_ids: Final = resolved.scope.entity_ids if resolver.entity == "team" else None
             automatic_model_aliases: Final = infer_zhipu_model_aliases(
                 zhipu_official_models,
-                _upstream_models_by_public_name(llm_router, team_id=team_id),
+                _upstream_models_by_public_name(llm_router, team_ids=team_ids),
             )
             gateway_model_aliases: Final = MappingProxyType(
                 {
