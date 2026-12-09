@@ -41685,6 +41685,13 @@ export interface components {
              * @description Billing-side apiKey identifier for this LiteLLM deployment. This is not a model API key.
              */
             zhipu_billing_api_key?: string | null;
+            /**
+             * Zhipu Model Aliases
+             * @description Explicit gateway model alias to Zhipu official model code mappings.
+             */
+            zhipu_model_aliases?: {
+                [key: string]: string;
+            };
         };
         /**
          * ProviderBudgetResponse

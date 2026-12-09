@@ -610,6 +610,9 @@ def test_provider_bill_reconciliation_keeps_the_zhipu_identity_secret() -> None:
         {
             "provider_bill_reconciliation": {
                 "zhipu_billing_api_key": "billing-identity",
+                "zhipu_model_aliases": {
+                    " glm-vision-main ": " glm-5v-turbo ",
+                },
             }
         }
     )
@@ -617,4 +620,5 @@ def test_provider_bill_reconciliation_keeps_the_zhipu_identity_secret() -> None:
     assert settings.provider_bill_reconciliation is not None
     assert settings.provider_bill_reconciliation.zhipu_billing_api_key is not None
     assert settings.provider_bill_reconciliation.zhipu_billing_api_key.get_secret_value() == "billing-identity"
+    assert dict(settings.provider_bill_reconciliation.zhipu_model_aliases) == {"glm-vision-main": "glm-5v-turbo"}
     assert "billing-identity" not in repr(settings)

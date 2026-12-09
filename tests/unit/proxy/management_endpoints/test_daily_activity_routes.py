@@ -1331,6 +1331,7 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
                 ("key-pro", "2025-01-01", "deepseek/deepseek-v4-pro", 40.0, 0),
                 ("key-glm", "2025-01-01", "openai/glm-5.3", 30.0, 0),
                 ("key-glm-flash", "2025-01-01", "glm-5.3-flash", 20.0, 0),
+                ("key-glm-vision", "2025-01-01", "glm-vision-main", 12.0, 0),
             ),
         )
     )
@@ -1380,10 +1381,12 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
             ("2025-01-02", "deployment-a", "glm-5.3-flash", 10, 10, 10, "CNY", "SUCCESS", 3),
             ("2025-01-02", "deployment-b", "glm-5.3", 999, 999, 999, "CNY", "SUCCESS", 50),
             ("2025-01-30", "deployment-a", "glm-5.3", 0, 0, 0, "CNY", "SUCCESS", 0),
+            ("2025-01-02", "deployment-a", "glm-5v-turbo", 12, 12, 12, "CNY", "SUCCESS", 4),
         )
     )
     settings: Final = ProviderBillReconciliationSettings(
         zhipu_billing_api_key=SecretStr("deployment-a"),
+        zhipu_model_aliases={"glm-vision-main": "glm-5v-turbo"},
     )
 
     with _daily_activity_client_for(repository, bill_settings=settings) as client:
@@ -1421,6 +1424,7 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
         ("deepseek-v4-pro", 10),
         ("glm-5.3", 20),
         ("glm-5.3-flash", 10),
+        ("glm-5v-turbo", 12),
     )
 
 

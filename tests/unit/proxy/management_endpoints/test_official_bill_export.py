@@ -228,6 +228,22 @@ def test_zhipu_bill_filters_billing_identity_and_aligns_each_model() -> None:
     )
 
 
+def test_zhipu_gateway_alias_maps_to_official_bill_model() -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx((("2025-01-01", "mine", "glm-5v-turbo", "20", "20", "20", "CNY", "已结算", 1),)),
+        billing_identity="mine",
+    )
+
+    rows = align_export_rows(
+        (_export_row(model="glm-vision-main", spend=10),),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+        gateway_model_aliases={"glm-vision-main": "glm-5v-turbo"},
+    )
+
+    assert tuple((row.model, row.spend) for row in rows) == (("glm-5v-turbo", Decimal("20.00")),)
+
+
 def test_zhipu_blank_request_count_is_zero() -> None:
     bill = parse_zhipu_bill(
         _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "1", "1", "1", "CNY", "SUCCESS", None),)),

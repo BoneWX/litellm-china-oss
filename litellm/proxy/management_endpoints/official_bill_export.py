@@ -466,10 +466,22 @@ def _model_targets(bill: NormalizedBill) -> Mapping[str, Decimal]:
     }
 
 
-def _zhipu_gateway_model(model: str | None, official_models: frozenset[str]) -> str | None:
+def _zhipu_gateway_model(
+    model: str | None,
+    official_models: frozenset[str],
+    model_aliases: Mapping[str, str],
+) -> str | None:
     if model is None:
         return None
     normalized: Final = model.strip().casefold()
+    alias_target: Final = model_aliases.get(normalized)
+    if alias_target is not None:
+        mapped_alias: Final = alias_target.casefold()
+        if mapped_alias not in official_models:
+            raise OfficialBillExportError(
+                f"Gateway model {model!r} maps to {alias_target!r}, which is not present in the Zhipu bill"
+            )
+        return mapped_alias
     if normalized in official_models:
         return normalized
     candidates: Final = normalized.split("/")
@@ -483,20 +495,28 @@ def _looks_like_zhipu_model(model: str | None) -> bool:
     return normalized.startswith(("glm-", "zhipu/")) or "/glm-" in normalized
 
 
-def _gateway_model(row: ExportRow, bill: NormalizedBill) -> str | None:
+def _gateway_model(
+    row: ExportRow,
+    bill: NormalizedBill,
+    model_aliases: Mapping[str, str],
+) -> str | None:
     if bill.provider == "deepseek":
         mapped: Final = _deepseek_alias(row.model)
         if mapped is None and row.spend != 0 and row.model is not None and "deepseek" in row.model.casefold():
             raise OfficialBillExportError(f"Gateway model {row.model!r} cannot be mapped to a DeepSeek official model")
         return mapped
     official_models: Final = frozenset(row.model.casefold() for row in bill.rows if row.model is not None)
-    zhipu_mapped: Final = _zhipu_gateway_model(row.model, official_models)
+    zhipu_mapped: Final = _zhipu_gateway_model(row.model, official_models, model_aliases)
     if zhipu_mapped is None and row.spend != 0 and _looks_like_zhipu_model(row.model):
         raise OfficialBillExportError(f"Gateway model {row.model!r} cannot be mapped to a Zhipu official model")
     return zhipu_mapped
 
 
-def _raw_aligned_rows(rows: Sequence[ExportRow], bill: NormalizedBill) -> tuple[_RawAlignedRow, ...]:
+def _raw_aligned_rows(
+    rows: Sequence[ExportRow],
+    bill: NormalizedBill,
+    model_aliases: Mapping[str, str],
+) -> tuple[_RawAlignedRow, ...]:
     return tuple(
         _RawAlignedRow(
             row=row,
@@ -505,7 +525,7 @@ def _raw_aligned_rows(rows: Sequence[ExportRow], bill: NormalizedBill) -> tuple[
             flat_cost=Decimal(str(row.flat_cost)),
         )
         for row in rows
-        if (official_model := _gateway_model(row, bill)) is not None
+        if (official_model := _gateway_model(row, bill, model_aliases)) is not None
     )
 
 
@@ -795,8 +815,12 @@ def align_export_rows(
     export_type: ExportType,
     spend_decimals: int = 2,
     omit_zero_spend: bool = True,
+    gateway_model_aliases: Mapping[str, str] | None = None,
 ) -> tuple[AlignedExportRow, ...]:
-    raw_rows: Final = _raw_aligned_rows(rows, bill)
+    aliases: Final = MappingProxyType(
+        {str(alias).strip().casefold(): str(model).strip() for alias, model in (gateway_model_aliases or {}).items()}
+    )
+    raw_rows: Final = _raw_aligned_rows(rows, bill, aliases)
     grouped: Final = _grouped_aligned_rows(raw_rows, bill=bill, export_type=export_type)
     rounded: Final = _rounded_rows(grouped, bill=bill, export_type=export_type, spend_decimals=spend_decimals)
     visible: Final = _collapse_output_rows(rounded, export_type=export_type)
@@ -812,6 +836,7 @@ def align_export_rows_for_bills(
     export_type: ExportType,
     spend_decimals: int = 2,
     omit_zero_spend: bool = True,
+    gateway_model_aliases: Mapping[str, str] | None = None,
 ) -> tuple[AlignedExportRow, ...]:
     if not bills:
         raise OfficialBillExportError("At least one official bill is required")
@@ -828,6 +853,7 @@ def align_export_rows_for_bills(
             export_type=export_type,
             spend_decimals=spend_decimals,
             omit_zero_spend=False,
+            gateway_model_aliases=gateway_model_aliases,
         )
     )
     keyed: Final = tuple(

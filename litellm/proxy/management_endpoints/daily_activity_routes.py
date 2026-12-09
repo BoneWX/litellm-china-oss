@@ -377,6 +377,10 @@ def _zhipu_billing_api_key(settings: ProviderBillReconciliationSettings | None) 
     return value
 
 
+def _zhipu_model_aliases(settings: ProviderBillReconciliationSettings | None) -> Mapping[str, str]:
+    return settings.zhipu_model_aliases if settings is not None else {}
+
+
 def _validate_bill_range(bill_start: date, bill_end: date, scope_start: str, scope_end: str) -> None:
     if bill_start < date.fromisoformat(scope_start) or bill_end > date.fromisoformat(scope_end):
         raise OfficialBillExportError("All official bill dates must fall within the export date range")
@@ -445,6 +449,7 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
                 export_type=export_type,
                 spend_decimals=spend_decimals,
                 omit_zero_spend=omit_zero_spend,
+                gateway_model_aliases=_zhipu_model_aliases(settings),
             )
             response_body: Final = serialize_export_xlsx(aligned_rows, requested_columns, spend_decimals)
             return Response(

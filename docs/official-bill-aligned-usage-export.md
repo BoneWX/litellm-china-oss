@@ -109,6 +109,7 @@ LiteLLM 不需要知道自己是内网、外网或任何实例名称。每个部
 配置要求：
 
 - 配置字段使用 `zhipu_billing_api_key`，保存当前 LiteLLM 对应的一个识别标识。
+- 配置字段使用 `zhipu_model_aliases`，保存网关模型别名到智谱官方模型编码的显式映射。
 - 导入时只保留 `apiKey` 等于该配置值的账单行。
 - 不属于当前实例的标识直接忽略，不需要知道它属于哪个其他实例。
 - 当前实例没有任何匹配行时，对齐导出失败。
@@ -197,6 +198,8 @@ glm-5.3-flash -> glm-5.3-flash
 ```
 
 智谱不能硬编码为两个模型。对齐逻辑应遍历过滤后账单中出现的官方模型，并对每个模型分别计算校正系数。
+
+如果网关使用了不包含官方模型编码的别名，例如 `glm-vision-main` 实际由 `glm-5v-turbo` 提供，需要在 `zhipu_model_aliases` 中显式配置。存在非零网关花费但无法完成映射时，对齐导出失败。
 
 ## 7. 费用对齐
 
@@ -542,12 +545,15 @@ litellm/proxy/_types.py
 general_settings:
   provider_bill_reconciliation:
     zhipu_billing_api_key: "provider-bill-identity"
+    zhipu_model_aliases:
+      glm-vision-main: "glm-5v-turbo"
 ```
 
 要求：
 
 - 该值不是模型调用密钥。
 - 每个部署只配置自己的一个智谱账单 `apiKey`。
+- 网关别名不含官方模型编码时，通过 `zhipu_model_aliases` 配置映射。
 - 不出现实例角色、内外网或其他实例映射。
 - 未配置时，智谱对齐导出返回明确错误。
 - DeepSeek 当前按上传文件本身过滤，不需要额外账单标识配置。

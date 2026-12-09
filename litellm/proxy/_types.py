@@ -2468,6 +2468,18 @@ class ProviderBillReconciliationSettings(BaseModel):
         None,
         description="Billing-side apiKey identifier for this LiteLLM deployment. This is not a model API key.",
     )
+    zhipu_model_aliases: Mapping[str, str] = Field(
+        default_factory=lambda: MappingProxyType({}),
+        description="Explicit gateway model alias to Zhipu official model code mappings.",
+    )
+
+    @field_validator("zhipu_model_aliases")
+    @classmethod
+    def validate_zhipu_model_aliases(cls, aliases: Mapping[str, str]) -> Mapping[str, str]:
+        normalized: Final = {str(alias).strip(): str(model).strip() for alias, model in aliases.items()}
+        if any(not alias or not model for alias, model in normalized.items()):
+            raise ValueError("zhipu_model_aliases keys and values must be non-empty")
+        return MappingProxyType(normalized)
 
 
 class ConfigGeneralSettings(LiteLLMPydanticObjectBase):
