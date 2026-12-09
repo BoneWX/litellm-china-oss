@@ -37,13 +37,6 @@ _DEEPSEEK_OFFICIAL_MODELS: Final = frozenset((_DEEPSEEK_FLASH, _DEEPSEEK_PRO))
 _SIMPLE_PROVIDER_PREFIXES: Final = frozenset(
     ("openai", "deepseek", "anthropic", "claude", "zhipu", "zhipuai", "bigmodel", "openrouter", "azure")
 )
-_DEEPSEEK_ALIASES: Final[Mapping[str, str]] = {
-    "deepseek-flash": _DEEPSEEK_FLASH,
-    "deepseek-v4-flash-vision-exp": _DEEPSEEK_FLASH,
-    "claude-deepseek-flash": _DEEPSEEK_FLASH,
-    "claude-deepseek-v4-flash-vision-exp": _DEEPSEEK_FLASH,
-    "deepseek-v4-pro": _DEEPSEEK_PRO,
-}
 
 _DEEPSEEK_REQUIRED_COLUMNS: Final = frozenset(
     (
@@ -222,13 +215,38 @@ def _deepseek_alias(model: str | None) -> str | None:
     if model is None:
         return None
     normalized: Final = model.strip().casefold()
-    mapped: Final = _DEEPSEEK_ALIASES.get(normalized)
-    if mapped is not None:
-        return mapped
     prefix, separator, remainder = normalized.partition("/")
     if separator and prefix in _SIMPLE_PROVIDER_PREFIXES:
         return _deepseek_alias(remainder)
-    return None
+    candidates: Final = frozenset(re.findall(r"[a-z0-9]+", normalized))
+    matches: Final = frozenset(
+        official
+        for official in _DEEPSEEK_OFFICIAL_MODELS
+        if frozenset(re.findall(r"[a-z0-9]+", official)).issubset(candidates)
+    )
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
+def infer_deepseek_model_aliases(
+    upstream_models_by_public_name: Mapping[str, Sequence[str]],
+) -> Mapping[str, str]:
+    def infer(public_name: str, upstream_models: Sequence[str]) -> tuple[str, str] | None:
+        matches: Final = frozenset(
+            mapped
+            for upstream in upstream_models
+            if (mapped := _deepseek_alias(upstream)) is not None
+        )
+        if len(matches) != 1:
+            return None
+        return public_name, next(iter(matches))
+
+    return MappingProxyType(
+        {
+            public_name: inferred[1]
+            for public_name, upstream_models in upstream_models_by_public_name.items()
+            if (inferred := infer(public_name, upstream_models)) is not None
+        }
+    )
 
 
 def _deepseek_row(raw: Mapping[str | None, str | None], *, row_number: int) -> NormalizedBillRow:
@@ -542,18 +560,33 @@ def _looks_like_zhipu_model(model: str | None) -> bool:
     return normalized.startswith(("glm-", "zhipu/")) or "/glm-" in normalized
 
 
+def _deepseek_gateway_model(model: str | None, model_aliases: Mapping[str, str]) -> str | None:
+    if model is None:
+        return None
+    alias_target: Final = model_aliases.get(model.strip().casefold())
+    if alias_target is not None:
+        mapped_alias: Final = alias_target.casefold()
+        if mapped_alias not in _DEEPSEEK_OFFICIAL_MODELS:
+            raise OfficialBillExportError(
+                f"Gateway model {model!r} maps to {alias_target!r}, which is not a DeepSeek official model"
+            )
+        return mapped_alias
+    return _deepseek_alias(model)
+
+
 def _gateway_model(
     row: ExportRow,
     bill: NormalizedBill,
-    model_aliases: Mapping[str, str],
+    zhipu_model_aliases: Mapping[str, str],
+    deepseek_model_aliases: Mapping[str, str],
 ) -> str | None:
     if bill.provider == "deepseek":
-        mapped: Final = _deepseek_alias(row.model)
+        mapped: Final = _deepseek_gateway_model(row.model, deepseek_model_aliases)
         if mapped is None and row.spend != 0 and row.model is not None and "deepseek" in row.model.casefold():
             raise OfficialBillExportError(f"Gateway model {row.model!r} cannot be mapped to a DeepSeek official model")
         return mapped
     official_models: Final = frozenset(row.model.casefold() for row in bill.rows if row.model is not None)
-    zhipu_mapped: Final = _zhipu_gateway_model(row.model, official_models, model_aliases)
+    zhipu_mapped: Final = _zhipu_gateway_model(row.model, official_models, zhipu_model_aliases)
     if zhipu_mapped is None and row.spend != 0 and _looks_like_zhipu_model(row.model):
         raise OfficialBillExportError(f"Gateway model {row.model!r} cannot be mapped to a Zhipu official model")
     return zhipu_mapped
@@ -562,7 +595,8 @@ def _gateway_model(
 def _raw_aligned_rows(
     rows: Sequence[ExportRow],
     bill: NormalizedBill,
-    model_aliases: Mapping[str, str],
+    zhipu_model_aliases: Mapping[str, str],
+    deepseek_model_aliases: Mapping[str, str],
 ) -> tuple[_RawAlignedRow, ...]:
     return tuple(
         _RawAlignedRow(
@@ -572,7 +606,7 @@ def _raw_aligned_rows(
             flat_cost=Decimal(str(row.flat_cost)),
         )
         for row in rows
-        if (official_model := _gateway_model(row, bill, model_aliases)) is not None
+        if (official_model := _gateway_model(row, bill, zhipu_model_aliases, deepseek_model_aliases)) is not None
     )
 
 
@@ -890,11 +924,15 @@ def align_export_rows(
     spend_decimals: int = 2,
     omit_zero_spend: bool = True,
     gateway_model_aliases: Mapping[str, str] | None = None,
+    deepseek_model_aliases: Mapping[str, str] | None = None,
 ) -> tuple[AlignedExportRow, ...]:
-    aliases: Final = MappingProxyType(
+    zhipu_aliases: Final = MappingProxyType(
         {str(alias).strip().casefold(): str(model).strip() for alias, model in (gateway_model_aliases or {}).items()}
     )
-    raw_rows: Final = _raw_aligned_rows(rows, bill, aliases)
+    deepseek_aliases: Final = MappingProxyType(
+        {str(alias).strip().casefold(): str(model).strip() for alias, model in (deepseek_model_aliases or {}).items()}
+    )
+    raw_rows: Final = _raw_aligned_rows(rows, bill, zhipu_aliases, deepseek_aliases)
     grouped: Final = _grouped_aligned_rows(raw_rows, bill=bill, export_type=export_type)
     rounded: Final = _rounded_rows(grouped, bill=bill, export_type=export_type, spend_decimals=spend_decimals)
     visible: Final = _collapse_output_rows(rounded, export_type=export_type)
@@ -911,6 +949,7 @@ def align_export_rows_for_bills(
     spend_decimals: int = 2,
     omit_zero_spend: bool = True,
     gateway_model_aliases: Mapping[str, str] | None = None,
+    deepseek_model_aliases: Mapping[str, str] | None = None,
 ) -> tuple[AlignedExportRow, ...]:
     if not bills:
         raise OfficialBillExportError("At least one official bill is required")
@@ -928,6 +967,7 @@ def align_export_rows_for_bills(
             spend_decimals=spend_decimals,
             omit_zero_spend=False,
             gateway_model_aliases=gateway_model_aliases,
+            deepseek_model_aliases=deepseek_model_aliases,
         )
     )
     keyed: Final = tuple(

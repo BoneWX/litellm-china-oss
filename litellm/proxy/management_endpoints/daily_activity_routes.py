@@ -48,6 +48,7 @@ from litellm.proxy.management_endpoints.official_bill_export import (
     OfficialBillExportError,
     align_export_rows_for_bills,
     export_row_values,
+    infer_deepseek_model_aliases,
     infer_zhipu_model_aliases,
     parse_deepseek_bill,
     parse_zhipu_bill,
@@ -517,13 +518,17 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
             )
             zhipu_official_models: Final = frozenset(row.model for row in bills[1].rows if row.model is not None)
             team_ids: Final = resolved.scope.entity_ids if resolver.entity == "team" else None
-            automatic_model_aliases: Final = infer_zhipu_model_aliases(
+            upstream_models_by_public_name: Final = _upstream_models_by_public_name(llm_router, team_ids=team_ids)
+            automatic_zhipu_model_aliases: Final = infer_zhipu_model_aliases(
                 zhipu_official_models,
-                _upstream_models_by_public_name(llm_router, team_ids=team_ids),
+                upstream_models_by_public_name,
             )
-            gateway_model_aliases: Final = MappingProxyType(
+            automatic_deepseek_model_aliases: Final = infer_deepseek_model_aliases(
+                upstream_models_by_public_name
+            )
+            zhipu_model_aliases: Final = MappingProxyType(
                 {
-                    **automatic_model_aliases,
+                    **automatic_zhipu_model_aliases,
                     **_configured_zhipu_model_aliases(settings),
                 }
             )
@@ -550,7 +555,8 @@ def _register_official_bill_export_route(router: APIRouter, resolver: EntityScop
                 export_type=export_type,
                 spend_decimals=spend_decimals,
                 omit_zero_spend=omit_zero_spend,
-                gateway_model_aliases=gateway_model_aliases,
+                gateway_model_aliases=zhipu_model_aliases,
+                deepseek_model_aliases=automatic_deepseek_model_aliases,
             )
             response_body: Final = serialize_export_xlsx(aligned_rows, requested_columns, spend_decimals)
             return Response(

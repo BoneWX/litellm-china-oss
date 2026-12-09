@@ -162,20 +162,22 @@ DeepSeek 官方账单只有两个模型。网关导出的模型字符串可能�
 | `deepseek-flash` | 所有实际由 DeepSeek Flash 提供的模型别名 |
 | `deepseek-v4-pro` | 所有实际由 DeepSeek V4 Pro 提供的模型别名 |
 
-第一版至少覆盖以下映射：
+对齐导出从 Router 读取公开模型名和实际 LiteLLM Model Name，去除 Provider 前缀后，按官方模型名称中的语义片段唯一匹配。这样新增模型别名不需要修改代码中的精确别名表。
 
-- `openai/deepseek-flash` 归并为 `deepseek-flash`
+DeepSeek 已通知新调用应使用 `deepseek-flash`。旧模型名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 仍可调用，但请求由 DeepSeek-V4.1-Flash-1017 提供服务并按 Flash 价格计费，因此这些旧模型名都归并为账单模型 `deepseek-flash`。
+
+例如：
+
 - `deepseek/deepseek-flash` 归并为 `deepseek-flash`
-- `anthropic/deepseek-flash` 归并为 `deepseek-flash`
-- `deepseek-v4-flash-vision-exp` 归并为 `deepseek-flash`
+- `deepseek/deepseek-v4-flash` 归并为 `deepseek-flash`
 - `deepseek/deepseek-v4-flash-vision-exp` 归并为 `deepseek-flash`
-- `claude-deepseek-flash` 归并为 `deepseek-flash`
-- `claude-deepseek-v4-flash-vision-exp` 归并为 `deepseek-flash`
-- `deepseek-v4-pro` 和 `deepseek/deepseek-v4-pro` 归并为 `deepseek-v4-pro`
+- `deepseek/deepseek-v4-pro` 归并为 `deepseek-v4-pro`
 
 对齐模式只导出这两个官方模型。非 DeepSeek 模型不参与 DeepSeek 官方账单对齐。
 
 当同一个团队、日期、用户或 Key 下存在多个网关模型别名时，按官方模型归并成一行，先汇总原始花费，再应用费用校正。
+
+Router 中的公开模型名如果同时解析到两个官方模型，则视为歧义并停止导出，避免把 Flash 和 Pro 费用错误合并。
 
 出现无法归并到这两个模型的 DeepSeek 费用时，本次导出失败并返回明确错误，不能静默忽略费用。
 
