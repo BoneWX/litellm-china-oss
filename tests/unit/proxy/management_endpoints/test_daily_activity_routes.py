@@ -1444,7 +1444,7 @@ def test_official_bill_route_infers_team_scoped_public_model_for_all_team_export
             "team-a",
             (
                 ("key-flash", "2025-01-01", "openai/deepseek-flash", 4.0, 0),
-                ("key-glm", "2025-01-01", "claude-glm-5.4", 6.0, 0),
+                ("key-glm", "2025-01-01", "claude-glm-5.2-agent", 6.0, 0),
             ),
         )
     )
@@ -1473,12 +1473,12 @@ def test_official_bill_route_infers_team_scoped_public_model_for_all_team_export
     llm_router: Final = Router(
         model_list=[
             {
-                "model_name": "internal-glm-5.4",
+                "model_name": "internal-glm-5.2-agent",
                 "litellm_params": {"model": "anthropic/glm-5.2", "api_key": "sk-test"},
                 "model_info": {
-                    "id": "team-glm-5.4",
+                    "id": "team-glm-5.2-agent",
                     "team_id": "team-a",
-                    "team_public_model_name": "claude-glm-5.4",
+                    "team_public_model_name": "claude-glm-5.2-agent",
                 },
             }
         ]

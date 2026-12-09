@@ -411,17 +411,31 @@ def _deployment_route_contexts(
     )
 
 
+def _resolved_models_for_team(
+    llm_router: Router,
+    *,
+    public_name: str,
+    team_id: str | None,
+) -> tuple[str, ...]:
+    registry: Final = llm_router.registry()
+    return tuple(
+        dict.fromkeys(
+            chain(
+                registry.names(public_name, kind="litellm_models", team_id=team_id),
+                registry.names(public_name, kind="litellm_base_models", team_id=team_id),
+            )
+        )
+    )
+
+
 def _resolved_upstream_models(
     llm_router: Router,
     *,
     public_name: str,
     team_ids: Sequence[str | None],
 ) -> tuple[str, ...]:
-    registry: Final = llm_router.registry()
     resolved: Final = tuple(
-        registry.names(public_name, kind="litellm_base_models", team_id=team_id)
-        or registry.names(public_name, kind="litellm_models", team_id=team_id)
-        for team_id in team_ids
+        _resolved_models_for_team(llm_router, public_name=public_name, team_id=team_id) for team_id in team_ids
     )
     return tuple(dict.fromkeys(chain.from_iterable(resolved)))
 

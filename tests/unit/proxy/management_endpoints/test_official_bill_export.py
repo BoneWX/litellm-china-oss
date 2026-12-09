@@ -264,6 +264,23 @@ def test_zhipu_aliases_are_inferred_from_router_public_and_upstream_models() -> 
     }
 
 
+def test_zhipu_aliases_follow_router_models_instead_of_name_similarity() -> None:
+    aliases = infer_zhipu_model_aliases(
+        frozenset(("glm-5.2", "glm-5.4")),
+        MappingProxyType(
+            {
+                "claude-glm-5.2-agent": ("anthropic/glm-5.2",),
+                "claude-glm-5.4": ("bigmodel/glm-5.4",),
+            }
+        ),
+    )
+
+    assert dict(aliases) == {
+        "claude-glm-5.2-agent": "glm-5.2",
+        "claude-glm-5.4": "glm-5.4",
+    }
+
+
 def test_zhipu_blank_request_count_is_zero() -> None:
     bill = parse_zhipu_bill(
         _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "1", "1", "1", "CNY", "SUCCESS", None),)),
