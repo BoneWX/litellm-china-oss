@@ -381,6 +381,62 @@ def test_official_spend_without_gateway_rows_fails() -> None:
         )
 
 
+def test_official_spend_without_gateway_cost_allocates_by_tokens() -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "10", "10", "10", "CNY", "SUCCESS", 4),)),
+        billing_identity="mine",
+    )
+
+    rows = align_export_rows(
+        (
+            _export_row(entity_id="team-a", model="glm-a", spend=0, prompt_tokens=10, completion_tokens=0, api_requests=1),
+            _export_row(entity_id="team-b", model="glm-a", spend=0, prompt_tokens=30, completion_tokens=0, api_requests=3),
+        ),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+    )
+
+    assert tuple((row.entity_id, row.spend, row.prompt_tokens, row.api_requests) for row in rows) == (
+        ("team-a", Decimal("2.50"), 10, 1),
+        ("team-b", Decimal("7.50"), 30, 3),
+    )
+
+
+def test_official_spend_without_gateway_cost_or_tokens_allocates_by_requests() -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "10", "10", "10", "CNY", "SUCCESS", 5),)),
+        billing_identity="mine",
+    )
+
+    rows = align_export_rows(
+        (
+            _export_row(entity_id="team-a", model="glm-a", spend=0, prompt_tokens=0, completion_tokens=0, api_requests=1),
+            _export_row(entity_id="team-b", model="glm-a", spend=0, prompt_tokens=0, completion_tokens=0, api_requests=4),
+        ),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+    )
+
+    assert tuple((row.entity_id, row.spend, row.api_requests) for row in rows) == (
+        ("team-a", Decimal("2.00"), 1),
+        ("team-b", Decimal("8.00"), 4),
+    )
+
+
+def test_official_spend_without_gateway_activity_fails() -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx((("2025-01-01", "mine", "glm-a", "10", "10", "10", "CNY", "SUCCESS", 1),)),
+        billing_identity="mine",
+    )
+
+    with pytest.raises(OfficialBillExportError, match="no matching spend, tokens, or requests"):
+        align_export_rows(
+            (_export_row(model="glm-a", spend=0, prompt_tokens=0, completion_tokens=0, api_requests=0),),
+            bill,
+            export_type=ExportType.DAILY_WITH_MODELS,
+        )
+
+
 def test_malformed_deepseek_number_reports_one_based_row_number() -> None:
     with pytest.raises(OfficialBillExportError, match="Row 2: amount"):
         parse_deepseek_bill(

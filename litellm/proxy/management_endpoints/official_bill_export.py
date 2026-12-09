@@ -145,6 +145,28 @@ class _GroupedAlignedRow:
     flat_cost: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class _ModelAllocation:
+    target: Decimal
+    gateway_spend: Decimal
+    gateway_tokens: int
+    gateway_requests: int
+
+    def spend_for(self, row: _GroupedAlignedRow) -> Decimal:
+        if self.target == 0:
+            return _ZERO
+        if self.gateway_spend > 0:
+            return row.spend * self.target / self.gateway_spend
+        row_tokens: Final = row.row.prompt_tokens + row.row.completion_tokens
+        if self.gateway_tokens > 0:
+            return self.target * Decimal(row_tokens) / Decimal(self.gateway_tokens)
+        if self.gateway_requests > 0:
+            return self.target * Decimal(row.row.api_requests) / Decimal(self.gateway_requests)
+        raise OfficialBillExportError(
+            f"Official bill has {row.official_model} spend but the gateway has no matching spend, tokens, or requests"
+        )
+
+
 def _checked_size(data: bytes) -> None:
     if not data:
         raise OfficialBillExportError("The uploaded bill file is empty")
@@ -554,17 +576,28 @@ def _raw_aligned_rows(
     )
 
 
-def _factor_for_model(
+def _model_allocation(
     model: str,
     *,
     targets: Mapping[str, Decimal],
     gateway_costs: Mapping[str, Decimal],
-) -> Decimal:
+    gateway_tokens: Mapping[str, int],
+    gateway_requests: Mapping[str, int],
+) -> _ModelAllocation:
     target: Final = targets.get(model, _ZERO)
     gateway_cost: Final = gateway_costs.get(model, _ZERO)
-    if target > 0 and gateway_cost == 0:
-        raise OfficialBillExportError(f"Official bill has {model} spend but the gateway has no matching spend")
-    return target / gateway_cost if gateway_cost > 0 else _ZERO
+    token_count: Final = gateway_tokens.get(model, 0)
+    request_count: Final = gateway_requests.get(model, 0)
+    if target > 0 and gateway_cost <= 0 and token_count == 0 and request_count == 0:
+        raise OfficialBillExportError(
+            f"Official bill has {model} spend but the gateway has no matching spend, tokens, or requests"
+        )
+    return _ModelAllocation(
+        target=target,
+        gateway_spend=gateway_cost,
+        gateway_tokens=token_count,
+        gateway_requests=request_count,
+    )
 
 
 def _visible_group_key(row: ExportRow, official_model: str, export_type: ExportType) -> tuple[str, ...]:
@@ -616,8 +649,24 @@ def _grouped_aligned_rows(
     gateway_costs: Final = {
         model: sum((row.spend for row in raw_rows if row.official_model == model), _ZERO) for model in targets
     }
-    factors: Final = {
-        model: _factor_for_model(model, targets=targets, gateway_costs=gateway_costs) for model in targets
+    gateway_tokens: Final = {
+        model: sum(
+            row.row.prompt_tokens + row.row.completion_tokens for row in raw_rows if row.official_model == model
+        )
+        for model in targets
+    }
+    gateway_requests: Final = {
+        model: sum(row.row.api_requests for row in raw_rows if row.official_model == model) for model in targets
+    }
+    allocations: Final = {
+        model: _model_allocation(
+            model,
+            targets=targets,
+            gateway_costs=gateway_costs,
+            gateway_tokens=gateway_tokens,
+            gateway_requests=gateway_requests,
+        )
+        for model in targets
     }
     keyed: Final = tuple(
         sorted(
@@ -638,7 +687,7 @@ def _grouped_aligned_rows(
         _GroupedAlignedRow(
             row=row.row,
             official_model=row.official_model,
-            spend=row.spend * factors[row.official_model],
+            spend=allocations[row.official_model].spend_for(row),
             flat_cost=row.flat_cost,
         )
         for row in grouped
