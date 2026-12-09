@@ -1437,6 +1437,81 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
     )
 
 
+def test_official_bill_route_infers_team_scoped_public_model_for_all_team_export() -> None:
+    repository: Final = _FakeRepository(
+        _activity_for_entity(
+            DailyActivityTable.TEAM,
+            "team-a",
+            (
+                ("key-flash", "2025-01-01", "openai/deepseek-flash", 4.0, 0),
+                ("key-glm", "2025-01-01", "claude-glm-5.4", 6.0, 0),
+            ),
+        )
+    )
+    deepseek_bill: Final = _deepseek_bill_csv(
+        (
+            (
+                "account",
+                "2025-01-01T00:00:00+08:00",
+                "2025-01-01T23:59:59+08:00",
+                "deepseek-flash",
+                "flash",
+                "account-a",
+                "sk-***",
+                "input_cache_miss_tokens",
+                "1",
+                "8",
+            ),
+        )
+    )
+    zhipu_bill: Final = _zhipu_bill_xlsx(
+        (("2025-01-01", "deployment-a", "glm-5.2", 20, 20, 20, "CNY", "SUCCESS", 1),)
+    )
+    settings: Final = ProviderBillReconciliationSettings(
+        zhipu_billing_api_key=SecretStr("deployment-a"),
+    )
+    llm_router: Final = Router(
+        model_list=[
+            {
+                "model_name": "internal-glm-5.4",
+                "litellm_params": {"model": "anthropic/glm-5.2", "api_key": "sk-test"},
+                "model_info": {
+                    "id": "team-glm-5.4",
+                    "team_id": "team-a",
+                    "team_public_model_name": "claude-glm-5.4",
+                },
+            }
+        ]
+    )
+
+    with _daily_activity_client_for(repository, bill_settings=settings, llm_router=llm_router) as client:
+        response: Final = client.post(
+            "/team/daily/activity/export/official-bill-aligned",
+            params={"start_date": "2025-01-01", "end_date": "2025-01-02"},
+            data={
+                "export_type": ExportType.DAILY_WITH_MODELS.value,
+                "format": "xlsx",
+                "columns": ["model", "spend"],
+            },
+            files={
+                "deepseek_file": ("deepseek.csv", deepseek_bill, "text/csv"),
+                "zhipu_file": (
+                    "zhipu.xlsx",
+                    zhipu_bill,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ),
+            },
+        )
+
+    assert response.status_code == 200, response.text
+    workbook: Final = load_workbook(io.BytesIO(response.content), data_only=True, read_only=True)
+    sheet: Final = workbook.active
+    assert sheet is not None
+    records: Final = tuple(tuple(cell for cell in row) for row in sheet.iter_rows(min_row=2, values_only=True))
+    workbook.close()
+    assert records == (("deepseek-flash", 8), ("glm-5.2", 20))
+
+
 def test_official_bill_route_rejects_a_mismatched_date_range() -> None:
     repository: Final = _FakeRepository(_seeded_activity())
     deepseek_bill: Final = _deepseek_bill_csv(
