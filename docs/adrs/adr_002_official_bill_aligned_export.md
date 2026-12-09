@@ -26,7 +26,7 @@ We rejected recomputing provider prices from token counts because the uploaded b
 
 Finance can reproduce the provider total while preserving gateway attribution within each official model. The export depends on the uploaded bills representing the selected date range and on configured billing identities for providers that share one bill across deployments. Provider files may omit natural days with no billed activity, so their row dates only need to fall within the export range.
 
-The export reads the current Router registry to map public model names to their underlying provider model codes. An explicit alias map remains available as an override when one public name resolves to multiple official bill models. This keeps deployment-specific naming out of shared billing logic.
+The export reads the current Router registry to map public model names to their underlying provider model codes for both providers. DeepSeek legacy Flash names remain callable and are billed as Flash by the provider, so they resolve to the same official Flash target. An explicit Zhipu alias map remains available as an override when one public name resolves to multiple official bill models. This keeps deployment-specific naming out of shared billing logic.
 
 Historical logs can contain provider models whose request and token metrics were recorded while spend stayed at zero because pricing was unavailable at request time. Token or request fallback makes those rows visible in the financial export without mutating the source records.
 

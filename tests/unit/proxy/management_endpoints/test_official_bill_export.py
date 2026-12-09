@@ -10,6 +10,7 @@ from litellm.proxy.management_endpoints.official_bill_export import (
     OfficialBillExportError,
     align_export_rows,
     align_export_rows_for_bills,
+    infer_deepseek_model_aliases,
     infer_zhipu_model_aliases,
     parse_deepseek_bill,
     parse_zhipu_bill,
@@ -228,6 +229,85 @@ def test_zhipu_bill_filters_billing_identity_and_aligns_each_model() -> None:
         ("team-b", "glm-a", Decimal("9.00")),
         ("team-b", "glm-b", Decimal("6.00")),
     )
+
+
+def test_deepseek_v4_flash_gateway_model_maps_to_the_official_flash_model() -> None:
+    bill = parse_deepseek_bill(
+        _deepseek_csv(
+            (
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account",
+                    "sk-***",
+                    "output_tokens",
+                    "1",
+                    "10",
+                ),
+            )
+        )
+    )
+
+    rows = align_export_rows(
+        (_export_row(model="deepseek/deepseek-v4-flash", spend=7, api_requests=2),),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+    )
+
+    assert tuple((row.model, row.spend, row.api_requests) for row in rows) == (
+        ("deepseek-flash", Decimal("10.00"), 2),
+    )
+
+
+def test_deepseek_aliases_are_inferred_from_router_upstream_models() -> None:
+    aliases = infer_deepseek_model_aliases(
+        MappingProxyType(
+            {
+                "claude-sonnet": ("deepseek/deepseek-v4-flash",),
+                "claude-pro-main": ("deepseek/deepseek-v4-pro",),
+                "ambiguous": ("deepseek/deepseek-v4-flash", "deepseek/deepseek-v4-pro"),
+                "unrelated": ("openai/gpt-4.1",),
+            }
+        )
+    )
+
+    assert dict(aliases) == {
+        "claude-sonnet": "deepseek-flash",
+        "claude-pro-main": "deepseek-v4-pro",
+    }
+
+
+def test_deepseek_router_alias_maps_a_public_gateway_name_to_flash() -> None:
+    bill = parse_deepseek_bill(
+        _deepseek_csv(
+            (
+                (
+                    "user",
+                    "2025-01-01T00:00:00+08:00",
+                    "2025-01-01T23:59:59+08:00",
+                    "deepseek-flash",
+                    "flash",
+                    "account",
+                    "sk-***",
+                    "output_tokens",
+                    "1",
+                    "10",
+                ),
+            )
+        )
+    )
+
+    rows = align_export_rows(
+        (_export_row(model="claude-sonnet", spend=7),),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+        deepseek_model_aliases={"claude-sonnet": "deepseek-flash"},
+    )
+
+    assert tuple((row.model, row.spend) for row in rows) == (("deepseek-flash", Decimal("10.00")),)
 
 
 def test_zhipu_gateway_alias_maps_to_official_bill_model() -> None:

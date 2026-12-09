@@ -1329,7 +1329,7 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
             DailyActivityTable.TEAM,
             "team-a",
             (
-                ("key-flash", "2025-01-01", "openai/deepseek-flash", 60.0, 0),
+                ("key-flash", "2025-01-01", "claude-deepseek-primary", 60.0, 0),
                 ("key-pro", "2025-01-01", "deepseek/deepseek-v4-pro", 40.0, 0),
                 ("key-glm", "2025-01-01", "openai/glm-5.3", 30.0, 0),
                 ("key-glm-flash", "2025-01-01", "glm-5.3-flash", 20.0, 0),
@@ -1391,6 +1391,10 @@ def test_official_bill_route_merges_both_providers_into_one_xlsx() -> None:
     )
     llm_router: Final = Router(
         model_list=[
+            {
+                "model_name": "claude-deepseek-primary",
+                "litellm_params": {"model": "deepseek/deepseek-v4-flash", "api_key": "sk-test"},
+            },
             {
                 "model_name": "claude-glm-vision-main",
                 "litellm_params": {"model": "anthropic/glm-5v-turbo", "api_key": "sk-test"},
