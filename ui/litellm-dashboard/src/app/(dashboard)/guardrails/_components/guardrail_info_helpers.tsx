@@ -33,29 +33,58 @@ import wingbackLogo from "../../../../../public/assets/logos/wingback.png";
 import xecguardLogo from "../../../../../public/assets/logos/xecguard.svg";
 import zscalerLogo from "../../../../../public/assets/logos/zscaler.svg";
 
-// Legacy enum - keeping for backward compatibility
 export enum GuardrailProviders {
-  PresidioPII = "Presidio PII",
-  Bedrock = "Bedrock Guardrail",
-  Lakera = "Lakera",
+  LitellmContentFilter = "LiteLLM Content Filter",
+  DecisionModel = "Decision Model",
+  ToolPermission = "Tool Permission Guardrail",
+  BlockCodeExecution = "Block Code Execution",
+  CodeAudit = "Code Audit",
+  SecretRedaction = "Secret Redaction",
+  LlmAsAJudge = "LiteLLM LLM as a Judge",
+  GenericGuardrailApi = "Generic Guardrail API",
 }
+
+export const PRODUCT_GUARDRAIL_PROVIDER_KEYS = new Set([
+  "block_code_execution",
+  "code_audit",
+  "custom_code",
+  "decision_model",
+  "generic_guardrail_api",
+  "hide-secrets",
+  "litellm_content_filter",
+  "llm_as_a_judge",
+  "mcp_end_user_permission",
+  "mcp_jwt_signer",
+  "mcp_security",
+  "secret_redaction",
+  "tool_permission",
+  "tool_policy",
+  "unified_guardrail",
+]);
+
+const isProductGuardrailProvider = (providerKey: string) =>
+  PRODUCT_GUARDRAIL_PROVIDER_KEYS.has(providerKey) || providerKey.includes(".");
+
+const hasProviderConfig = (
+  providerKey: string,
+  value: unknown,
+): value is Record<string, unknown> & { ui_friendly_name: string } => {
+  if (!isProductGuardrailProvider(providerKey) || value === null || typeof value !== "object") {
+    return false;
+  }
+  return "ui_friendly_name" in value && typeof value.ui_friendly_name === "string";
+};
 
 // Dynamic guardrail providers object - populated from API response
 export let DynamicGuardrailProviders: Record<string, string> = {};
 
 // Function to populate dynamic providers from API response
-export const populateGuardrailProviders = (providerParamsResponse: Record<string, any>) => {
-  const providers: Record<string, string> = {};
-
-  // Legacy hardcoded providers for backward compatibility
-  providers.PresidioPII = "Presidio PII";
-  providers.Bedrock = "Bedrock Guardrail";
-  providers.Lakera = "Lakera";
-  providers.LlmAsAJudge = "LiteLLM LLM as a Judge";
+export const populateGuardrailProviders = (providerParamsResponse: Record<string, unknown>) => {
+  const providers: Record<string, string> = { ...GuardrailProviders };
 
   // Add dynamic providers from API response
   Object.entries(providerParamsResponse).forEach(([key, value]) => {
-    if (value && typeof value === "object" && "ui_friendly_name" in value) {
+    if (hasProviderConfig(key, value)) {
       // Create a key from the provider name (camelCase)
       const providerKey = key
         .split("_")
@@ -104,10 +133,10 @@ export const guardrail_provider_search_aliases: Record<string, string[]> = {
 };
 
 // Function to populate provider map from API response - updates the original map
-export const populateGuardrailProviderMap = (providerParamsResponse: Record<string, any>) => {
+export const populateGuardrailProviderMap = (providerParamsResponse: Record<string, unknown>) => {
   // Add dynamic providers from API response directly to the main map
   Object.entries(providerParamsResponse).forEach(([key, value]) => {
-    if (value && typeof value === "object" && "ui_friendly_name" in value) {
+    if (hasProviderConfig(key, value)) {
       // Create a key from the provider name (camelCase)
       const providerKey = key
         .split("_")

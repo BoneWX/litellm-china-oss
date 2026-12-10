@@ -38,15 +38,14 @@ describe("guardrail_info_helpers", () => {
     Object.keys(DynamicGuardrailProviders).forEach((key) => delete DynamicGuardrailProviders[key]);
     // Remove any dynamically added keys from guardrail_provider_map
     const staticKeys = new Set([
-      "PresidioPII",
-      "Bedrock",
-      "Lakera",
-      "Xecguard",
       "LitellmContentFilter",
+      "DecisionModel",
       "ToolPermission",
       "BlockCodeExecution",
       "CodeAudit",
       "SecretRedaction",
+      "LlmAsAJudge",
+      "GenericGuardrailApi",
     ]);
     Object.keys(guardrail_provider_map).forEach((key) => {
       if (!staticKeys.has(key)) delete guardrail_provider_map[key];
@@ -54,8 +53,12 @@ describe("guardrail_info_helpers", () => {
   });
 
   describe("populateGuardrailProviders", () => {
-    it("should populate dynamic providers from API response while preserving legacy providers", () => {
+    it("should keep product providers and reject partner providers from the API response", () => {
       const apiResponse = {
+        decision_model: {
+          ui_friendly_name: "Decision Model",
+          some_param: { required: true },
+        },
         zscaler_ai_guard: {
           ui_friendly_name: "Zscaler AI Guard",
           some_param: { required: true },
@@ -67,61 +70,55 @@ describe("guardrail_info_helpers", () => {
 
       const result = populateGuardrailProviders(apiResponse);
 
-      // Legacy providers preserved
-      expect(result.PresidioPII).toBe("Presidio PII");
-      expect(result.Bedrock).toBe("Bedrock Guardrail");
-      expect(result.Lakera).toBe("Lakera");
-
-      // Dynamic providers added with PascalCase keys
-      expect(result.ZscalerAiGuard).toBe("Zscaler AI Guard");
-      expect(result.AporiaAi).toBe("Aporia AI");
-
-      // Should also update the module-level DynamicGuardrailProviders
+      expect(result.DecisionModel).toBe("Decision Model");
+      expect(result.PresidioPII).toBeUndefined();
+      expect(result.Bedrock).toBeUndefined();
+      expect(result.Lakera).toBeUndefined();
+      expect(result.ZscalerAiGuard).toBeUndefined();
+      expect(result.AporiaAi).toBeUndefined();
       expect(DynamicGuardrailProviders).toEqual(result);
     });
 
     it("should skip entries without ui_friendly_name", () => {
       const apiResponse = {
-        valid_provider: { ui_friendly_name: "Valid Provider" },
+        decision_model: { ui_friendly_name: "Decision Model" },
         invalid_provider: { some_field: "no ui_friendly_name" },
         string_value: "not an object",
       };
 
       const result = populateGuardrailProviders(apiResponse);
 
-      expect(result.ValidProvider).toBe("Valid Provider");
+      expect(result.DecisionModel).toBe("Decision Model");
       expect(result.InvalidProvider).toBeUndefined();
       expect(result.StringValue).toBeUndefined();
     });
   });
 
   describe("getGuardrailProviders", () => {
-    it("should return legacy GuardrailProviders enum when no dynamic providers are populated", () => {
+    it("should return product GuardrailProviders when no dynamic providers are populated", () => {
       const result = getGuardrailProviders();
 
       expect(result).toEqual(GuardrailProviders);
-      expect(result).toHaveProperty("PresidioPII", "Presidio PII");
+      expect(result).toHaveProperty("DecisionModel", "Decision Model");
+      expect(result).not.toHaveProperty("PresidioPII");
     });
 
     it("should return dynamic providers when populated", () => {
       populateGuardrailProviders({
-        custom_guardrail: { ui_friendly_name: "Custom Guardrail" },
+        block_code_execution: { ui_friendly_name: "Block Code Execution" },
       });
 
       const result = getGuardrailProviders();
 
-      // Returns dynamic (which includes legacy + custom)
-      expect(result.CustomGuardrail).toBe("Custom Guardrail");
-      expect(result.PresidioPII).toBe("Presidio PII");
+      expect(result.BlockCodeExecution).toBe("Block Code Execution");
+      expect(result.DecisionModel).toBe("Decision Model");
+      expect(result.PresidioPII).toBeUndefined();
     });
   });
 
   describe("shouldRenderPIIConfigSettings", () => {
-    it("should return true for PresidioPII provider key", () => {
-      expect(shouldRenderPIIConfigSettings("PresidioPII")).toBe(true);
-    });
-
-    it("should return false for non-Presidio providers", () => {
+    it("should return false for disabled partner providers", () => {
+      expect(shouldRenderPIIConfigSettings("PresidioPII")).toBe(false);
       expect(shouldRenderPIIConfigSettings("Bedrock")).toBe(false);
       expect(shouldRenderPIIConfigSettings("Lakera")).toBe(false);
     });
@@ -152,14 +149,14 @@ describe("guardrail_info_helpers", () => {
   });
 
   describe("shouldRenderAzureTextModerationConfigSettings", () => {
-    it("should return true when dynamic providers include Azure Content Safety Text Moderation", () => {
+    it("should return false when the API includes a disabled Azure provider", () => {
       populateGuardrailProviders({
         azure_content_safety: {
           ui_friendly_name: "Azure Content Safety Text Moderation",
         },
       });
 
-      expect(shouldRenderAzureTextModerationConfigSettings("AzureContentSafety")).toBe(true);
+      expect(shouldRenderAzureTextModerationConfigSettings("AzureContentSafety")).toBe(false);
     });
 
     it("should return false for null", () => {
@@ -169,10 +166,10 @@ describe("guardrail_info_helpers", () => {
 
   describe("getGuardrailLogoAndName", () => {
     it("should return correct logo and display name for a known provider value", () => {
-      const result = getGuardrailLogoAndName("presidio");
+      const result = getGuardrailLogoAndName("decision_model");
 
-      expect(result.displayName).toBe("Presidio PII");
-      expect(result.logo).toContain("microsoft_azure.svg");
+      expect(result.displayName).toBe("Decision Model");
+      expect(result.logo).toContain("litellm_monogram.svg");
     });
 
     it("should return the raw value as displayName when provider is unknown", () => {
@@ -190,30 +187,30 @@ describe("guardrail_info_helpers", () => {
     });
 
     it("should handle case-insensitive matching of provider values", () => {
-      const lower = getGuardrailLogoAndName("presidio");
-      const upper = getGuardrailLogoAndName("PRESIDIO");
-      const mixed = getGuardrailLogoAndName("Presidio");
+      const lower = getGuardrailLogoAndName("decision_model");
+      const upper = getGuardrailLogoAndName("DECISION_MODEL");
+      const mixed = getGuardrailLogoAndName("Decision_Model");
 
-      expect(lower.displayName).toBe("Presidio PII");
-      expect(upper.displayName).toBe("Presidio PII");
-      expect(mixed.displayName).toBe("Presidio PII");
+      expect(lower.displayName).toBe("Decision Model");
+      expect(upper.displayName).toBe("Decision Model");
+      expect(mixed.displayName).toBe("Decision Model");
     });
 
-    it("should work with dynamically populated providers", () => {
+    it("should work with dynamically populated product providers", () => {
       populateGuardrailProviders({
-        noma: { ui_friendly_name: "Noma Security" },
+        block_code_execution: { ui_friendly_name: "Block Code Execution" },
       });
       populateGuardrailProviderMap({
-        noma: { ui_friendly_name: "Noma Security" },
+        block_code_execution: { ui_friendly_name: "Block Code Execution" },
       });
 
-      const result = getGuardrailLogoAndName("noma");
+      const result = getGuardrailLogoAndName("block_code_execution");
 
-      expect(result.displayName).toBe("Noma Security");
-      expect(result.logo).toContain("noma_security.png");
+      expect(result.displayName).toBe("Block Code Execution");
+      expect(result.logo).toBe("");
     });
 
-    it("should resolve RepelloAI Argus logo and display name", () => {
+    it("should ignore disabled partner providers from dynamic responses", () => {
       populateGuardrailProviders({
         repelloai: { ui_friendly_name: "RepelloAI Argus" },
       });
@@ -223,8 +220,8 @@ describe("guardrail_info_helpers", () => {
 
       const result = getGuardrailLogoAndName("repelloai");
 
-      expect(result.displayName).toBe("RepelloAI Argus");
-      expect(result.logo).toContain("repelloai.png");
+      expect(result.displayName).toBe("repelloai");
+      expect(result.logo).toBe("");
     });
   });
 
@@ -341,30 +338,30 @@ describe("guardrail_info_helpers", () => {
 
       expect(
         supportsDirectionalLoggingOnlyScope(
-          { providers_without_directional_logging_only_scope: ["xecguard"] },
-          "Xecguard",
+          { providers_without_directional_logging_only_scope: ["tool_permission"] },
+          "ToolPermission",
         ),
       ).toBe(false);
       expect(
         supportsDirectionalLoggingOnlyScope(
-          { providers_without_directional_logging_only_scope: ["xecguard"] },
-          "xecguard",
+          { providers_without_directional_logging_only_scope: ["tool_permission"] },
+          "tool_permission",
         ),
       ).toBe(false);
       expect(
         supportsDirectionalLoggingOnlyScope(
-          { providers_without_directional_logging_only_scope: ["xecguard"] },
-          "Bedrock",
+          { providers_without_directional_logging_only_scope: ["tool_permission"] },
+          "DecisionModel",
         ),
       ).toBe(true);
       expect(
         supportsDirectionalLoggingOnlyScope(
-          { providers_without_directional_logging_only_scope: ["xecguard"] },
+          { providers_without_directional_logging_only_scope: ["tool_permission"] },
           "unknown-provider",
         ),
       ).toBe(true);
-      expect(supportsDirectionalLoggingOnlyScope(null, "Xecguard")).toBe(true);
-      expect(getLoggingOnlyScopeOptions(supportsDirectionalLoggingOnlyScope(null, "Xecguard"))).toEqual(
+      expect(supportsDirectionalLoggingOnlyScope(null, "ToolPermission")).toBe(true);
+      expect(getLoggingOnlyScopeOptions(supportsDirectionalLoggingOnlyScope(null, "ToolPermission"))).toEqual(
         getLoggingOnlyScopeOptions(true),
       );
     });

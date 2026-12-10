@@ -186,19 +186,10 @@ def test_ui_form_defaults_match_what_the_initializer_forwards() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ui_offers_conduct_fields_without_the_package() -> None:
+async def test_ui_hides_conduct_fields() -> None:
     assert ConductGuardrail.get_config_model() is ConductGuardrailConfigModel
 
-    fields: Final = (await get_provider_specific_params())["conduct"]
-
-    assert fields["ui_friendly_name"] == "Conduct Guard"
-    assert fields["api_key"]["required"] is True
-    assert fields["api_base"]["default_value"] == "https://api.conductai.ai"
-    optional: Final = fields["optional_params"]["fields"]
-    assert set(optional) == {"workspace_id", "tool_name", "timeout", "unreachable_fallback"}
-    assert optional["unreachable_fallback"]["type"] == "select"
-    assert optional["unreachable_fallback"]["options"] == ["fail_open", "fail_closed"]
-    assert optional["timeout"]["default_value"] == DEFAULT_TIMEOUT_SECONDS
+    assert "conduct" not in await get_provider_specific_params()
 
 
 @pytest.mark.parametrize("mode", ["during_call", "post_call", "logging_only"])

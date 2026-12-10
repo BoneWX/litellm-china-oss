@@ -44,6 +44,10 @@ from litellm.proxy.guardrails.guardrail_registry import (
     encrypt_guardrail_litellm_params,
     parse_tolerant_litellm_params,
 )
+from litellm.proxy.guardrails.product_policy import (
+    PRODUCT_GUARDRAIL_PROVIDERS,
+    require_product_guardrail_provider,
+)
 from litellm.proxy.guardrails.response_handlers import (
     GUARDRAIL_RESPONSE_HANDLERS,
     GuardrailEndpointResponse,
@@ -445,6 +449,10 @@ async def create_guardrail(
         raise HTTPException(status_code=500, detail="Prisma client not initialized")
 
     _reject_encrypted_litellm_params(request.guardrail.get("litellm_params"))
+    try:
+        require_product_guardrail_provider(request.guardrail)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     try:
         result = await GUARDRAIL_REGISTRY.add_guardrail_to_db(guardrail=request.guardrail, prisma_client=prisma_client)
@@ -561,6 +569,10 @@ async def update_guardrail(
         raise HTTPException(status_code=500, detail="Prisma client not initialized")
 
     _reject_encrypted_litellm_params(request.guardrail.get("litellm_params"))
+    try:
+        require_product_guardrail_provider(request.guardrail)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     try:
         # Check if guardrail exists
@@ -2117,7 +2129,11 @@ async def get_provider_specific_params():
             fields["ui_friendly_name"] = ui_friendly_name
             provider_params[guardrail_name] = fields
 
-    return provider_params
+    return {
+        guardrail_name: fields
+        for guardrail_name, fields in provider_params.items()
+        if guardrail_name in PRODUCT_GUARDRAIL_PROVIDERS
+    }
 
 
 class TestCustomCodeGuardrailRequest(LiteLLMBaseModel):

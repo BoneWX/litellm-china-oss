@@ -947,15 +947,15 @@ def test_get_provider_specific_params():
 
 
 @pytest.mark.asyncio
-async def test_provider_specific_params_includes_embedding_toggle():
+async def test_provider_specific_params_excludes_disabled_partner_providers():
     from litellm.proxy.guardrails.guardrail_endpoints import get_provider_specific_params
 
     provider_params = await get_provider_specific_params()
 
-    for provider in ("aim", "cato_networks"):
-        field = provider_params[provider]["inspect_embeddings"]
-        assert field["type"] == "bool"
-        assert field["default_value"] is False
+    assert "aim" not in provider_params
+    assert "cato_networks" not in provider_params
+    assert "bedrock" not in provider_params
+    assert "generic_guardrail_api" in provider_params
 
 
 @pytest.mark.asyncio
@@ -970,19 +970,12 @@ async def test_provider_specific_params_offers_forward_messages_as_sent_off_by_d
 
 
 @pytest.mark.asyncio
-async def test_provider_specific_params_exposes_bedrock_streaming_flags():
+async def test_provider_specific_params_does_not_expose_bedrock():
     from litellm.proxy.guardrails.guardrail_endpoints import get_provider_specific_params
 
     provider_params = await get_provider_specific_params()
 
-    bedrock = provider_params["bedrock"]
-    assert "guardrailIdentifier" in bedrock
-    assert "guardrailVersion" in bedrock
-    assert bedrock["streaming_buffer_release_on_scan"]["type"] == "boolean"
-    assert bedrock["streaming_buffer_release_on_scan"]["default_value"] is False
-    assert bedrock["streaming_buffer_until_moderated"]["default_value"] is True
-    assert bedrock["streaming_end_of_stream_only"]["type"] == "boolean"
-    assert bedrock["streaming_sampling_rate"]["type"] == "number"
+    assert "bedrock" not in provider_params
 
 
 @pytest.mark.asyncio
@@ -1881,7 +1874,7 @@ async def test_add_guardrail_rejects_continue_flag_outside_logging_only_with_400
     import litellm
     from litellm.proxy.guardrails import guardrail_registry as registry_module
 
-    guardrail_type: Final = "patch_scope_supported_test"
+    guardrail_type: Final = "tests.patch_scope_supported_test"
     litellm_params: Final = {
         "guardrail": guardrail_type,
         "mode": "pre_call",
@@ -3924,3 +3917,22 @@ async def test_guardrail_success_delivers_sync_callback_once_with_overlapping_wo
     assert returned is response
     callback.assert_called_once()
     assert callback.call_args.args[0] == {"response": {"response_text": "masked"}}
+
+
+@pytest.mark.asyncio
+async def test_create_guardrail_rejects_disabled_partner_provider(mocker: MockerFixture) -> None:
+    mocker.patch("litellm.proxy.proxy_server.prisma_client", mocker.Mock())
+
+    with pytest.raises(HTTPException) as exc_info:
+        await create_guardrail(
+            CreateGuardrailRequest(
+                guardrail={
+                    "guardrail_name": "disabled-bedrock",
+                    "litellm_params": {"guardrail": "bedrock", "mode": "pre_call"},
+                }
+            ),
+            user_api_key_dict=MOCK_ADMIN_USER,
+        )
+
+    assert exc_info.value.status_code == 400
+    assert "not supported by this gateway" in str(exc_info.value.detail)

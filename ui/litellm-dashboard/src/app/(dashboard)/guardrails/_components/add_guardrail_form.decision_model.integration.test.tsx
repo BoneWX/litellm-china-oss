@@ -434,7 +434,7 @@ describe("AddGuardrailForm provider search", () => {
 
     await user.clear(provider);
     await user.type(provider, "presidio");
-    expect(await screen.findByText("Presidio PII")).toBeInTheDocument();
+    expect(screen.queryByText("Presidio PII")).not.toBeInTheDocument();
   });
 
   it("matches provider labels ignoring case and punctuation", async () => {
@@ -446,8 +446,8 @@ describe("AddGuardrailForm provider search", () => {
     const provider = await screen.findByLabelText("Guardrail Provider");
     await user.click(provider);
 
-    await user.type(provider, "presidio_pii");
-    expect(await screen.findByText("Presidio PII")).toBeInTheDocument();
+    await user.type(provider, "decision_model");
+    expect(await screen.findByText("Decision Model")).toBeInTheDocument();
 
     await user.clear(provider);
     await user.type(provider, "llm_as_a_judge");
