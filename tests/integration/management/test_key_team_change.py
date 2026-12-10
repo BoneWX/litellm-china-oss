@@ -100,6 +100,39 @@ async def test_key_team_change_accepted(gateway_client, db, resources, actors):
     assert row.team_id == target_team, "key did not move to target team"
 
 
+async def test_key_team_change_accepted_by_proxy_admin_for_non_member(gateway_client, db, resources, actors):
+    owner_id = actors.keys[Actor.OWNER].user_id
+    target_team = await create_scratch_team(
+        db,
+        team_id=resources.tag("target"),
+        member_user_ids=[],
+        models=[KEY_MODEL],
+        tpm_limit=10_000,
+        rpm_limit=1_000,
+    )
+    key_cleartext = await _seed_key_with_limits(
+        db,
+        resources.prefix,
+        user_id=owner_id,
+        team_id=actors.team_alpha_id,
+        models=[KEY_MODEL],
+        tpm_limit=500,
+        rpm_limit=50,
+    )
+    proxy_admin = actors.keys[Actor.PROXY_ADMIN].cleartext
+
+    resp = await gateway_client.post(
+        "/key/update",
+        headers={"Authorization": f"Bearer {proxy_admin}"},
+        json={"key": key_cleartext, "team_id": target_team},
+    )
+    assert resp.status_code == 200, resp.text
+
+    row = await db.db.litellm_verificationtoken.find_unique(where={"token": hash_token(key_cleartext)})
+    assert row is not None
+    assert row.team_id == target_team
+
+
 # ---------------------------------------------------------------------------
 # Rejected — each path verifies row.team_id is UNCHANGED on DB re-read.
 # ---------------------------------------------------------------------------
@@ -111,7 +144,6 @@ async def test_key_team_change_accepted(gateway_client, db, resources, actors):
         "team_lacks_model",
         "key_tpm_exceeds_team_tpm",
         "key_rpm_exceeds_team_rpm",
-        "key_owner_not_team_member",
     ],
 )
 async def test_key_team_change_rejected_guards(
@@ -137,8 +169,6 @@ async def test_key_team_change_rejected_guards(
         team_kwargs["tpm_limit"] = 100  # < 500
     elif scenario == "key_rpm_exceeds_team_rpm":
         team_kwargs["rpm_limit"] = 5  # < 50
-    elif scenario == "key_owner_not_team_member":
-        team_kwargs["member_user_ids"] = []
 
     target_team = await create_scratch_team(
         db,

@@ -4694,7 +4694,7 @@ async def validate_key_team_change(
     Validate that a key can be moved to a new team.
 
     - The team must have access to the key's models
-    - The key's user_id must be a member of the team
+    - The key's user_id must be a member of the team, unless a proxy admin initiates the change
     - The key's tpm/rpm limit must be less than the team's tpm/rpm limit
     - The person initiating the change must be either Proxy Admin or Team Admin
     """
@@ -4725,15 +4725,15 @@ async def validate_key_team_change(
             )
 
     team_table: Final = cast(LiteLLM_TeamTableCachedObj, team)
+    is_proxy_admin: Final = change_initiated_by.user_role == LitellmUserRoles.PROXY_ADMIN.value
 
     # Check if the key's user_id is a member of the team
     member_object: Final = _get_user_in_team(team_table=team_table, user_id=key.user_id)
-    if key.user_id is not None:
-        if not member_object:
-            raise HTTPException(
-                status_code=403,
-                detail=f"User={key.user_id} is not a member of the team={team.team_id}. Check team members via `/team/info`.",
-            )
+    if key.user_id is not None and not is_proxy_admin and member_object is None:
+        raise HTTPException(
+            status_code=403,
+            detail=f"User={key.user_id} is not a member of the team={team.team_id}. Check team members via `/team/info`.",
+        )
 
     # Check if the person initiating the change is a Proxy Admin or Team Admin
     initiator_is_admin: Final = await get_team_access().allows(change_initiated_by, team, TEAM_ADMIN_ONLY)
