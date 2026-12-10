@@ -332,7 +332,7 @@ def merge_returned_tools_into_request_tools(
     Under ``scan_only_tool_results`` the guardrail never saw the request's
     tools, so a returned list can neither replace them (it would drop every
     user-defined function) nor be discarded (it may carry a tool the guardrail
-    synthesized and told the model to call, like Compresr's retrieve tool).
+    synthesized and told the model to call).
     Keep every request tool and append only returned tools whose names aren't
     already taken by a request tool or an earlier returned tool.
     """

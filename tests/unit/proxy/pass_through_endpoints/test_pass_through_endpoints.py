@@ -10326,33 +10326,6 @@ async def test_resolve_team_callback_wiring_fails_open_on_operational_error():
     assert wiring.logging_kwargs is None
 
 
-@pytest.mark.asyncio
-async def test_pass_through_request_leaves_guardrail_readable_metadata():
-    """A pre-call guardrail reads the request headers off the passthrough logging
-    params without raising."""
-    from litellm.proxy.guardrails.guardrail_hooks.hiddenlayer.hiddenlayer import (
-        _logged_request_headers,
-    )
-
-    user_api_key_dict = UserAPIKeyAuth(
-        api_key="test-key",
-        team_id="test-team",
-        team_metadata={
-            "logging": [
-                {
-                    "callback_name": "langfuse",
-                    "callback_type": "success_and_failure",
-                    "callback_vars": {
-                        "langfuse_public_key": "pk_test",
-                        "langfuse_secret_key": "sk_test",
-                    },
-                }
-            ]
-        },
-    )
-
-    observed: dict[str, dict[str, str] | BaseException] = {}  # mutable-ok: the pre-call hook records into it
-
     def read_headers_the_way_a_guardrail_does(logging_obj: LiteLLMLoggingObj | None) -> None:
         assert logging_obj is not None
         try:

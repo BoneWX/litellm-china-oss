@@ -20,19 +20,19 @@ from litellm.types.guardrails import (
 class TestLitellmParamsCaseNormalization:
     """Test that LitellmParams normalizes case for all guardrail types"""
 
-    def test_presidio_guardrail_with_capitalized_default_action(self):
-        """Test Presidio guardrail with capitalized default_action"""
+    def test_tool_permission_guardrail_with_capitalized_default_action(self):
+        """Test tool permission with capitalized default_action"""
         params = LitellmParams(
-            guardrail="presidio",
+            guardrail="tool_permission",
             mode="post_call",
             default_action="Deny",  # Capitalized
         )
         assert params.default_action == "deny"
 
-    def test_azure_guardrail_with_capitalized_default_action(self):
-        """Test Azure guardrail with capitalized default_action"""
+    def test_generic_guardrail_with_capitalized_default_action(self):
+        """Test the generic guardrail API with capitalized default_action"""
         params = LitellmParams(
-            guardrail="azure/text_moderations",
+            guardrail="generic_guardrail_api",
             mode="pre_call",
             default_action="Allow",  # Capitalized
         )
@@ -49,19 +49,19 @@ class TestLitellmParamsCaseNormalization:
         assert params.default_action == "deny"
         assert params.on_disallowed_action == "block"
 
-    def test_lakera_with_capitalized_default_action(self):
-        """Test Lakera guardrail with capitalized default_action"""
+    def test_decision_model_with_capitalized_default_action(self):
+        """Test decision model with capitalized default_action"""
         params = LitellmParams(
-            guardrail="lakera_v2",
+            guardrail="decision_model",
             mode="pre_call",
             default_action="Deny",  # Capitalized
         )
         assert params.default_action == "deny"
 
-    def test_bedrock_with_capitalized_default_action(self):
-        """Test Bedrock guardrail with capitalized default_action"""
+    def test_generic_guardrail_with_uppercase_default_action(self):
+        """Test the generic guardrail API with uppercase default_action"""
         params = LitellmParams(
-            guardrail="bedrock",
+            guardrail="generic_guardrail_api",
             mode="pre_call",
             default_action="Allow",  # Capitalized
         )
@@ -70,11 +70,11 @@ class TestLitellmParamsCaseNormalization:
     def test_multiple_guardrails_all_normalized(self):
         """Test that all guardrail types benefit from normalization"""
         test_cases = [
-            ("presidio", "Deny"),
-            ("azure/text_moderations", "Allow"),
             ("tool_permission", "DENY"),
-            ("lakera_v2", "allow"),  # Already lowercase - should still work
-            ("bedrock", "Deny"),
+            ("generic_guardrail_api", "Allow"),
+            ("decision_model", "allow"),
+            ("custom_code", "Deny"),
+            ("litellm_content_filter", "Allow"),
         ]
 
         for guardrail_type, default_action_input in test_cases:
@@ -117,13 +117,13 @@ class TestOnViolationAcceptedValues:
 
     @pytest.mark.parametrize("action", ["warn", "end_session"])
     def test_realtime_on_violation_still_accepted(self, action: Literal["warn", "end_session"]):
-        params = LitellmParams(guardrail="presidio", mode="pre_call", on_violation=action)
+        params = LitellmParams(guardrail="custom_code", mode="pre_call", on_violation=action)
         assert params.on_violation == action
 
     @pytest.mark.parametrize("action", ["block", "alert"])
     def test_mcp_only_on_violation_is_rejected_for_other_guardrails(self, action: Literal["block", "alert"]):
         with pytest.raises(ValidationError, match="only supported by guardrail='mcp_security'"):
-            LitellmParams(guardrail="presidio", mode="pre_call", on_violation=action)
+            LitellmParams(guardrail="custom_code", mode="pre_call", on_violation=action)
 
     def test_unknown_on_violation_is_rejected(self):
         with pytest.raises(ValidationError):
@@ -135,7 +135,7 @@ class TestSensitiveDataRoutingValidation:
 
     def test_route_with_target_model_is_valid(self):
         params = LitellmParams(
-            guardrail="presidio",
+            guardrail="custom_code",
             mode="pre_call",
             on_sensitive_data="route",
             sensitive_data_route_to_model="on-prem-model",
@@ -146,7 +146,7 @@ class TestSensitiveDataRoutingValidation:
     def test_route_without_target_model_raises(self):
         with pytest.raises(ValidationError, match="sensitive_data_route_to_model"):
             LitellmParams(
-                guardrail="presidio",
+                guardrail="custom_code",
                 mode="pre_call",
                 on_sensitive_data="route",
             )
@@ -168,7 +168,7 @@ class TestSensitiveDataRoutingValidation:
 
     def test_block_without_target_model_is_valid(self):
         params = LitellmParams(
-            guardrail="presidio",
+            guardrail="custom_code",
             mode="pre_call",
             on_sensitive_data="block",
         )
@@ -177,7 +177,7 @@ class TestSensitiveDataRoutingValidation:
 
     def test_on_sensitive_data_is_case_normalized(self):
         params = LitellmParams(
-            guardrail="presidio",
+            guardrail="custom_code",
             mode="pre_call",
             on_sensitive_data="Route",
             sensitive_data_route_to_model="on-prem-model",
@@ -186,7 +186,7 @@ class TestSensitiveDataRoutingValidation:
 
     def test_on_sensitive_data_uppercase_block_normalized(self):
         params = LitellmParams(
-            guardrail="presidio",
+            guardrail="custom_code",
             mode="pre_call",
             on_sensitive_data="BLOCK",
         )
@@ -195,12 +195,12 @@ class TestSensitiveDataRoutingValidation:
 
 class TestStreamScopeValidation:
     def test_scalar_is_case_normalized(self):
-        params = LitellmParams(guardrail="bedrock", mode="post_call", stream_scope="Streaming")
+        params = LitellmParams(guardrail="generic_guardrail_api", mode="post_call", stream_scope="Streaming")
         assert params.stream_scope == "streaming"
 
     def test_map_keys_and_values_are_normalized(self):
         params = LitellmParams(
-            guardrail="bedrock",
+            guardrail="generic_guardrail_api",
             mode=["pre_call", "post_call"],
             stream_scope={"Pre_Call": "Both", "POST_CALL": "Non_Streaming"},
         )
@@ -208,15 +208,15 @@ class TestStreamScopeValidation:
 
     def test_invalid_scalar_is_rejected(self):
         with pytest.raises(ValidationError, match="stream_scope must be one of"):
-            LitellmParams(guardrail="bedrock", mode="post_call", stream_scope="chunks")
+            LitellmParams(guardrail="generic_guardrail_api", mode="post_call", stream_scope="chunks")
 
     def test_invalid_map_key_is_rejected(self):
         with pytest.raises(ValidationError, match="stream_scope keys must be guardrail modes"):
-            LitellmParams(guardrail="bedrock", mode="post_call", stream_scope={"not_a_mode": "both"})
+            LitellmParams(guardrail="generic_guardrail_api", mode="post_call", stream_scope={"not_a_mode": "both"})
 
     def test_invalid_map_value_is_rejected(self):
         with pytest.raises(ValidationError, match="stream_scope must be one of"):
-            LitellmParams(guardrail="bedrock", mode="post_call", stream_scope={"post_call": "sometimes"})
+            LitellmParams(guardrail="generic_guardrail_api", mode="post_call", stream_scope={"post_call": "sometimes"})
 
     def test_runtime_stream_scope_normalizes_direct_constructor_maps(self):
         default, by_hook = runtime_stream_scope({"Pre_Call": "streaming"})

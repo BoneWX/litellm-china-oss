@@ -56,9 +56,12 @@ describe("GuardrailCard", () => {
   });
 
   it("should pass a bundled static-import src through unchanged", () => {
-    const bundledCard: GuardrailCardInfo = { ...baseCard, logo: "/_next/static/media/akto.svg" };
+    const bundledCard: GuardrailCardInfo = { ...baseCard, logo: "/_next/static/media/litellm_monogram.svg" };
     render(<GuardrailCard card={bundledCard} onClick={vi.fn()} />);
-    expect(screen.getByAltText("Test Guardrail logo")).toHaveAttribute("src", "/_next/static/media/akto.svg");
+    expect(screen.getByAltText("Test Guardrail logo")).toHaveAttribute(
+      "src",
+      "/_next/static/media/litellm_monogram.svg",
+    );
   });
 
   it("should show fallback initial when logo fails to load", () => {

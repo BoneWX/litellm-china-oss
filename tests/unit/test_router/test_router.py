@@ -17192,7 +17192,7 @@ class TestAutoRouterCompressionDecoupling:
 
         # Registered under a compression provider name: both hops refuse a name that
         # does not resolve to one, so a bare callback would never be used.
-        monkeypatch.setitem(guardrail_registry.guardrail_class_registry, "headroom", self._CompressingGuardrail)
+        monkeypatch.setitem(guardrail_registry.guardrail_class_registry, "typesafe", self._CompressingGuardrail)
         guardrail = self._CompressingGuardrail(guardrail_name="fake-compress")
         litellm.logging_callback_manager.add_litellm_callback(guardrail)
         yield guardrail

@@ -1,37 +1,6 @@
 import type { ParseKeys, TFunction } from "i18next";
 import i18n from "@/i18n/i18n";
-import airiaLogo from "../../../../../public/assets/logos/airia.svg";
-import aimSecurityLogo from "../../../../../public/assets/logos/aim_security.jpeg";
-import aktoLogo from "../../../../../public/assets/logos/akto.svg";
-import aliceLogo from "../../../../../public/assets/logos/alice.svg";
-import llmShieldProxyLogo from "../../../../../public/assets/logos/llm_shield_proxy.svg";
-import conductLogo from "../../../../../public/assets/logos/conduct.png";
-import aporiaLogo from "../../../../../public/assets/logos/aporia.png";
-import bedrockLogo from "../../../../../public/assets/logos/bedrock.svg";
-import catoNetworksLogo from "../../../../../public/assets/logos/cato_networks.svg";
-import ciscoLogo from "../../../../../public/assets/logos/cisco.png";
-import deepkeepLogo from "../../../../../public/assets/logos/deepkeep.svg";
-import enkryptAiLogo from "../../../../../public/assets/logos/enkrypt_ai.avif";
-import googleLogo from "../../../../../public/assets/logos/google.svg";
-import guardrailsAiLogo from "../../../../../public/assets/logos/guardrails_ai.jpeg";
-import javelinLogo from "../../../../../public/assets/logos/javelin.png";
-import lakeraAiLogo from "../../../../../public/assets/logos/lakeraai.jpeg";
-import lassoLogo from "../../../../../public/assets/logos/lasso.png";
 import litellmLogo from "../../../../../public/assets/logos/litellm_monogram.svg";
-import microsoftAzureLogo from "../../../../../public/assets/logos/microsoft_azure.svg";
-import nomaSecurityLogo from "../../../../../public/assets/logos/noma_security.png";
-import openaiSmallLogo from "../../../../../public/assets/logos/openai_small.svg";
-import paloAltoNetworksLogo from "../../../../../public/assets/logos/palo_alto_networks.jpeg";
-import pangeaLogo from "../../../../../public/assets/logos/pangea.png";
-import pillarLogo from "../../../../../public/assets/logos/pillar.jpeg";
-import promptSecurityLogo from "../../../../../public/assets/logos/prompt_security.png";
-import promptguardLogo from "../../../../../public/assets/logos/promptguard.svg";
-import qohashLogo from "../../../../../public/assets/logos/qohash.jpg";
-import repelloAiLogo from "../../../../../public/assets/logos/repelloai.png";
-import straikerLogo from "../../../../../public/assets/logos/straiker.svg";
-import wingbackLogo from "../../../../../public/assets/logos/wingback.png";
-import xecguardLogo from "../../../../../public/assets/logos/xecguard.svg";
-import zscalerLogo from "../../../../../public/assets/logos/zscaler.svg";
 
 export enum GuardrailProviders {
   LitellmContentFilter = "LiteLLM Content Filter",
@@ -107,24 +76,14 @@ export const getGuardrailProviders = () => {
 };
 
 export const guardrail_provider_map: Record<string, string> = {
-  PresidioPII: "presidio",
-  Bedrock: "bedrock",
-  Lakera: "lakera_v2",
   LitellmContentFilter: "litellm_content_filter",
   ToolPermission: "tool_permission",
   BlockCodeExecution: "block_code_execution",
   CodeAudit: "code_audit",
   SecretRedaction: "secret_redaction",
-  Promptguard: "promptguard",
   LlmAsAJudge: "llm_as_a_judge",
-  Xecguard: "xecguard",
-  Deepkeep: "deepkeep",
-  QostodianNexus: "qostodian_nexus",
-  Repelloai: "repelloai",
-  Alice: "alice",
-  "LLM Shield Proxy": "llm_shield_proxy",
-  Conduct: "conduct",
   DecisionModel: "decision_model",
+  GenericGuardrailApi: "generic_guardrail_api",
 };
 
 // Search aliases matched alongside the provider label in the add-guardrail provider combobox
@@ -281,29 +240,6 @@ export const getSupportedModesForProvider = (
   return perProvider ?? settings?.supported_modes;
 };
 
-// Decides if we should render the PII config settings for a given provider
-// For now we only support PII config settings for Presidio PII
-export const shouldRenderPIIConfigSettings = (provider: string | null) => {
-  if (!provider) {
-    return false;
-  }
-  // Check both dynamic and legacy providers
-  const currentProviders = getGuardrailProviders();
-  const providerEnum = currentProviders[provider as keyof typeof currentProviders];
-  return providerEnum === "Presidio PII";
-};
-
-// Decides if we should render the Azure Text Moderation config settings for a given provider
-export const shouldRenderAzureTextModerationConfigSettings = (provider: string | null) => {
-  if (!provider) {
-    return false;
-  }
-  // Check both dynamic and legacy providers
-  const currentProviders = getGuardrailProviders();
-  const providerEnum = currentProviders[provider as keyof typeof currentProviders];
-  return providerEnum === "Azure Content Safety Text Moderation";
-};
-
 // Decides if we should render the Content Filter config settings for a given provider
 export const shouldRenderContentFilterConfigSettings = (provider: string | null) => {
   if (!provider) {
@@ -326,44 +262,11 @@ export const shouldRenderDecisionModelFields = (provider: string | null) => {
 };
 
 export const guardrailLogoMap = {
-  "Zscaler AI Guard": zscalerLogo.src,
-  "Presidio PII": microsoftAzureLogo.src,
-  "Bedrock Guardrail": bedrockLogo.src,
-  Lakera: lakeraAiLogo.src,
-  "Azure Content Safety Prompt Shield": microsoftAzureLogo.src,
-  "Azure Content Safety Text Moderation": microsoftAzureLogo.src,
-  "Aporia AI": aporiaLogo.src,
-  "PANW Prisma AIRS": paloAltoNetworksLogo.src,
-  "Cisco AI Defense": ciscoLogo.src,
-  "Noma Security": nomaSecurityLogo.src,
-  "Javelin Guardrails": javelinLogo.src,
-  "Pillar Guardrail": pillarLogo.src,
-  "Google Cloud Model Armor": googleLogo.src,
-  "Guardrails AI": guardrailsAiLogo.src,
-  "Lasso Guardrail": lassoLogo.src,
-  "Pangea Guardrail": pangeaLogo.src,
-  "AIM Guardrail": aimSecurityLogo.src,
-  "Cato Networks Guardrail": catoNetworksLogo.src,
-  "OpenAI Moderation": openaiSmallLogo.src,
-  EnkryptAI: enkryptAiLogo.src,
-  "Prompt Security": promptSecurityLogo.src,
-  PromptGuard: promptguardLogo.src,
-  XecGuard: xecguardLogo.src,
   "LiteLLM Content Filter": litellmLogo.src,
   "LiteLLM LLM as a Judge": litellmLogo.src,
   "Hide Secrets": litellmLogo.src,
-  Akto: aktoLogo.src,
-  "DeepKeep AI Firewall": deepkeepLogo.src,
-  "Qostodian Nexus": qohashLogo.src,
-  "RepelloAI Argus": repelloAiLogo.src,
-  Straiker: straikerLogo.src,
-  Alice: aliceLogo.src,
-  "Microsoft Agent 365": microsoftAzureLogo.src,
-  "LLM Shield Proxy": llmShieldProxyLogo.src,
-  "Conduct Guard": conductLogo.src,
-  Wingback: wingbackLogo.src,
-  "Airia Guardrail": airiaLogo.src,
   "Decision Model": litellmLogo.src,
+  "Generic Guardrail API": litellmLogo.src,
 } satisfies Record<string, string>;
 
 export const getGuardrailLogo = (displayName: string): string | undefined =>

@@ -1,29 +1,11 @@
 import React, { useState, useMemo } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import PresidioDetectedEntities from "./PresidioDetectedEntities";
-import BedrockGuardrailDetails, {
-  BedrockGuardrailResponse,
-} from "@/components/logs/detail/sections/GuardrailViewer/BedrockGuardrailDetails";
 import ContentFilterDetails from "./ContentFilterDetails";
 import CompliancePanel from "./CompliancePanel";
 import { getSpendString } from "@/utils/dataUtils";
 import { CURRENCY_SYMBOL } from "@/utils/currency";
 
 // ── Interfaces ──────────────────────────────────────────────────────────────
-
-interface RecognitionMetadata {
-  recognizer_name: string;
-  recognizer_identifier: string;
-}
-
-interface GuardrailEntity {
-  end: number;
-  score: number;
-  start: number;
-  entity_type: string;
-  analysis_explanation: string | null;
-  recognition_metadata: RecognitionMetadata;
-}
 
 interface MaskedEntityCount {
   [key: string]: number;
@@ -45,7 +27,7 @@ interface GuardrailInformation {
   guardrail_mode: string | string[] | Record<string, unknown> | null;
   guardrail_name: string;
   guardrail_status: string;
-  guardrail_response: GuardrailEntity[] | BedrockGuardrailResponse | any;
+  guardrail_response: any;
   masked_entity_count: MaskedEntityCount;
   guardrail_provider?: string;
   guardrail_id?: string;
@@ -76,7 +58,7 @@ interface GuardrailViewerProps {
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-const PROVIDERS_WITH_CUSTOM_RENDERERS = new Set(["presidio", "bedrock", "litellm_content_filter"]);
+const PROVIDERS_WITH_CUSTOM_RENDERERS = new Set(["litellm_content_filter"]);
 
 /**
  * Extracts a plain string from guardrail_mode for display purposes.
@@ -519,16 +501,8 @@ const EvaluationCard = ({ entry }: { entry: GuardrailInformation }) => {
   const riskScore = getRiskScore(entry);
   const textRecords = entry.guardrail_usage?.["text_records"];
 
-  const guardrailProvider = entry.guardrail_provider ?? "presidio";
+  const guardrailProvider = entry.guardrail_provider;
   const guardrailResponse = entry.guardrail_response;
-  const presidioEntities = Array.isArray(guardrailResponse) ? guardrailResponse : [];
-  const bedrockResponse =
-    guardrailProvider === "bedrock" &&
-    guardrailResponse !== null &&
-    typeof guardrailResponse === "object" &&
-    !Array.isArray(guardrailResponse)
-      ? (guardrailResponse as BedrockGuardrailResponse)
-      : undefined;
 
   // Match count string: "X/Y matched" or "X matched"
   const matchCountStr =
@@ -695,16 +669,6 @@ const EvaluationCard = ({ entry }: { entry: GuardrailInformation }) => {
           )}
 
           {/* Provider-specific details */}
-          {guardrailProvider === "presidio" && presidioEntities.length > 0 && (
-            <div className="mt-3">
-              <PresidioDetectedEntities entities={presidioEntities} />
-            </div>
-          )}
-          {guardrailProvider === "bedrock" && bedrockResponse && (
-            <div className="mt-3">
-              <BedrockGuardrailDetails response={bedrockResponse} />
-            </div>
-          )}
           {guardrailProvider === "litellm_content_filter" && guardrailResponse && (
             <div className="mt-3">
               <ContentFilterDetails response={guardrailResponse} />

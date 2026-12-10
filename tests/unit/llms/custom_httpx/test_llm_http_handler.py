@@ -3613,23 +3613,6 @@ class TestServerFulfilledToolsInRequest:
             BaseLLMHTTPHandler._server_fulfilled_tools_in_request(logging_obj=self._logging_obj_with([]), tools=None)
             == frozenset()
         )
-
-    def test_interception_callbacks_declare_their_retrieval_tools(self):
-        from litellm.integrations.compression_interception.handler import (
-            LITELLM_CONTENT_RETRIEVE_TOOL_NAME,
-            CompressionInterceptionLogger,
-        )
-        from litellm.proxy.guardrails.guardrail_hooks.headroom.headroom import (
-            HEADROOM_RETRIEVE_TOOL_NAME,
-            HeadroomGuardrail,
-        )
-
-        assert HeadroomGuardrail.server_fulfilled_tool_names == frozenset({HEADROOM_RETRIEVE_TOOL_NAME})
-        assert CompressionInterceptionLogger.server_fulfilled_tool_names == frozenset(
-            {LITELLM_CONTENT_RETRIEVE_TOOL_NAME}
-        )
-
-
 def _make_stub_direct_vector_store_config(response):
     from litellm.llms.base_llm.vector_store.transformation import (
         BaseDirectVectorStoreConfig,

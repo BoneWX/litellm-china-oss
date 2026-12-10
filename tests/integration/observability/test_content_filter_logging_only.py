@@ -508,7 +508,7 @@ def _advertised_modes(rig: Rig) -> dict[str, object]:
     return object_value(response.json()["supported_modes_by_provider"])
 
 
-@pytest.mark.parametrize("provider", ["litellm_content_filter", "generic_guardrail_api", "bedrock", "akto"])
+@pytest.mark.parametrize("provider", ["litellm_content_filter", "generic_guardrail_api"])
 def test_dashboard_offers_logging_only_where_the_config_accepts_it(rig: Rig, provider: str) -> None:
     modes: Final = _advertised_modes(rig)
     offered: Final = modes[provider]
@@ -516,7 +516,7 @@ def test_dashboard_offers_logging_only_where_the_config_accepts_it(rig: Rig, pro
     assert offered.count("logging_only") == 1, offered
 
 
-@pytest.mark.parametrize("provider", ["azure/prompt_shield", "lakera_v2"])
+@pytest.mark.parametrize("provider", ["tool_permission"])
 def test_dashboard_does_not_offer_logging_only_where_the_config_rejects_it(rig: Rig, provider: str) -> None:
     offered: Final = _advertised_modes(rig)[provider]
     assert isinstance(offered, list) and "logging_only" not in offered, offered

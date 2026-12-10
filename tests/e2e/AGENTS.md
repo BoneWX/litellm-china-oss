@@ -7,15 +7,10 @@ Code-style rules for writing tests under `tests/e2e/`. The harness already encod
 Only what a real provider proves. If it holds against our scripted upstream: `tests/integration`
 
 ```python
-def test_pre_call_masks_pii_on_chat_completions(self, client: GuardrailsClient, resources: ResourceManager, scoped_key: str) -> None:
-    name = f"e2e-presidio-pre-chat-{unique_marker()}"
-    _register_presidio(client, resources, name=name)
-    email = _fake_email()
-    _assert_eventually_masked(
-        lambda: client.chat(scoped_key, MODEL, _pii_prompt(unique_marker(), email), guardrails=[name], max_tokens=128),
-        _first_content,
-        email=email,
-    )
+def test_pre_call_blocks_on_chat_completions(self, client: GuardrailsClient, resources: ResourceManager, scoped_key: str) -> None:
+    name = f"e2e-content-filter-pre-chat-{unique_marker()}"
+    client.create_content_filter_guardrail(name, f"blocked-{unique_marker()}")
+    assert client.chat(scoped_key, MODEL, "blocked prompt", guardrails=[name], max_tokens=128).status == 400
 ```
 
 Marker per run, so a leftover guardrail cannot pass it. `resources.defer(...)` at creation, so a failed
@@ -298,10 +293,10 @@ logging.<integration>.<event>.<assertion>
   e.g.  logging.langfuse.success.logs_spend                        exercised_on=[chat_completions]
 
 guardrail.<provider>.<hook_point>.<assertion>
-  provider   : presidio | lakera | bedrock | aporia | ...
+  provider   : litellm_content_filter | generic_guardrail_api | custom_code | decision_model | ...
   hook_point : pre_call | post_call | during | logging_only
   assertion  : blocks | masks | allows
-  e.g.  guardrail.presidio.pre_call.masks                          exercised_on=[chat_completions]
+  e.g.  guardrail.litellm_content_filter.pre_call.blocks           exercised_on=[chat_completions]
 ```
 
 Other - holding pen (endpoint or behavior)

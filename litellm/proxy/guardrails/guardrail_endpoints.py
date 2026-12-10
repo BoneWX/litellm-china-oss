@@ -61,23 +61,15 @@ from litellm.proxy.management_endpoints.common_utils import (  # noqa: F401  # l
 from litellm.repositories.prisma_protocols import TableActions
 from litellm.repositories.table_repositories import GuardrailsRepository
 from litellm.types.guardrails import (
-    PII_ENTITY_CATEGORIES_MAP,
     ApplyGuardrailRequest,
     BaseLitellmParams,
-    BedrockGuardrailConfigModel,
-    BedrockGuardrailStreamingParams,
     Guardrail,
     GuardrailEventHooks,
     GuardrailInfoResponse,
     GuardrailUIAddGuardrailSettings,
-    LakeraV2GuardrailConfigModel,
     ListGuardrailsResponse,
     LitellmParams,
     PatchGuardrailRequest,
-    PiiAction,
-    PiiEntityCategoryMap,
-    PiiEntityType,
-    PresidioPresidioConfigModelUserInterface,
     SupportedGuardrailIntegrations,
     ToolPermissionGuardrailConfigModel,
     with_tolerated_stream_scope,
@@ -192,7 +184,7 @@ async def list_guardrails():
     {
         "guardrails": [
             {
-            "guardrail_name": "bedrock-pre-guard",
+            "guardrail_name": "content-filter-pre-call",
             "guardrail_info": {
                 "params": [
                 {
@@ -247,16 +239,15 @@ async def list_guardrails_v2(
         "guardrails": [
             {
                 "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-                "guardrail_name": "my-bedrock-guard",
+                "guardrail_name": "content-filter-pre-call",
                 "litellm_params": {
-                    "guardrail": "bedrock",
+                    "guardrail": "litellm_content_filter",
                     "mode": "pre_call",
-                    "guardrailIdentifier": "ff6ujrregl1q",
-                    "guardrailVersion": "DRAFT",
-                    "default_on": true
+                    "default_on": true,
+                    "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
                 },
                 "guardrail_info": {
-                    "description": "Bedrock content moderation guardrail"
+                    "description": "Built-in content filter guardrail"
                 }
             }
         ]
@@ -401,16 +392,15 @@ async def create_guardrail(
         -H "Content-Type: application/json" \\
         -d '{
             "guardrail": {
-                "guardrail_name": "my-bedrock-guard",
+                "guardrail_name": "content-filter-pre-call",
                 "litellm_params": {
-                    "guardrail": "bedrock",
+                    "guardrail": "litellm_content_filter",
                     "mode": "pre_call",
-                    "guardrailIdentifier": "ff6ujrregl1q",
-                    "guardrailVersion": "DRAFT",
-                    "default_on": true
+                    "default_on": true,
+                    "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
                 },
                 "guardrail_info": {
-                    "description": "Bedrock content moderation guardrail"
+                    "description": "Built-in content filter guardrail"
                 }
             }
         }'
@@ -420,16 +410,15 @@ async def create_guardrail(
     ```json
     {
         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-        "guardrail_name": "my-bedrock-guard",
+        "guardrail_name": "content-filter-pre-call",
         "litellm_params": {
-            "guardrail": "bedrock",
+            "guardrail": "litellm_content_filter",
             "mode": "pre_call",
-            "guardrailIdentifier": "ff6ujrregl1q",
-            "guardrailVersion": "DRAFT",
-            "default_on": true
+            "default_on": true,
+            "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
         },
         "guardrail_info": {
-            "description": "Bedrock content moderation guardrail"
+            "description": "Built-in content filter guardrail"
         },
         "created_at": "2023-11-09T12:34:56.789Z",
         "updated_at": "2023-11-09T12:34:56.789Z"
@@ -521,16 +510,15 @@ async def update_guardrail(
         -H "Content-Type: application/json" \\
         -d '{
             "guardrail": {
-                "guardrail_name": "updated-bedrock-guard",
+                "guardrail_name": "content-filter-pre-call",
                 "litellm_params": {
-                    "guardrail": "bedrock",
+                    "guardrail": "litellm_content_filter",
                     "mode": "pre_call",
-                    "guardrailIdentifier": "ff6ujrregl1q",
-                    "guardrailVersion": "1.0",
-                    "default_on": true
+                    "default_on": true,
+                    "blocked_words": [{"keyword": "internal-and-restricted", "action": "MASK"}]
                 },
                 "guardrail_info": {
-                    "description": "Updated Bedrock content moderation guardrail"
+                    "description": "Updated built-in content filter guardrail"
                 }
             }
         }'
@@ -540,16 +528,15 @@ async def update_guardrail(
     ```json
     {
         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-        "guardrail_name": "updated-bedrock-guard",
+        "guardrail_name": "content-filter-pre-call",
         "litellm_params": {
-            "guardrail": "bedrock",
+            "guardrail": "litellm_content_filter",
             "mode": "pre_call",
-            "guardrailIdentifier": "ff6ujrregl1q",
-            "guardrailVersion": "1.0",
-            "default_on": true
+            "default_on": true,
+            "blocked_words": [{"keyword": "internal-and-restricted", "action": "MASK"}]
         },
         "guardrail_info": {
-            "description": "Updated Bedrock content moderation guardrail"
+            "description": "Updated built-in content filter guardrail"
         },
         "created_at": "2023-11-09T12:34:56.789Z",
         "updated_at": "2023-11-09T13:45:12.345Z"
@@ -1243,10 +1230,8 @@ async def patch_guardrail(
         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
         "guardrail_name": "updated-name",
         "litellm_params": {
-            "guardrail": "bedrock",
+            "guardrail": "litellm_content_filter",
             "mode": "pre_call",
-            "guardrailIdentifier": "ff6ujrregl1q",
-            "guardrailVersion": "DRAFT",
             "default_on": true
         },
         "guardrail_info": {
@@ -1425,16 +1410,15 @@ async def get_guardrail_info(guardrail_id: str):
     ```json
     {
         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-        "guardrail_name": "my-bedrock-guard",
+        "guardrail_name": "content-filter-pre-call",
         "litellm_params": {
-            "guardrail": "bedrock",
+            "guardrail": "litellm_content_filter",
             "mode": "pre_call",
-            "guardrailIdentifier": "ff6ujrregl1q",
-            "guardrailVersion": "DRAFT",
-            "default_on": true
+            "default_on": true,
+            "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
         },
         "guardrail_info": {
-            "description": "Bedrock content moderation guardrail"
+            "description": "Built-in content filter guardrail"
         },
         "created_at": "2023-11-09T12:34:56.789Z",
         "updated_at": "2023-11-09T12:34:56.789Z"
@@ -1523,9 +1507,7 @@ async def get_guardrail_ui_settings() -> GuardrailUIAddGuardrailSettings:
     Get the UI settings for the guardrails
 
     Returns:
-    - Supported entities for guardrails
     - Supported modes for guardrails
-    - PII entity categories for UI organization
     - Content filter settings (patterns and categories)
     """
     from litellm.decisions.call import supported_decisions_providers
@@ -1535,14 +1517,6 @@ async def get_guardrail_ui_settings() -> GuardrailUIAddGuardrailSettings:
         get_pattern_metadata,
     )
     from litellm.proxy.guardrails.guardrail_registry import guardrail_class_registry
-
-    category_maps: Final[list[PiiEntityCategoryMap]] = [
-        {
-            "category": category.value,
-            "entities": [entity.value for entity in entities],
-        }
-        for category, entities in PII_ENTITY_CATEGORIES_MAP.items()
-    ]
 
     supported_modes_by_provider: Final = {
         provider: [hook.value for hook in (*hooks, *_undeclared_logging_only(guardrail_class, hooks))]
@@ -1560,12 +1534,9 @@ async def get_guardrail_ui_settings() -> GuardrailUIAddGuardrailSettings:
     )
 
     return GuardrailUIAddGuardrailSettings(
-        supported_entities=[entity.value for entity in PiiEntityType],
-        supported_actions=[action.value for action in PiiAction],
         supported_modes=[mode.value for mode in GuardrailEventHooks],
         supported_modes_by_provider=supported_modes_by_provider,
         providers_without_directional_logging_only_scope=providers_without_directional_logging_only_scope,
-        pii_entity_categories=category_maps,
         decision_model_providers=supported_decisions_providers(),
         content_filter_settings={
             "prebuilt_patterns": get_pattern_metadata(),
@@ -2051,54 +2022,21 @@ async def get_provider_specific_params():
     Example Response:
     ```json
     {
-        "bedrock": {
-            "guardrailIdentifier": {
-                "description": "The ID of your guardrail on Bedrock",
-                "required": true,
-                "type": null
-            },
-            "guardrailVersion": {
-                "description": "The version of your Bedrock guardrail (e.g., DRAFT or version number)",
-                "required": true,
-                "type": null
-            }
-        },
-        "azure_content_safety_text_moderation": {
+        "generic_guardrail_api": {
             "api_key": {
-                "description": "API key for the Azure Content Safety Text Moderation guardrail",
+                "description": "API key for the guardrail service",
                 "required": false,
                 "type": null
             },
-            "optional_params": {
-                "description": "Optional parameters for the Azure Content Safety Text Moderation guardrail",
+            "api_base": {
+                "description": "Base URL for the guardrail service API",
                 "required": true,
-                "type": "nested",
-                "fields": {
-                    "severity_threshold": {
-                        "description": "Severity threshold for the Azure Content Safety Text Moderation guardrail across all categories",
-                        "required": false,
-                        "type": null
-                    },
-                    "categories": {
-                        "description": "Categories to scan for the Azure Content Safety Text Moderation guardrail",
-                        "required": false,
-                        "type": "multiselect",
-                        "options": ["Hate", "SelfHarm", "Sexual", "Violence"],
-                        "default_value": None
-                    }
-                }
+                "type": null
             }
         }
     }
     ```
     """
-    # Get fields from the models
-    bedrock_fields: Final = {
-        **_get_fields_from_model(BedrockGuardrailConfigModel),
-        **_get_fields_from_model(BedrockGuardrailStreamingParams),
-    }
-    presidio_fields: Final = _get_fields_from_model(PresidioPresidioConfigModelUserInterface)
-    lakera_v2_fields: Final = _get_fields_from_model(LakeraV2GuardrailConfigModel)
     tool_permission_fields: Final = _get_fields_from_model(ToolPermissionGuardrailConfigModel)
 
     tool_permission_fields["ui_friendly_name"] = ToolPermissionGuardrailConfigModel.ui_friendly_name()
@@ -2110,9 +2048,6 @@ async def get_provider_specific_params():
 
     # Return the provider-specific parameters
     provider_params: Final = {
-        SupportedGuardrailIntegrations.BEDROCK.value: bedrock_fields,
-        SupportedGuardrailIntegrations.PRESIDIO.value: presidio_fields,
-        SupportedGuardrailIntegrations.LAKERA_V2.value: lakera_v2_fields,
         SupportedGuardrailIntegrations.TOOL_PERMISSION.value: tool_permission_fields,
         SupportedGuardrailIntegrations.HIDE_SECRETS.value: hide_secrets_fields,
     }

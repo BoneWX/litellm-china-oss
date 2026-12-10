@@ -1111,146 +1111,6 @@ class TestAnthropicMessagesHandlerInputProcessing:
         assert data["messages"][1]["content"] == "[MASKED]"
 
     @pytest.mark.asyncio
-    async def test_bedrock_masking_slice_lines_up_when_top_level_system_is_included(
-        self,
-    ):
-        from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-            BedrockGuardrail,
-        )
-
-        handler = AnthropicMessagesHandler()
-        guardrail = MockMaskingGuardrail(skip_system_message_in_guardrail=None)
-        data = {
-            "model": "claude-3-5-sonnet-20241022",
-            "system": "trusted top-level system prompt",
-            "messages": [
-                {"role": "user", "content": "safe text"},
-                {"role": "system", "content": "prohibited correction"},
-                {"role": "user", "content": "latest question"},
-            ],
-        }
-
-        await handler.process_input_messages(data=data, guardrail_to_apply=guardrail)
-
-        assert guardrail.inputs is not None
-        texts = guardrail.inputs["texts"]
-        structured = guardrail.inputs["structured_messages"]
-
-        bedrock = BedrockGuardrail(guardrailIdentifier="gi", guardrailVersion="1")
-        assert sum(bedrock._count_message_texts(m) for m in structured) == len(texts)
-        latest_user_index = bedrock._find_latest_message_index(structured, target_role="user")
-        scanned_slice = bedrock._locate_message_texts_slice(
-            structured_messages=structured,
-            target_index=latest_user_index,
-            texts=texts,
-        )
-        assert scanned_slice == (3, 1)
-        assert bedrock._merge_masked_texts(
-            masked_texts=["{MASKED}"],
-            texts=texts,
-            scanned_slice=scanned_slice,
-            scanned_role_subset=True,
-        ) == [
-            "trusted top-level system prompt",
-            "safe text",
-            "prohibited correction",
-            "{MASKED}",
-        ]
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("skip_system_message_in_guardrail", [True, None])
-    async def test_midturn_system_text_extraction_matches_translation_in_both_skip_modes(
-        self,
-        skip_system_message_in_guardrail: Optional[bool],
-    ):
-        from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-            BedrockGuardrail,
-        )
-
-        handler = AnthropicMessagesHandler()
-        guardrail = MockMaskingGuardrail(skip_system_message_in_guardrail=skip_system_message_in_guardrail)
-        data = {
-            "model": "claude-3-5-sonnet-20241022",
-            "messages": [
-                {"role": "user", "content": "safe text"},
-                {
-                    "role": "system",
-                    "content": [
-                        {"type": "text", "text": ""},
-                        {"type": "image", "source": {"type": "url", "url": "https://example.com/a.png"}},
-                        {"type": "text", "text": "prohibited correction"},
-                    ],
-                },
-            ],
-        }
-
-        await handler.process_input_messages(data=data, guardrail_to_apply=guardrail)
-
-        assert guardrail.inputs is not None
-        texts = guardrail.inputs["texts"]
-        structured = guardrail.inputs["structured_messages"]
-        assert texts == ["safe text", "prohibited correction"]
-        bedrock = BedrockGuardrail(guardrailIdentifier="gi", guardrailVersion="1")
-        assert sum(bedrock._count_message_texts(m) for m in structured) == len(texts)
-        assert data["messages"][1]["content"][2]["text"] == "[MASKED]"
-
-    @pytest.mark.asyncio
-    async def test_bedrock_masking_slice_stays_aligned_with_midturn_system(self):
-        from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-            BedrockGuardrail,
-        )
-
-        handler = AnthropicMessagesHandler()
-        guardrail = MockMaskingGuardrail()
-        data = {
-            "model": "claude-3-5-sonnet-20241022",
-            "system": "trusted top-level system prompt",
-            "messages": [
-                {"role": "user", "content": "safe text"},
-                {
-                    "role": "system",
-                    "content": [
-                        {"type": "text", "text": "prohibited correction"},
-                        {"type": "text", "text": "second correction"},
-                    ],
-                },
-                {"role": "user", "content": "latest question"},
-            ],
-        }
-
-        await handler.process_input_messages(data=data, guardrail_to_apply=guardrail)
-
-        assert guardrail.inputs is not None
-        texts = guardrail.inputs["texts"]
-        structured = guardrail.inputs["structured_messages"]
-
-        bedrock = BedrockGuardrail(guardrailIdentifier="gi", guardrailVersion="1")
-        total = sum(bedrock._count_message_texts(m) for m in structured)
-        assert total == len(texts)
-
-        latest_user_index = bedrock._find_latest_message_index(structured, target_role="user")
-        assert latest_user_index == 2
-        scanned_slice = bedrock._locate_message_texts_slice(
-            structured_messages=structured,
-            target_index=latest_user_index,
-            texts=texts,
-        )
-        assert scanned_slice == (3, 1)
-
-        merged = bedrock._merge_masked_texts(
-            masked_texts=["{MASKED}"],
-            texts=texts,
-            scanned_slice=scanned_slice,
-            scanned_role_subset=True,
-        )
-        assert merged == [
-            "safe text",
-            "prohibited correction",
-            "second correction",
-            "{MASKED}",
-        ]
-
-    @pytest.mark.asyncio
     async def test_compaction_rewrite_keeps_midturn_system_messages(self):
         handler = AnthropicMessagesHandler()
         guardrail = MockCompactingGuardrail(
@@ -1660,63 +1520,6 @@ class TestAnthropicMessagesHandlerInputProcessing:
         assert data["messages"][1]["content"] == "[MASKED]"
 
     @pytest.mark.asyncio
-    async def test_midturn_system_keeps_tool_result_turns_aligned_for_masking(self):
-        """Tool-result texts are scanned (LIT-5251), so counts align and the latest-user
-        masking slice is locatable; a mid-turn system entry only shifts it by its own text."""
-        from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-            BedrockGuardrail,
-        )
-
-        handler = AnthropicMessagesHandler()
-        bedrock = BedrockGuardrail(guardrailIdentifier="gi", guardrailVersion="1")
-        tool_loop = [
-            {"role": "user", "content": "call the tool"},
-            {
-                "role": "assistant",
-                "content": [{"type": "tool_use", "id": "tu_1", "name": "get", "input": {"a": 1}}],
-            },
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": "tu_1",
-                        "content": [{"type": "text", "text": "tool output"}],
-                    }
-                ],
-            },
-        ]
-
-        async def _slice_for(messages: list):
-            guardrail = MockMaskingGuardrail()
-            data = {"model": "claude-3-5-sonnet-20241022", "messages": messages}
-            await handler.process_input_messages(data=data, guardrail_to_apply=guardrail)
-            assert guardrail.inputs is not None
-            texts = guardrail.inputs["texts"]
-            structured = guardrail.inputs["structured_messages"]
-            target_index = bedrock._find_latest_message_index(structured, target_role="user")
-            return (
-                sum(bedrock._count_message_texts(m) for m in structured) - len(texts),
-                bedrock._locate_message_texts_slice(
-                    structured_messages=structured,
-                    target_index=target_index,
-                    texts=texts,
-                ),
-            )
-
-        with_system = await _slice_for(
-            tool_loop
-            + [
-                {"role": "system", "content": "use the corrected result"},
-                {"role": "user", "content": "latest question"},
-            ]
-        )
-        without_system = await _slice_for(tool_loop + [{"role": "user", "content": "latest question"}])
-
-        assert with_system == (0, (3, 1))
-        assert without_system == (0, (2, 1))
-
-    @pytest.mark.asyncio
     async def test_compaction_rewrite_to_only_system_messages_is_rejected(self):
         import litellm
 
@@ -2032,132 +1835,6 @@ if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 
 
-class TestAnthropicMessagesIncrementalScan:
-    """PR #33278: only_scan_new_messages through the real /v1/messages translation
-    handler (the path Claude Code uses). Encodes the wire payloads observed in the
-    live validation against a real Bedrock guardrail.
-    """
-
-    def _bedrock_guardrail(self):
-        from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import BedrockGuardrail
-
-        return BedrockGuardrail(
-            guardrail_name="bedrock-incremental-anthropic",
-            guardrailIdentifier="test-guardrail",
-            guardrailVersion="DRAFT",
-            default_on=True,
-            only_scan_new_messages=True,
-        )
-
-    def _data(self, messages, session_id):
-        return {
-            "model": "claude-sonnet-4-5",
-            "messages": messages,
-            "system": "You are a helpful geography assistant.",
-            "litellm_session_id": session_id,
-        }
-
-    @pytest.mark.asyncio
-    async def test_first_turn_scans_all_eligible_then_second_turn_scans_only_diff(self):
-        from unittest.mock import AsyncMock, patch
-
-        handler = AnthropicMessagesHandler()
-        guardrail = self._bedrock_guardrail()
-        sid = "anth-sess-diff"
-        turn1 = [{"role": "user", "content": "What is the capital of France?"}]
-        turn2 = turn1 + [
-            {"role": "assistant", "content": "Paris."},
-            {"role": "user", "content": "What is the capital of Germany?"},
-        ]
-        with patch.object(guardrail, "make_bedrock_api_request", new_callable=AsyncMock) as mock_api:
-            mock_api.return_value = {"action": "NONE", "output": [], "outputs": []}
-            await handler.process_input_messages(data=self._data(turn1, sid), guardrail_to_apply=guardrail)
-            assert mock_api.call_count == 1
-            assert [m["content"] for m in mock_api.call_args.kwargs["messages"]] == [
-                "You are a helpful geography assistant.",
-                "What is the capital of France?",
-            ]
-            mock_api.reset_mock()
-            await handler.process_input_messages(data=self._data(turn2, sid), guardrail_to_apply=guardrail)
-            assert mock_api.call_count == 1
-            assert [m["content"] for m in mock_api.call_args.kwargs["messages"]] == [
-                "Paris.",
-                "What is the capital of Germany?",
-            ]
-
-    @pytest.mark.asyncio
-    async def test_identical_resend_makes_no_guardrail_call(self):
-        from unittest.mock import AsyncMock, patch
-
-        handler = AnthropicMessagesHandler()
-        guardrail = self._bedrock_guardrail()
-        sid = "anth-sess-resend"
-        msgs = [
-            {"role": "user", "content": "What is the capital of France?"},
-            {"role": "assistant", "content": "Paris."},
-            {"role": "user", "content": "What is the capital of Germany?"},
-        ]
-        with patch.object(guardrail, "make_bedrock_api_request", new_callable=AsyncMock) as mock_api:
-            mock_api.return_value = {"action": "NONE", "output": [], "outputs": []}
-            await handler.process_input_messages(data=self._data(msgs, sid), guardrail_to_apply=guardrail)
-            assert mock_api.call_count == 1
-            mock_api.reset_mock()
-            await handler.process_input_messages(data=self._data(msgs, sid), guardrail_to_apply=guardrail)
-            mock_api.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_edited_history_message_is_rescanned(self):
-        from unittest.mock import AsyncMock, patch
-
-        handler = AnthropicMessagesHandler()
-        guardrail = self._bedrock_guardrail()
-        sid = "anth-sess-edit"
-        msgs = [{"role": "user", "content": "What is the capital of France?"}]
-        edited = [{"role": "user", "content": "What is the capital and population of France?"}]
-        with patch.object(guardrail, "make_bedrock_api_request", new_callable=AsyncMock) as mock_api:
-            mock_api.return_value = {"action": "NONE", "output": [], "outputs": []}
-            await handler.process_input_messages(data=self._data(msgs, sid), guardrail_to_apply=guardrail)
-            mock_api.reset_mock()
-            await handler.process_input_messages(data=self._data(edited, sid), guardrail_to_apply=guardrail)
-            assert mock_api.call_count == 1
-            assert [m["content"] for m in mock_api.call_args.kwargs["messages"]] == [
-                "What is the capital and population of France?"
-            ]
-
-    @pytest.mark.asyncio
-    async def test_mixed_text_and_tool_use_keeps_text_segments(self):
-        """A message carrying both text and a tool_use block must not lose its text.
-        (tool_use inputs are still dropped from texts on the anthropic input path;
-        tool_result content is scanned, see TestAnthropicMessagesToolResultScanning.)"""
-        from unittest.mock import AsyncMock, patch
-
-        handler = AnthropicMessagesHandler()
-        guardrail = self._bedrock_guardrail()
-        sid = "anth-sess-tools"
-        msgs = [
-            {"role": "user", "content": "Search for the weather in Paris"},
-            {
-                "role": "assistant",
-                "content": [
-                    {"type": "text", "text": "Let me look that up for you."},
-                    {"type": "tool_use", "id": "toolu_1", "name": "search", "input": {"query": "canary-args"}},
-                ],
-            },
-            {
-                "role": "user",
-                "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "canary-result"}],
-            },
-            {"role": "user", "content": "Thanks, summarize the result."},
-        ]
-        with patch.object(guardrail, "make_bedrock_api_request", new_callable=AsyncMock) as mock_api:
-            mock_api.return_value = {"action": "NONE", "output": [], "outputs": []}
-            await handler.process_input_messages(data=self._data(msgs, sid), guardrail_to_apply=guardrail)
-            scanned = [m["content"] for m in mock_api.call_args.kwargs["messages"]]
-            assert "Let me look that up for you." in scanned, "text beside a tool_use must be scanned"
-            assert "Search for the weather in Paris" in scanned
-            assert "Thanks, summarize the result." in scanned
-
-
 class MockCanaryMaskingGuardrail(CustomGuardrail):
     """Records every text handed to it and masks a canary token in place."""
 
@@ -2182,8 +1859,7 @@ class TestAnthropicMessagesImageSources:
     """An Anthropic image block has three source shapes (`AnthropicMessagesImageParam.source`).
 
     Only the base64 one carries "data", so reading that key alone drops url images
-    entirely -- for every guardrail consuming GenericGuardrailAPIInputs["images"],
-    not just Bedrock.
+    entirely for every guardrail consuming GenericGuardrailAPIInputs["images"].
     """
 
     def _data(self, messages):
@@ -2224,8 +1900,8 @@ class TestAnthropicMessagesImageSources:
     async def test_base64_source_carries_its_media_type(self):
         """Bare base64 leaves the consumer no way to recover the format.
 
-        An API like Bedrock's ApplyGuardrail needs it to build the request, so the
-        media_type travels with the payload as a data URI.
+        Typed image payloads need the format, so media_type travels with the
+        payload as a data URI.
         """
         seen = await self._images_seen(
             [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}]

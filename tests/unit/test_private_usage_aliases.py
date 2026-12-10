@@ -23,11 +23,6 @@ PROXY_CLASS_NAME_ALIAS_CASES: Final = (
         "ConfigSyncPubSub",
     ),
     (
-        "litellm.proxy.guardrails.guardrail_hooks.presidio",
-        "_OPTIONAL_PresidioPIIMasking",
-        "OPTIONAL_PresidioPIIMasking",
-    ),
-    (
         "litellm.proxy.hooks.prompt_injection_detection",
         "_OPTIONAL_PromptInjectionDetection",
         "OPTIONAL_PromptInjectionDetection",
@@ -36,16 +31,6 @@ PROXY_CLASS_NAME_ALIAS_CASES: Final = (
         "litellm.proxy.hooks.batch_redis_get",
         "_PROXY_BatchRedisRequests",
         "PROXY_BatchRedisRequests",
-    ),
-    (
-        "litellm.proxy.hooks.azure_content_safety",
-        "_PROXY_AzureContentSafety",
-        "PROXY_AzureContentSafety",
-    ),
-    (
-        "litellm.proxy.guardrails.guardrail_hooks.cisco_ai_defense.cisco_ai_defense_mcp",
-        "_CiscoAIDefenseMcpMixin",
-        "CiscoAIDefenseMcpMixin",
     ),
     (
         "litellm.proxy.hooks.cache_control_check",
@@ -542,21 +527,6 @@ MODULE_IMPORT_ALIAS_CASES: Final = (
         "user_api_key_has_admin_view",
     ),
     (
-        "litellm.proxy.guardrails.guardrail_hooks.azure.prompt_shield",
-        "_RESPONSES_API_CALL_TYPES",
-        "RESPONSES_API_CALL_TYPES",
-    ),
-    (
-        "litellm.proxy.guardrails.guardrail_hooks.azure.text_moderation",
-        "_RESPONSES_API_CALL_TYPES",
-        "RESPONSES_API_CALL_TYPES",
-    ),
-    (
-        "litellm.proxy.guardrails.guardrail_hooks.cisco_ai_defense.cisco_ai_defense",
-        "_CiscoAIDefenseMcpMixin",
-        "CiscoAIDefenseMcpMixin",
-    ),
-    (
         "litellm.proxy.guardrails.guardrail_hooks.litellm_content_filter.competitor_intent.airline",
         "_compile_marker",
         "compile_marker",
@@ -570,11 +540,6 @@ MODULE_IMPORT_ALIAS_CASES: Final = (
         "litellm.proxy.guardrails.guardrail_hooks.litellm_content_filter.competitor_intent.airline",
         "_word_boundary_match",
         "word_boundary_match",
-    ),
-    (
-        "litellm.proxy.guardrails.guardrail_registry",
-        "_OPTIONAL_PresidioPIIMasking",
-        "OPTIONAL_PresidioPIIMasking",
     ),
     (
         "litellm.proxy.health_endpoints._health_endpoints",
@@ -1158,13 +1123,6 @@ ALIAS_CASES: Final = (
         "",
         "_ENTERPRISE_GoogleTextModeration",
         "ENTERPRISE_GoogleTextModeration",
-        False,
-    ),
-    (
-        "enterprise.enterprise_hooks.openai_moderation",
-        "",
-        "_ENTERPRISE_OpenAI_Moderation",
-        "ENTERPRISE_OpenAI_Moderation",
         False,
     ),
     (
@@ -3024,20 +2982,6 @@ PROXY_ALIAS_CASES: Final = (
         False,
     ),
     (
-        'litellm.proxy.guardrails.guardrail_hooks.azure.base',
-        '',
-        '_RESPONSES_API_CALL_TYPES',
-        'RESPONSES_API_CALL_TYPES',
-        False,
-    ),
-    (
-        'litellm.proxy.guardrails.guardrail_hooks.cisco_ai_defense.cisco_ai_defense_mcp',
-        '',
-        '_CiscoAIDefenseMcpMixin',
-        'CiscoAIDefenseMcpMixin',
-        False,
-    ),
-    (
         'litellm.proxy.guardrails.guardrail_hooks.litellm_content_filter.competitor_intent.base',
         '',
         '_compile_marker',
@@ -3056,13 +3000,6 @@ PROXY_ALIAS_CASES: Final = (
         '',
         '_word_boundary_match',
         'word_boundary_match',
-        False,
-    ),
-    (
-        'litellm.proxy.guardrails.guardrail_hooks.presidio',
-        '',
-        '_OPTIONAL_PresidioPIIMasking',
-        'OPTIONAL_PresidioPIIMasking',
         False,
     ),
     (
@@ -3091,13 +3028,6 @@ PROXY_ALIAS_CASES: Final = (
         '',
         '_save_background_health_checks_to_db',
         'save_background_health_checks_to_db',
-        False,
-    ),
-    (
-        'litellm.proxy.hooks.azure_content_safety',
-        '',
-        '_PROXY_AzureContentSafety',
-        'PROXY_AzureContentSafety',
         False,
     ),
     (

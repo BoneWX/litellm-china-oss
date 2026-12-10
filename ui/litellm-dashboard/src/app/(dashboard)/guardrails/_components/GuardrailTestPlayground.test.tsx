@@ -26,7 +26,7 @@ describe("GuardrailTestPlayground", () => {
       guardrail_id: "guard-1",
       guardrail_name: "test-guardrail",
       litellm_params: {
-        guardrail: "presidio",
+        guardrail: "litellm_content_filter",
         mode: "pre_call",
         default_on: false,
       },

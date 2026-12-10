@@ -4,16 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders, screen, waitFor, within } from "../../../../../../tests/test-utils";
 import {
   GuardrailInformation,
-  makeBedrockResponse,
-  makeEntity,
   makeGuardrailInformation,
 } from "@/components/logs/detail/sections/GuardrailViewer/__tests__/fixtures";
 import GuardrailViewer from "@/components/logs/detail/sections/GuardrailViewer/GuardrailViewer";
-
-// We will mock child components selectively for some tests to assert prop passthrough,
-// but also run an integration-style render without mocks.
-const PresidioPath = "@/components/logs/detail/sections/GuardrailViewer/PresidioDetectedEntities";
-const BedrockPath = "@/components/logs/detail/sections/GuardrailViewer/BedrockGuardrailDetails";
 
 const skippedPreCall: Partial<GuardrailInformation> = {
   guardrail_status: "not_run",
@@ -240,79 +233,6 @@ describe("GuardrailViewer", () => {
     });
   });
 
-  it("defaults to presidio provider when guardrail_provider is undefined", async () => {
-    vi.doMock(PresidioPath, () => ({
-      __esModule: true,
-      default: ({ entities }: any) => <div data-testid="presidio-mock">presidio {entities?.length}</div>,
-    }));
-    const { default: Component } = await import("@/components/logs/detail/sections/GuardrailViewer/GuardrailViewer");
-
-    const data = makeGuardrailInformation({
-      guardrail_provider: undefined,
-      guardrail_response: [makeEntity(), makeEntity()],
-    });
-    renderWithProviders(<Component data={data} />);
-
-    // Expand the card to see provider-specific content
-    const user = userEvent.setup();
-    await user.click(screen.getByText("pii-rail"));
-    expect(screen.getByTestId("presidio-mock")).toHaveTextContent("presidio 2");
-  });
-
-  it('renders PresidioDetectedEntities when provider="presidio" and response has entities', async () => {
-    vi.doMock(PresidioPath, () => ({
-      __esModule: true,
-      default: ({ entities }: any) => <div data-testid="presidio-mock">count:{entities?.length}</div>,
-    }));
-    const { default: Component } = await import("@/components/logs/detail/sections/GuardrailViewer/GuardrailViewer");
-
-    const data = makeGuardrailInformation({
-      guardrail_provider: "presidio",
-      guardrail_response: [makeEntity()],
-    });
-    renderWithProviders(<Component data={data} />);
-
-    // Expand the card to see provider-specific content
-    const user = userEvent.setup();
-    await user.click(screen.getByText("pii-rail"));
-    expect(screen.getByTestId("presidio-mock")).toHaveTextContent("count:1");
-  });
-
-  it('renders BedrockGuardrailDetails when provider="bedrock"', async () => {
-    vi.doMock(BedrockPath, () => ({
-      __esModule: true,
-      default: ({ response }: any) => <div data-testid="bedrock-mock">{response?.action ?? "no-action"}</div>,
-    }));
-    const { default: Component } = await import("@/components/logs/detail/sections/GuardrailViewer/GuardrailViewer");
-
-    const data = makeGuardrailInformation({
-      guardrail_provider: "bedrock",
-      guardrail_response: makeBedrockResponse({ action: "GUARDRAIL_INTERVENED" }),
-    });
-    renderWithProviders(<Component data={data} />);
-
-    // Expand the card to see provider-specific content
-    const user = userEvent.setup();
-    await user.click(screen.getByText("pii-rail"));
-    expect(screen.getByTestId("bedrock-mock")).toHaveTextContent("GUARDRAIL_INTERVENED");
-  });
-
-  it("unknown provider renders neither Presidio nor Bedrock details", async () => {
-    const user = userEvent.setup();
-    const data = makeGuardrailInformation({
-      guardrail_provider: "unknown",
-    });
-    renderWithProviders(<GuardrailViewer data={data} />);
-    // Header still present
-    expect(screen.getByText("Guardrails & Policy Compliance")).toBeInTheDocument();
-
-    // Expand the card
-    await user.click(screen.getByText("pii-rail"));
-    // No Presidio or Bedrock sections
-    expect(screen.queryByText(/Detected Entities/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Raw Bedrock Guardrail Response/)).not.toBeInTheDocument();
-  });
-
   it("renders without crashing when guardrail_mode is null", () => {
     const data = makeGuardrailInformation({ guardrail_mode: null });
     renderWithProviders(<GuardrailViewer data={data} />);
@@ -346,22 +266,4 @@ describe("GuardrailViewer", () => {
     expect(screen.getByText(/Post-call guardrail:/)).toBeInTheDocument();
   });
 
-  it("integration: renders with real Bedrock details without mocks", async () => {
-    const user = userEvent.setup();
-    const data = makeGuardrailInformation({
-      guardrail_provider: "bedrock",
-      guardrail_response: makeBedrockResponse({
-        action: "NONE",
-        outputs: [{ text: "ok" }],
-      }),
-    });
-    renderWithProviders(<GuardrailViewer data={data} />);
-
-    // Expand the card to reveal Bedrock details
-    await user.click(screen.getByText("pii-rail"));
-
-    // Bedrock summary bits
-    expect(screen.getByText("Outputs")).toBeInTheDocument();
-    expect(screen.getByText("ok")).toBeInTheDocument();
-  });
 });

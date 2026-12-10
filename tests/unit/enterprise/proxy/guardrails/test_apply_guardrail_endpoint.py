@@ -42,8 +42,6 @@ async def test_apply_guardrail_endpoint_returns_correct_response(
         request = ApplyGuardrailRequest(
             guardrail_name="test-guardrail",
             text="Test text with PII",
-            language="en",
-            entities=["EMAIL_ADDRESS", "PERSON"],
         )
 
         # Create a mock user API key
@@ -84,9 +82,7 @@ async def test_apply_guardrail_endpoint_guardrail_not_found(mock_proxy_logging_c
         mock_registry.get_initialized_guardrail_callback.return_value = None
 
         # Create the request
-        request = ApplyGuardrailRequest(
-            guardrail_name="non-existent-guardrail", text="Test text", language="en"
-        )
+        request = ApplyGuardrailRequest(guardrail_name="non-existent-guardrail", text="Test text")
 
         # Create a mock user API key
         user_api_key_dict = UserAPIKeyAuth(api_key="test-key")
@@ -104,8 +100,8 @@ async def test_apply_guardrail_endpoint_guardrail_not_found(mock_proxy_logging_c
 
 
 @pytest.mark.asyncio
-async def test_apply_guardrail_endpoint_with_presidio_guardrail(mock_proxy_logging_ctx):
-    """Test apply_guardrail endpoint with a Presidio-like guardrail"""
+async def test_apply_guardrail_endpoint_with_masking_guardrail(mock_proxy_logging_ctx):
+    """Test apply_guardrail endpoint with a custom masking guardrail"""
     from litellm.proxy.guardrails.guardrail_endpoints import apply_guardrail
 
     # Mock the guardrail registry
@@ -115,7 +111,7 @@ async def test_apply_guardrail_endpoint_with_presidio_guardrail(mock_proxy_loggi
         ) as mock_registry,
         mock_proxy_logging_ctx(),
     ):
-        # Create a mock guardrail that simulates Presidio behavior
+        # Create a mock guardrail that masks PII-like input
         mock_guardrail = Mock(spec=CustomGuardrail, event_hook=None)
         # Simulate masking PII entities - returns GenericGuardrailAPIInputs (dict with texts key)
         mock_guardrail.apply_guardrail = AsyncMock(
@@ -131,8 +127,6 @@ async def test_apply_guardrail_endpoint_with_presidio_guardrail(mock_proxy_loggi
         request = ApplyGuardrailRequest(
             guardrail_name="pii-detection-guard",
             text="My name is John Doe and my email is john@example.com",
-            language="en",
-            entities=["EMAIL_ADDRESS", "PERSON"],
         )
 
         # Create a mock user API key
@@ -157,7 +151,7 @@ async def test_apply_guardrail_endpoint_with_presidio_guardrail(mock_proxy_loggi
 
 @pytest.mark.asyncio
 async def test_apply_guardrail_endpoint_without_optional_params(mock_proxy_logging_ctx):
-    """Test apply_guardrail endpoint without optional language and entities parameters"""
+    """Test apply_guardrail endpoint with only the required parameters"""
     from litellm.proxy.guardrails.guardrail_endpoints import apply_guardrail
 
     # Mock the guardrail registry
@@ -177,7 +171,7 @@ async def test_apply_guardrail_endpoint_without_optional_params(mock_proxy_loggi
         # Configure the registry to return our mock guardrail
         mock_registry.get_initialized_guardrail_callback.return_value = mock_guardrail
 
-        # Create the request without optional parameters
+        # Create the request with only the required parameters
         request = ApplyGuardrailRequest(
             guardrail_name="test-guardrail", text="Test text"
         )

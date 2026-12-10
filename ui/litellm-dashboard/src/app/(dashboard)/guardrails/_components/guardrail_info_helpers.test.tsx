@@ -3,9 +3,7 @@ import {
   populateGuardrailProviders,
   populateGuardrailProviderMap,
   getGuardrailProviders,
-  shouldRenderPIIConfigSettings,
   shouldRenderContentFilterConfigSettings,
-  shouldRenderAzureTextModerationConfigSettings,
   getGuardrailLogoAndName,
   DynamicGuardrailProviders,
   guardrail_provider_map,
@@ -116,18 +114,6 @@ describe("guardrail_info_helpers", () => {
     });
   });
 
-  describe("shouldRenderPIIConfigSettings", () => {
-    it("should return false for disabled partner providers", () => {
-      expect(shouldRenderPIIConfigSettings("PresidioPII")).toBe(false);
-      expect(shouldRenderPIIConfigSettings("Bedrock")).toBe(false);
-      expect(shouldRenderPIIConfigSettings("Lakera")).toBe(false);
-    });
-
-    it("should return false for null provider", () => {
-      expect(shouldRenderPIIConfigSettings(null)).toBe(false);
-    });
-  });
-
   describe("shouldRenderContentFilterConfigSettings", () => {
     it("should return true when dynamic providers include LiteLLM Content Filter", () => {
       populateGuardrailProviders({
@@ -145,22 +131,6 @@ describe("guardrail_info_helpers", () => {
 
     it("should return false for null", () => {
       expect(shouldRenderContentFilterConfigSettings(null)).toBe(false);
-    });
-  });
-
-  describe("shouldRenderAzureTextModerationConfigSettings", () => {
-    it("should return false when the API includes a disabled Azure provider", () => {
-      populateGuardrailProviders({
-        azure_content_safety: {
-          ui_friendly_name: "Azure Content Safety Text Moderation",
-        },
-      });
-
-      expect(shouldRenderAzureTextModerationConfigSettings("AzureContentSafety")).toBe(false);
-    });
-
-    it("should return false for null", () => {
-      expect(shouldRenderAzureTextModerationConfigSettings(null)).toBe(false);
     });
   });
 

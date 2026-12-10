@@ -2509,7 +2509,7 @@ async def _bill_rejected_frame(
 
 
 def _recorded_pii_tokens(metadata: object) -> Mapping[str, str]:
-    """Presidio stores the tokens it masked a frame with in ``metadata.pii_tokens``; the socket unmasks with them."""
+    """PII guardrails store the tokens they masked a frame with in ``metadata.pii_tokens``; the socket unmasks with them."""
     recorded: Final = _WS_FRAME.validate_python(metadata).get("pii_tokens") if isinstance(metadata, dict) else None
     return MappingProxyType(_PII_TOKENS.validate_python(recorded)) if isinstance(recorded, dict) else _NO_PII_TOKENS
 

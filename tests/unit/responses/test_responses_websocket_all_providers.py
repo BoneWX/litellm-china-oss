@@ -2973,7 +2973,7 @@ class TestNativeWebSocketGuardrails:
         from litellm.responses.streaming_iterator import ResponsesWebSocketStreaming
 
         class Guardrail:
-            def get_presidio_settings_from_request_data(self, request_data):
+            def get_pii_settings_from_request_data(self, request_data):
                 return None
 
             def _unmask_pii_text(self, text, pii_tokens):
@@ -3006,14 +3006,14 @@ class TestNativeWebSocketGuardrails:
             def __init__(self):
                 self.check_pii_calls = []
 
-            def get_presidio_settings_from_request_data(self, request_data):
+            def get_pii_settings_from_request_data(self, request_data):
                 return None
 
             def _unmask_pii_text(self, text, pii_tokens):
                 return text
 
             async def check_pii(
-                self, text, output_parse_pii, presidio_config, request_data
+                self, text, output_parse_pii, pii_config, request_data
             ):
                 self.check_pii_calls.append(text)
                 return text
@@ -3061,7 +3061,7 @@ class TestNativeWebSocketGuardrails:
 
         await handler.backend_to_client()
 
-        # The delta event must be suppressed without ever invoking Presidio,
+        # The delta event must be suppressed without ever invoking the PII guardrail,
         # so check_pii is called exactly once (for the completed event only).
         assert guardrail.check_pii_calls == ["alice@example.com"]
         client_ws.send_text.assert_called_once()
@@ -3081,14 +3081,14 @@ class TestNativeWebSocketGuardrails:
             def __init__(self):
                 self.check_pii_calls = []
 
-            def get_presidio_settings_from_request_data(self, request_data):
+            def get_pii_settings_from_request_data(self, request_data):
                 return None
 
             def _unmask_pii_text(self, text, pii_tokens):
                 return text
 
             async def check_pii(
-                self, text, output_parse_pii, presidio_config, request_data
+                self, text, output_parse_pii, pii_config, request_data
             ):
                 self.check_pii_calls.append(text)
                 return text.replace("alice@example.com", "<EMAIL_ADDRESS>")
@@ -3157,7 +3157,7 @@ class TestNativeWebSocketGuardrails:
 
         # Text-bearing done events carry the full output before response.completed
         # arrives; they must be suppressed so unmasked PII never reaches the
-        # client, and Presidio is only invoked for response.completed.
+        # client, and the PII guardrail is only invoked for response.completed.
         assert guardrail.check_pii_calls == ["alice@example.com"]
         client_ws.send_text.assert_called_once()
         sent_payload = client_ws.send_text.call_args[0][0]
@@ -3167,7 +3167,7 @@ class TestNativeWebSocketGuardrails:
 
 
 class _FakeWSGuardrail:
-    """Presidio-like guardrail double for the WebSocket masking hooks.
+    """PII guardrail double for the WebSocket masking hooks.
 
     ``check_pii`` replaces each known PII string with its token. When
     ``output_parse_pii`` is True (input masking) the token->original map is
@@ -3180,10 +3180,10 @@ class _FakeWSGuardrail:
         self.output_parse_pii = True
         self.apply_to_output = True
 
-    def get_presidio_settings_from_request_data(self, request_data):
+    def get_pii_settings_from_request_data(self, request_data):
         return None
 
-    async def check_pii(self, text, output_parse_pii, presidio_config, request_data):
+    async def check_pii(self, text, output_parse_pii, pii_config, request_data):
         masked = text
         tokens = {}
         for original, token in self.mask_map.items():

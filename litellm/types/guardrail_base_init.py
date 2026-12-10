@@ -21,4 +21,3 @@ class GuardrailBaseInitKwargs(TypedDict, total=False):
     sensitive_data_route_to_model: ReadOnly[str | None]
     sticky_session_routing: ReadOnly[bool]
     run_in_parallel: ReadOnly[bool]
-    only_scan_new_messages: ReadOnly[bool]

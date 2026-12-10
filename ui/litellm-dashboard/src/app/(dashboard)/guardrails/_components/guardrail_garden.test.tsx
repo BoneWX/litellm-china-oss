@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import GuardrailGarden from "./guardrail_garden";
-import { ALL_CARDS, PRODUCT_GUARDRAIL_CARDS } from "./guardrail_garden_data";
+import { PRODUCT_GUARDRAIL_CARDS } from "./guardrail_garden_data";
 
 vi.mock("./guardrail_garden_detail", () => ({
   __esModule: true,
@@ -16,7 +16,6 @@ vi.mock("./guardrail_garden_detail", () => ({
 
 const LITELLM_CARDS = PRODUCT_GUARDRAIL_CARDS.filter((card) => card.category === "litellm");
 const DECISION_MODEL_CARDS = PRODUCT_GUARDRAIL_CARDS.filter((card) => card.category === "decision_model");
-const PARTNER_CARDS = ALL_CARDS.filter((card) => card.category === "partner");
 
 describe("GuardrailGarden", () => {
   beforeEach(() => {
@@ -73,15 +72,14 @@ describe("GuardrailGarden", () => {
     }
   });
 
-  it("should keep hidden third-party cards out of search results", () => {
+  it("should keep third-party provider names out of search results", () => {
     renderGarden();
-    const hiddenCard = PARTNER_CARDS[0];
     fireEvent.change(screen.getByPlaceholderText("Search guardrails"), {
-      target: { value: hiddenCard.name },
+      target: { value: "Lakera" },
     });
 
     expect(screen.getByText("Show all (0)")).toBeInTheDocument();
-    expect(screen.queryByText(hiddenCard.name)).not.toBeInTheDocument();
+    expect(screen.queryByText("Lakera")).not.toBeInTheDocument();
   });
 
   it("should show an empty result set for a query that matches nothing", async () => {

@@ -181,7 +181,7 @@ class TestBlockedResponseUsage:
             message="blocked by guardrail",
             model="claude-3-5-sonnet-20240620",
             request_data={"messages": [{"role": "user", "content": "hi"}]},
-            guardrail_name="rubrik",
+            guardrail_name="custom",
             original_response={"usage": {"input_tokens": 12, "output_tokens": 5}},
         )
 

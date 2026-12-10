@@ -46,7 +46,7 @@ const SavingsTiles = ({ results, isLoading }: { results: DailyData[]; isLoading:
         label="Compression savings"
         value={usd(totals.compression)}
         hint={`${formatNumberWithCommas(totals.savedTokens)} tokens compressed`}
-        info="Tokens Headroom removed before the call, priced at the model's input rate."
+        info="Tokens compression removed before the call, priced at the model's input rate."
       />
       <SummaryCard
         label="Prompt caching savings"

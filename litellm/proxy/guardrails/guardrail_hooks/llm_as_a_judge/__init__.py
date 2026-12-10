@@ -192,7 +192,6 @@ class _CustomGuardrailOptions(TypedDict, total=False):
     sticky_session_routing: ReadOnly[bool]
     run_in_parallel: ReadOnly[bool]
     scan_raw_request: ReadOnly[bool]
-    only_scan_new_messages: ReadOnly[bool]
 
 
 class LLMAsAJudgeGuardrail(CustomGuardrail):

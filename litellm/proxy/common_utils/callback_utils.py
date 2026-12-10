@@ -57,7 +57,6 @@ _CALLBACK_CONFIG_SLOTS: Final = frozenset({"logging", "callback_settings", "secr
 blue_color_code: Final = "\033[94m"
 reset_color_code: Final = "\033[0m"
 
-TRUSTED_PILLAR_RESPONSE_HEADERS_METADATA_KEY: Final = "_pillar_response_headers_trusted"
 
 GUARDRAIL_SCAN_IDS_METADATA_KEY: Final = "guardrail_scan_ids"
 GUARDRAIL_SCAN_METADATA_METADATA_KEY: Final = "guardrail_scan_metadata"
@@ -152,7 +151,7 @@ def initialize_callbacks_on_proxy(
     verbose_proxy_logger.debug("%sinitializing callbacks=%s on proxy%s", blue_color_code, value, reset_color_code)
     if isinstance(value, list):
         imported_list: Final[list[Any]] = []
-        for callback in value:  # ["presidio", <my-custom-callback>]
+        for callback in value:  # ["detect_prompt_injection", <my-custom-callback>]
             if isinstance(callback, str) and callback == "compression_interception":
                 from litellm.integrations.compression_interception.handler import (
                     CompressionInterceptionLogger,
@@ -182,25 +181,6 @@ def initialize_callbacks_on_proxy(
                 callback = LoggingCallbackManager.add_custom_callback_generic_api_str(callback)
             if isinstance(callback, str) and callback in litellm._known_custom_logger_compatible_callbacks:
                 imported_list.append(callback)
-            elif isinstance(callback, str) and callback == "presidio":
-                from litellm.proxy.guardrails.guardrail_hooks.presidio import (
-                    OPTIONAL_PresidioPIIMasking,
-                )
-
-                presidio_logging_only: bool | None = litellm_settings.get("presidio_logging_only", None)
-                if presidio_logging_only is not None:
-                    presidio_logging_only = bool(presidio_logging_only)  # validate boolean given
-
-                _presidio_params = {}
-                if "presidio" in callback_specific_params and isinstance(callback_specific_params["presidio"], dict):
-                    _presidio_params = callback_specific_params["presidio"]
-
-                params: dict[str, Any] = {
-                    "logging_only": presidio_logging_only,
-                    **_presidio_params,
-                }
-                pii_masking_object = OPTIONAL_PresidioPIIMasking(**params)
-                imported_list.append(pii_masking_object)
             elif isinstance(callback, str) and callback == "llamaguard_moderations":
                 try:
                     from litellm_enterprise.enterprise_callbacks.llama_guard import (
@@ -231,41 +211,6 @@ def initialize_callbacks_on_proxy(
 
                 _secret_detection_object = _ENTERPRISE_SecretDetection()
                 imported_list.append(_secret_detection_object)
-            elif isinstance(callback, str) and callback == "openai_moderations":
-                try:
-                    from enterprise.enterprise_hooks.openai_moderation import (
-                        ENTERPRISE_OpenAI_Moderation,
-                    )
-                except ImportError:
-                    raise Exception(
-                        "Trying to use OpenAI Moderations Check,"
-                        + CommonProxyErrors.missing_enterprise_package_docker.value
-                    )
-
-                if premium_user is not True:
-                    raise Exception("Trying to use OpenAI Moderations Check" + CommonProxyErrors.not_premium_user.value)
-
-                openai_moderations_object = ENTERPRISE_OpenAI_Moderation()
-                imported_list.append(openai_moderations_object)
-            elif isinstance(callback, str) and callback == "lakera_prompt_injection":
-                from litellm.proxy.guardrails.guardrail_hooks.lakera_ai import (
-                    lakeraAI_Moderation,
-                )
-
-                init_params = {}
-                if "lakera_prompt_injection" in callback_specific_params and isinstance(
-                    callback_specific_params["lakera_prompt_injection"], dict
-                ):
-                    init_params = callback_specific_params["lakera_prompt_injection"]
-                lakera_moderations_object = lakeraAI_Moderation(**init_params)
-                imported_list.append(lakera_moderations_object)
-            elif isinstance(callback, str) and callback == "aporia_prompt_injection":
-                from litellm.proxy.guardrails.guardrail_hooks.aporia_ai.aporia_ai import (
-                    AporiaGuardrail,
-                )
-
-                aporia_guardrail_object = AporiaGuardrail()
-                imported_list.append(aporia_guardrail_object)
             elif isinstance(callback, str) and callback == "google_text_moderation":
                 try:
                     from enterprise.enterprise_hooks.google_text_moderation import (
@@ -346,20 +291,6 @@ def initialize_callbacks_on_proxy(
 
                 batch_redis_obj = PROXY_BatchRedisRequests()
                 imported_list.append(batch_redis_obj)
-            elif isinstance(callback, str) and callback == "azure_content_safety":
-                from litellm.proxy.hooks.azure_content_safety import (
-                    PROXY_AzureContentSafety,
-                )
-
-                azure_content_safety_params = litellm_settings["azure_content_safety_params"]
-                for k, v in azure_content_safety_params.items():
-                    if v is not None and isinstance(v, str) and v.startswith("os.environ/"):
-                        azure_content_safety_params[k] = get_secret(v)
-
-                azure_content_safety_obj = PROXY_AzureContentSafety(
-                    **azure_content_safety_params,
-                )
-                imported_list.append(azure_content_safety_obj)
             elif isinstance(callback, str) and callback == "websearch_interception":
                 from litellm.integrations.websearch_interception.handler import (
                     WebSearchInterceptionLogger,
@@ -517,19 +448,6 @@ def get_logging_caching_headers(request_data: dict) -> dict | None:
     if "semantic-similarity" in _metadata:
         headers["x-litellm-semantic-similarity"] = str(_metadata["semantic-similarity"])
 
-    is_trusted_pillar_metadata: Final = _metadata.get(TRUSTED_PILLAR_RESPONSE_HEADERS_METADATA_KEY) is True
-    pillar_headers: Final = _metadata.get("pillar_response_headers")
-    if is_trusted_pillar_metadata and isinstance(pillar_headers, dict):
-        headers.update(
-            {
-                key: str(value)
-                for key, value in pillar_headers.items()
-                if isinstance(key, str) and key.lower().startswith("x-pillar-")
-            }
-        )
-    elif is_trusted_pillar_metadata and "pillar_flagged" in _metadata:
-        headers["x-pillar-flagged"] = str(_metadata["pillar_flagged"]).lower()
-
     return headers
 
 
@@ -553,13 +471,6 @@ LITELLM_PROXY_INTERNAL_METADATA_KEYS: Final = frozenset(
         "disable_global_guardrails",
         "disable_global_guardrail",
         "opted_out_global_guardrails",
-        "pillar_response_headers",
-        "_pillar_response_headers_trusted",
-        "pillar_flagged",
-        "pillar_scanners",
-        "pillar_evidence",
-        "pillar_evidence_truncated",
-        "pillar_session_id_response",
         "standard_logging_object",
         "proxy_server_request",
         "secret_fields",

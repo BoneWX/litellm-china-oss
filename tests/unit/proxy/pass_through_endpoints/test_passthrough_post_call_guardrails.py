@@ -102,7 +102,7 @@ def _common_patches(mock_proxy_logging, mock_response):
 @pytest.mark.asyncio
 class TestPassthroughPostCallGuardrails:
 
-    @patch(_COLLECT, return_value=["rubrik"])
+    @patch(_COLLECT, return_value=["custom"])
     async def test_post_call_success_hook_called_when_guardrails_configured(
         self,
         mock_collect,
@@ -155,7 +155,7 @@ class TestPassthroughPostCallGuardrails:
         mock_proxy_logging.post_call_success_hook.assert_not_awaited()
         assert result.status_code == 200
 
-    @patch(_COLLECT, return_value=["rubrik"])
+    @patch(_COLLECT, return_value=["custom"])
     async def test_modify_response_exception_returns_error(
         self,
         mock_collect,
@@ -182,7 +182,7 @@ class TestPassthroughPostCallGuardrails:
                 message="Tool dangerous_tool blocked by policy",
                 model="gemini-2.0-flash",
                 request_data={},
-                guardrail_name="rubrik",
+                guardrail_name="custom",
             )
         )
         mock_proxy_logging.post_call_failure_hook = AsyncMock()
@@ -201,10 +201,10 @@ class TestPassthroughPostCallGuardrails:
         body = json.loads(result.body)
         assert body["error"]["type"] == "content_filter"
         assert body["error"]["message"] == "Tool dangerous_tool blocked by policy"
-        assert body["error"]["guardrail_name"] == "rubrik"
+        assert body["error"]["guardrail_name"] == "custom"
         assert body["error"]["model"] == "gemini-2.0-flash"
 
-    @patch(_COLLECT, return_value=["rubrik"])
+    @patch(_COLLECT, return_value=["custom"])
     async def test_deny_forwards_guardrail_logging_info_to_failure_hook(
         self,
         mock_collect,
@@ -219,7 +219,7 @@ class TestPassthroughPostCallGuardrails:
         def _block(*, data, user_api_key_dict, response):
             metadata = data.setdefault("metadata", {})
             metadata.setdefault("standard_logging_guardrail_information", []).append(
-                {"guardrail_name": "rubrik", "guardrail_status": "guardrail_intervened"}
+                {"guardrail_name": "custom", "guardrail_status": "guardrail_intervened"}
             )
             raise HTTPException(status_code=400, detail={"error": "blocked"})
 
@@ -249,7 +249,7 @@ class TestPassthroughPostCallGuardrails:
         entries = captured["request_data"]["metadata"][
             "standard_logging_guardrail_information"
         ]
-        assert any(e.get("guardrail_name") == "rubrik" for e in entries)
+        assert any(e.get("guardrail_name") == "custom" for e in entries)
 
 
 @pytest.mark.asyncio

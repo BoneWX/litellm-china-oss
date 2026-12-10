@@ -201,7 +201,7 @@ hide_table_of_contents: false
   - **General** - miscellaneous logging features like callback controls, sensitive data masking
   - Other logging providers with proper doc links
 - **Guardrail Categories:**
-  - LakeraAI, Presidio, Noma, Grayswan, IBM Guardrails, and other guardrail providers
+  - guardrail providers and built-in guardrail integrations
 - **Prompt Management:**
   - BitBucket, GitHub, and other prompt management integrations
   - Prompt versioning, testing, and UI features

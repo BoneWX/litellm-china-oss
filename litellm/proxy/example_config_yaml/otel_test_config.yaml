@@ -54,7 +54,7 @@ litellm_settings:
 guardrails:
   - guardrail_name: "bedrock-pre-guard"
     litellm_params:
-      guardrail: bedrock  # supported values: "bedrock", "lakera"
+      guardrail: litellm_content_filter
       mode: "during_call"
       guardrailIdentifier: ff6ujrregl1q
       guardrailVersion: "DRAFT"

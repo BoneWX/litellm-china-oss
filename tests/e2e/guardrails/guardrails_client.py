@@ -36,7 +36,7 @@ from models import (
     VideoCreateResponse,
 )
 from proxy_client import ProxyClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 GUARDRAIL_BACKEND: Final = "gemini/gemini-3.8-flash"
 
@@ -57,21 +57,6 @@ class GuardrailParamsBase(BaseModel):
 class ContentFilterParamsBody(GuardrailParamsBase):
     guardrail: Literal["litellm_content_filter"] = "litellm_content_filter"
     blocked_words: list[BlockedWordBody]
-
-
-class BedrockGuardrailParamsBody(GuardrailParamsBase):
-    guardrail: Literal["bedrock"] = "bedrock"
-    guardrailIdentifier: str
-    guardrailVersion: str
-    aws_access_key_id: str | None = Field(default=None, repr=False)
-    aws_secret_access_key: str | None = Field(default=None, repr=False)
-    aws_region_name: str | None = None
-
-
-class OpenAIModerationParamsBody(GuardrailParamsBase):
-    guardrail: Literal["openai_moderation"] = "openai_moderation"
-    api_key: str | None = Field(default=None, repr=False)
-    model: str | None = None
 
 
 class BlockCodeExecutionParamsBody(GuardrailParamsBase):
@@ -109,8 +94,6 @@ class CustomCodeParamsBody(GuardrailParamsBase):
 
 GuardrailParamsBody = (
     ContentFilterParamsBody
-    | BedrockGuardrailParamsBody
-    | OpenAIModerationParamsBody
     | BlockCodeExecutionParamsBody
     | ToolPermissionParamsBody
     | CustomCodeParamsBody
@@ -158,7 +141,6 @@ class PolicyAttachmentCreateResponse(BaseModel):
 class ApplyGuardrailRequest(BaseModel):
     guardrail_name: str
     text: str
-    language: str | None = None
     input_type: str = "request"
 
 
@@ -185,34 +167,6 @@ class GuardrailsClient:
                 mode="pre_call",
                 default_on=default_on,
                 blocked_words=[BlockedWordBody(keyword=blocked_keyword, action="BLOCK")],
-            ),
-        )
-
-    @step("Register the Bedrock guardrail {name}")
-    def create_bedrock_guardrail(
-        self,
-        name: str,
-        *,
-        identifier: str,
-        version: str,
-        default_on: bool = False,
-    ) -> str:
-        """Register a Bedrock guardrail, opted out of `default_on` by default.
-
-        `default_on=True` applies the guardrail to every request the proxy serves,
-        not just this test's. When the upstream ApplyGuardrail call fails (a missing
-        bedrock:ApplyGuardrail permission answers 403), that failure is returned to
-        unrelated traffic as `403 Bedrock guardrail request failed`, so one guardrail
-        test takes out whatever else is running. Callers select the guardrail
-        per-request instead, which keeps the blast radius to the test that wants it.
-        """
-        return self.register(
-            name,
-            BedrockGuardrailParamsBody(
-                mode="pre_call",
-                default_on=default_on,
-                guardrailIdentifier=identifier,
-                guardrailVersion=version,
             ),
         )
 

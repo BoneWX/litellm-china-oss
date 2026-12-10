@@ -3115,9 +3115,8 @@ async def test_update_user_db_enqueues_user_spend_without_cache_dependency():
 async def test_daily_transaction_carries_compression_saved_tokens():
     """
     The daily transaction built from a SpendLog payload must carry
-    compression_saved_tokens summed from both the native compression_savings
-    metadata key and Headroom guardrail entries, alongside the cache token
-    fields extracted from usage_object.
+    compression_saved_tokens from the native compression_savings metadata key,
+    alongside the cache token fields extracted from usage_object.
     """
     writer = DBSpendUpdateWriter()
     mock_prisma = MagicMock()
@@ -3132,14 +3131,6 @@ async def test_daily_transaction_carries_compression_saved_tokens():
             "tokens_saved": 7000,
             "source": "compression_interception",
         },
-        "guardrail_information": [
-            {
-                "guardrail_name": "headroom-compressor",
-                "guardrail_provider": "headroom",
-                "guardrail_status": "success",
-                "guardrail_response": {"tokens_before": 1000, "tokens_after": 400, "tokens_saved": 600},
-            }
-        ],
     }
     payload = {
         "request_id": "req-compression-1",
@@ -3164,7 +3155,7 @@ async def test_daily_transaction_carries_compression_saved_tokens():
     )
 
     assert transaction is not None
-    assert transaction["compression_saved_tokens"] == 7600
+    assert transaction["compression_saved_tokens"] == 7000
     assert transaction["cache_read_input_tokens"] == 40
     assert transaction["cache_creation_input_tokens"] == 15
 
@@ -3172,7 +3163,7 @@ async def test_daily_transaction_carries_compression_saved_tokens():
     input_cost = model_info["input_cost_per_token"] or 0.0
     cache_read_cost = model_info.get("cache_read_input_token_cost") or input_cost
     cache_write_cost = model_info.get("cache_creation_input_token_cost") or input_cost
-    assert transaction["compression_savings_spend"] == pytest.approx(7600 * input_cost)
+    assert transaction["compression_savings_spend"] == pytest.approx(7000 * input_cost)
     assert transaction["prompt_caching_savings_spend"] == pytest.approx(
         40 * max(input_cost - cache_read_cost, 0.0) - 15 * (cache_write_cost - input_cost)
     )

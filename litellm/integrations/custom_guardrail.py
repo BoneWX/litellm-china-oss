@@ -1,6 +1,5 @@
 import contextvars
 import copy
-import hashlib
 import os
 import secrets
 from collections.abc import Iterable, Mapping, Sequence
@@ -12,7 +11,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Optional, cast,
 import httpx
 from pydantic import TypeAdapter
 
-from litellm._internal_context import with_service_target
 from litellm._logging import verbose_logger
 from litellm.caching import DualCache
 from litellm.integrations.custom_logger import CustomLogger
@@ -51,7 +49,6 @@ dc: Final = DualCache()
 
 
 from litellm.constants import (
-    GUARDRAIL_SCANNED_MESSAGES_CACHE_TTL_SECONDS,
     LOGS_GUARDRAIL_INFORMATION_MARKER,
     PRE_CALL_EXECUTED_GUARDRAILS_KEY,
     SERVER_STREAMING_CLASSIFICATION_KEY,
@@ -63,8 +60,6 @@ from litellm.exceptions import (
     ModifyResponseException,
     SensitiveDataRouteException,
 )
-
-GUARDRAIL_SESSIONS_TARGET: Final = "guardrail_sessions"
 
 # Per-process secret tagging each recorded marker. The deployment hook only
 # honors markers carrying this token, so a caller cannot forge the metadata
@@ -94,7 +89,7 @@ def is_guardrail_intervention(e: Exception) -> bool:
 
     Guardrails signal intentional blocks by raising:
     - GuardrailRaisedException (generic guardrail API, tool permission)
-    - BlockedPiiEntityError (Presidio PII detection)
+    - BlockedPiiEntityError (custom PII detection)
     - SensitiveDataRouteException (sensitive-data reroute to on-premise model)
     - HTTPException with a block-signalling status (400, 403, 422)
     - ModifyResponseException (passthrough mode violation)
@@ -330,7 +325,6 @@ class CustomGuardrail(CustomLogger):
         sticky_session_routing: bool = True,
         run_in_parallel: bool = False,
         scan_raw_request: bool = False,
-        only_scan_new_messages: bool = False,
         timeout: float | None = None,
         **kwargs,
     ):
@@ -378,7 +372,6 @@ class CustomGuardrail(CustomLogger):
         self.sticky_session_routing: bool = sticky_session_routing
         self.run_in_parallel: bool = run_in_parallel
         self.scan_raw_request: bool = scan_raw_request
-        self.only_scan_new_messages: bool = only_scan_new_messages
         stream_scope_arg: Final[object] = cast(object, kwargs.pop("stream_scope", None))  # cast-ok: config
         self.apply_stream_scope(stream_scope_arg)
         self.logging_only_scope = None
@@ -590,102 +583,6 @@ class CustomGuardrail(CustomLogger):
     def _get_session_id_from_request_data(self, request_data: dict[str, object]) -> str | None:
         """Extract session_id from request data."""
         return get_session_id_from_request_data(request_data)
-
-    @staticmethod
-    def _scanned_text_hash(text: str) -> str:
-        """Stable content hash for a single scannable text segment.
-
-        Hashing the exact text the provider would receive means an edited earlier
-        segment produces a different hash and gets re-scanned, while an unchanged
-        segment repeated on a later turn is skipped.
-        """
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-    def _scanned_texts_cache_key(self, session_id: str) -> str:
-        return f"guardrail_scanned_texts:{self.guardrail_name}:{session_id}"
-
-    @with_service_target(GUARDRAIL_SESSIONS_TARGET)
-    async def filter_new_texts_for_session(
-        self,
-        texts: list[str] | None,
-        request_data: dict[str, object],
-        cache: DualCache,
-    ) -> list[str] | None:
-        """Return only the text segments not already scanned earlier in this session.
-
-        Returns ``None`` when incremental scanning is inactive (feature off, no
-        session id, masking enabled, or the cache read failed). ``None`` signals
-        the caller to fall back to a full scan; a returned list (possibly empty)
-        signals the caller to scan only that subset and skip masking write-back.
-        """
-        if not self.only_scan_new_messages or not texts:
-            return None
-
-        if self.mask_request_content or self.mask_response_content:
-            verbose_logger.warning(
-                "Guardrail %s: only_scan_new_messages is not supported with masking; scanning full context.",
-                self.guardrail_name,
-            )
-            return None
-
-        session_id: Final = get_session_id_from_request_data(request_data)
-        if not session_id:
-            verbose_logger.debug(
-                "Guardrail %s: only_scan_new_messages enabled but request has no session id; scanning full context.",
-                self.guardrail_name,
-            )
-            return None
-
-        try:
-            cached: Final[object] = await cache.async_get_cache(key=self._scanned_texts_cache_key(session_id))
-        except Exception as e:  # noqa: BLE001  # cache is best-effort; any failure must fall back to a full scan
-            verbose_logger.warning(
-                "Guardrail %s: failed to read scanned-message cache (%s); scanning full context.",
-                self.guardrail_name,
-                e,
-            )
-            return None
-
-        seen: Final[set[str]] = {str(h) for h in cached} if isinstance(cached, list) else set()
-        return [text for text in texts if self._scanned_text_hash(text) not in seen]
-
-    @with_service_target(GUARDRAIL_SESSIONS_TARGET)
-    async def mark_texts_scanned(
-        self,
-        texts: list[str] | None,
-        request_data: dict[str, object],
-        cache: DualCache,
-    ) -> None:
-        """Record the hashes of all text segments present on a successful (non-blocked) scan.
-
-        Called only after the guardrail allows the request, so a blocked segment is
-        never marked scanned and will be re-checked if the client retries.
-        """
-        if not self.only_scan_new_messages or not texts:
-            return
-        if self.mask_request_content or self.mask_response_content:
-            return
-        session_id: Final = get_session_id_from_request_data(request_data)
-        if not session_id:
-            return
-
-        cache_key: Final = self._scanned_texts_cache_key(session_id)
-        current_hashes: Final = [self._scanned_text_hash(text) for text in texts]
-        try:
-            existing: Final[object] = await cache.async_get_cache(key=cache_key)
-            existing_hashes: Final[list[str]] = [str(h) for h in existing] if isinstance(existing, list) else []
-            merged: Final[list[str]] = list(dict.fromkeys(existing_hashes + current_hashes))
-            await cache.async_set_cache(
-                key=cache_key,
-                value=merged,
-                ttl=GUARDRAIL_SCANNED_MESSAGES_CACHE_TTL_SECONDS,
-            )
-        except Exception as e:  # noqa: BLE001  # cache is best-effort; any failure must not block the request
-            verbose_logger.warning(
-                "Guardrail %s: failed to persist scanned-message cache (%s); next call will re-scan.",
-                self.guardrail_name,
-                e,
-            )
 
     def should_route_on_sensitive_data(self) -> bool:
         """
@@ -1411,10 +1308,10 @@ class CustomGuardrail(CustomLogger):
         Use this to pass dynamic params to the guardrail API call - eg. success_threshold, failure_threshold, etc.
 
         ```
-        [{"lakera_guard": {"extra_body": {"foo": "bar"}}}]
+        [{"my_guardrail": {"extra_body": {"foo": "bar"}}}]
         ```
 
-        Will return: for guardrail=`lakera-guard`:
+        Will return: for guardrail=`my-guardrail`:
         {
             "foo": "bar"
         }
@@ -1855,13 +1752,12 @@ def log_guardrail_information(func):
     context into each gathered task): counting shared entries would let one
     guardrail's append hide another guardrail's missing record.
 
-    A guardrail that only records an entry when it actually runs (e.g.
-    ``HeadroomGuardrail``, which returns the inputs untouched on an endpoint
-    whose payload it cannot act on) sets ``records_own_guardrail_information =
-    True`` so the auto-record is skipped even on the return paths where it
-    recorded nothing; otherwise a no-op early return would be logged as an
-    "allow"/"success" run even though the guardrail did nothing. The exception
-    branch below still records so a genuine failure is not lost.
+    A guardrail that only records an entry when it actually runs sets
+    ``records_own_guardrail_information = True`` so the auto-record is skipped
+    even on return paths where it recorded nothing; otherwise a no-op early
+    return would be logged as an "allow"/"success" run even though the
+    guardrail did nothing. The exception branch below still records so a
+    genuine failure is not lost.
     """
     import functools
     import inspect

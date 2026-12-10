@@ -59,7 +59,7 @@ from litellm.llms.openai_like.json_loader import JSONProviderRegistry
 from litellm.proxy.utils import is_valid_api_key
 from litellm.responses.main import aresponses, responses
 from litellm.types.caching import CachingSupportedCallTypes
-from litellm.types.integrations.custom_logger import HEADROOM_CONVERTED_STREAM_KEY, STREAM_OPTIONS_STASH_KEYS
+from litellm.types.integrations.custom_logger import COMPRESSION_CONVERTED_STREAM_KEY, STREAM_OPTIONS_STASH_KEYS
 from litellm.types.llms.openai import ResponsesAPIResponse
 from litellm.types.router import CredentialLiteLLMParams, GenericLiteLLMParams, LiteLLM_Params
 from litellm.types.utils import (
@@ -5330,7 +5330,7 @@ class _ConvertStreamDeploymentHook(CustomLogger):
     ) -> dict[str, object] | None:
         if not kwargs.get("stream"):
             return None
-        return {**kwargs, "stream": False, HEADROOM_CONVERTED_STREAM_KEY: True}
+        return {**kwargs, "stream": False, COMPRESSION_CONVERTED_STREAM_KEY: True}
 
 
 class _SuccessKwargsCapture(CustomLogger):

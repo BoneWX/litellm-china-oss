@@ -52,7 +52,6 @@ export const GuardrailReadOnlyDetails = ({
   litellmParams,
   streamScope,
   defaultOn,
-  piiEntityCount,
   createdAt,
   updatedAt,
   showToolPermission,
@@ -71,7 +70,6 @@ export const GuardrailReadOnlyDetails = ({
   };
   streamScope: unknown;
   defaultOn: boolean | undefined;
-  piiEntityCount: number;
   createdAt: string;
   updatedAt: string;
   showToolPermission: boolean;
@@ -102,16 +100,6 @@ export const GuardrailReadOnlyDetails = ({
       </div>
       {litellmParams.guardrail === "decision_model" && litellmParams.decision_model && (
         <DecisionModelSection decisionModel={litellmParams.decision_model} checks={litellmParams.checks ?? []} />
-      )}
-      {piiEntityCount > 0 && (
-        <div>
-          <p className="font-medium">{t("guardrails.readOnlyDetails.piiProtection")}</p>
-          <div className="mt-2">
-            <Badge variant="secondary">
-              {piiEntityCount} {t("guardrails.readOnlyDetails.piiEntitiesConfigured", { count: piiEntityCount })}
-            </Badge>
-          </div>
-        </div>
       )}
       <div>
         <p className="font-medium">{t("guardrails.readOnlyDetails.createdAt")}</p>

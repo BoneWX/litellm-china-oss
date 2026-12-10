@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from litellm.integrations.custom_guardrail import CustomGuardrail
     from litellm.router import Router
 
-COMPRESSION_GUARDRAIL_PROVIDERS: Final = frozenset({"headroom", "compresr", "typesafe"})
+COMPRESSION_GUARDRAIL_PROVIDERS: Final = frozenset({"typesafe"})
 _NO_COMPRESSION: Final = "none"
 
 # A ContextVar, not metadata: metadata reaches spend logs the caller can read, and a
@@ -241,7 +241,7 @@ async def messages_for_routing(
         return _as_routing_messages(messages)
 
     inputs: Final[GenericGuardrailAPIInputs] = {
-        "structured_messages": _as_routing_messages(messages)  # pyright: ignore[reportAssignmentType]  # plain dicts, not AllMessageValues; see headroom.py's own use of this shape
+        "structured_messages": _as_routing_messages(messages)  # pyright: ignore[reportAssignmentType]  # plain dicts, not AllMessageValues
     }
     model: Final = request_kwargs.get("model")
     # Throwaway: apply_guardrail writes stats here, so routing never double-counts into

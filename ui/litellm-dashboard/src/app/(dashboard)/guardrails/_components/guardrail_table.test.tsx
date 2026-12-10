@@ -13,8 +13,8 @@ const baseProps = {
 
 const makeGuardrail = (overrides: Partial<Guardrail> = {}): Guardrail => ({
   guardrail_id: "gr-1",
-  guardrail_name: "PII Redaction",
-  litellm_params: { guardrail: "presidio", mode: "pre_call", default_on: true },
+  guardrail_name: "Content Filter",
+  litellm_params: { guardrail: "litellm_content_filter", mode: "pre_call", default_on: true },
   guardrail_info: null,
   created_at: "2021-01-01",
   updated_at: "2021-01-02",
@@ -32,8 +32,8 @@ describe("GuardrailTable", () => {
 
   it("renders the provider logo from the bundled guardrail logo map", () => {
     render(<GuardrailTable guardrailsList={[makeGuardrail()]} {...baseProps} />);
-    const logo = screen.getByAltText("Presidio PII logo");
-    expect(logo).toHaveAttribute("src", expect.stringContaining("microsoft_azure.svg"));
+    const logo = screen.getByAltText("LiteLLM Content Filter logo");
+    expect(logo).toHaveAttribute("src", expect.stringContaining("litellm_monogram.svg"));
   });
 
   it("falls back to a letter avatar for an unknown provider slug", () => {
@@ -49,7 +49,7 @@ describe("GuardrailTable", () => {
   it("renders a tag-based mode object instead of crashing the table", () => {
     const guardrail = makeGuardrail({
       litellm_params: {
-        guardrail: "bedrock",
+        guardrail: "litellm_content_filter",
         mode: { tags: { "Service-Type: internal-service": "post_call" }, default: ["pre_call", "post_call"] },
         default_on: true,
       },

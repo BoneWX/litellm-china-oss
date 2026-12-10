@@ -112,7 +112,7 @@ def initialize_guardrails(
             """
             one item looks like this:
 
-            {'prompt_injection': {'callbacks': ['lakera_prompt_injection', 'prompt_injection_api_2'], 'default_on': True, 'enabled_roles': ['user']}}
+            {'prompt_injection': {'callbacks': ['detect_prompt_injection'], 'default_on': True, 'enabled_roles': ['user']}}
             """
             for k, v in item.items():
                 guardrail_item = GuardrailItem(**v, guardrail_name=k)
@@ -133,10 +133,6 @@ def initialize_guardrails(
                 for callback in guardrail.callbacks:
                     if callback not in litellm.callbacks:
                         default_on_callbacks.add(callback)
-
-                    if guardrail.logging_only is True:
-                        if callback == "presidio":
-                            callback_specific_params["presidio"] = {"logging_only": True}
 
         default_on_callbacks_list: Final = list(default_on_callbacks)
         if len(default_on_callbacks_list) > 0:

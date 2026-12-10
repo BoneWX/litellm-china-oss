@@ -84,7 +84,7 @@ if TYPE_CHECKING:
     from litellm.caching.caching_handler import LLMCachingHandler
     from litellm.types.proxy.auth.user_api_key_auth import UserAPIKeyAuth
     from litellm.types.responses.streaming_websocket import (
-        PresidioGuardrailCallback,
+        PiiGuardrailCallback,
         ResponsesBackendWebSocket,
         ResponsesClientWebSocket,
         ResponsesWebSocketRequestDefaults,
@@ -2304,7 +2304,7 @@ def _unmask_responses_event(response_str: str, pii_tokens: Mapping[str, str], un
 class GuardedResponsesWsFrame:
     """A ``response.create`` frame after the proxy's pre_call guardrails ran on it: the frame to forward (guardrails
     may rewrite ``input`` and ``instructions``), the guardrail records that bill against this turn only, the
-    Presidio ``pii_tokens`` the walk masked with, which the handler needs to unmask the provider's reply, and how
+    PII ``pii_tokens`` the walk masked with, which the handler needs to unmask the provider's reply, and how
     to carry those guardrail records onto the connection's failure row when the deployment then refuses the turn."""
 
     frame: str
@@ -2540,8 +2540,8 @@ class ResponsesWebSocketStreaming:
         user_api_key_dict: UserAPIKeyAuth | None = None,
         request_data: dict[str, object] | None = None,
         first_message: str | None = None,
-        guardrail_callbacks: Sequence[PresidioGuardrailCallback] | None = None,
-        output_guardrail_callbacks: list[PresidioGuardrailCallback] | None = None,
+        guardrail_callbacks: Sequence[PiiGuardrailCallback] | None = None,
+        output_guardrail_callbacks: list[PiiGuardrailCallback] | None = None,
         quota_callbacks: Sequence[ProjectQuotaCallback] | None = None,
         authorized_model: str | None = None,
         custom_llm_provider: str | None = None,
@@ -2561,8 +2561,8 @@ class ResponsesWebSocketStreaming:
         self._open_turns: tuple[_ResponsesWsTurn, ...] = ()
         self._failure: Exception | None = None
         self.first_message = first_message
-        self.guardrail_callbacks: Sequence[PresidioGuardrailCallback] = guardrail_callbacks or []
-        self.output_guardrail_callbacks: list[PresidioGuardrailCallback] = output_guardrail_callbacks or []
+        self.guardrail_callbacks: Sequence[PiiGuardrailCallback] = guardrail_callbacks or []
+        self.output_guardrail_callbacks: list[PiiGuardrailCallback] = output_guardrail_callbacks or []
         self.quota_callbacks: tuple[ProjectQuotaCallback, ...] = tuple(quota_callbacks) if quota_callbacks else ()
         # Model name authorized at connection time; enforced on every
         # response.create frame to prevent deployment-substitution attacks.
@@ -2726,7 +2726,7 @@ class ResponsesWebSocketStreaming:
                     response_str = raw_response
 
                 # When apply_to_output masking is active, suppress delta events
-                # and the text-bearing "done" events. Per-fragment Presidio
+                # and the text-bearing "done" events. Per-fragment PII
                 # cannot reliably catch PII spanning multiple delta chunks (e.g.
                 # "alice@" + "example.com"), and the done events carry the full
                 # output text that response.completed already delivers in
@@ -2797,7 +2797,7 @@ class ResponsesWebSocketStreaming:
     async def _mask_response_create(self, message: str) -> str:
         """
         Merge deployment defaults, enforce the authorized model, and apply
-        Presidio PII masking to a ``response.create`` message before it is
+        PII masking to a ``response.create`` message before it is
         forwarded to the upstream provider.
 
         - Fills the deployment's ``litellm_params`` request defaults into the
@@ -2835,9 +2835,9 @@ class ResponsesWebSocketStreaming:
             self.request_data["metadata"] = {}
 
         modified = frame_modified
-        guardrail_cbs: Final[tuple[PresidioGuardrailCallback, ...]] = tuple(self.guardrail_callbacks)
+        guardrail_cbs: Final[tuple[PiiGuardrailCallback, ...]] = tuple(self.guardrail_callbacks)
         for cb in guardrail_cbs:
-            presidio_config = cb.get_presidio_settings_from_request_data(self.request_data)
+            pii_config = cb.get_pii_settings_from_request_data(self.request_data)
             # response.create carries client text in two shapes:
             #   flat:   {"type": "response.create", "input": ..., "instructions": ...}
             #   nested: {"type": "response.create", "response": {"input": ..., "instructions": ...}}
@@ -2861,7 +2861,7 @@ class ResponsesWebSocketStreaming:
                     container[key] = await cb.check_pii(
                         text=field_value,
                         output_parse_pii=True,
-                        presidio_config=presidio_config,
+                        pii_config=pii_config,
                         request_data=self.request_data,
                     )
                     modified = True
@@ -2876,7 +2876,7 @@ class ResponsesWebSocketStreaming:
                                 item[item_field] = await cb.check_pii(
                                     text=value,
                                     output_parse_pii=True,
-                                    presidio_config=presidio_config,
+                                    pii_config=pii_config,
                                     request_data=self.request_data,
                                 )
                                 modified = True
@@ -2891,7 +2891,7 @@ class ResponsesWebSocketStreaming:
                                         block["text"] = await cb.check_pii(
                                             text=block_text,
                                             output_parse_pii=True,
-                                            presidio_config=presidio_config,
+                                            pii_config=pii_config,
                                             request_data=self.request_data,
                                         )
                                         modified = True
@@ -2918,7 +2918,7 @@ class ResponsesWebSocketStreaming:
 
     def _unmask_response_event(self, response_str: str) -> str:
         """
-        Apply Presidio PII unmasking to backend events before forwarding to
+        Apply PII unmasking to backend events before forwarding to
         the client.
 
         Handles two shapes:
@@ -2945,7 +2945,7 @@ class ResponsesWebSocketStreaming:
 
     async def _mask_response_completed(self, response_str: str) -> str:
         """
-        Apply Presidio output masking (apply_to_output=True) to the
+        Apply PII output masking (apply_to_output=True) to the
         ``response.completed`` event before it is forwarded to the client.
 
         Walks ``response.output[*].content[*].text`` and masks every text block,
@@ -2968,7 +2968,7 @@ class ResponsesWebSocketStreaming:
 
         modified = False
         for cb in self.output_guardrail_callbacks:
-            presidio_config = cb.get_presidio_settings_from_request_data(self.request_data)
+            pii_config = cb.get_pii_settings_from_request_data(self.request_data)
             response_obj = evt_obj.get("response")
             if not _is_json_object(response_obj):
                 continue
@@ -2981,7 +2981,7 @@ class ResponsesWebSocketStreaming:
                     masked_args = await cb.check_pii(
                         text=arguments,
                         output_parse_pii=False,
-                        presidio_config=presidio_config,
+                        pii_config=pii_config,
                         request_data=self.request_data,
                     )
                     if masked_args != arguments:
@@ -2997,7 +2997,7 @@ class ResponsesWebSocketStreaming:
                             masked_summary = await cb.check_pii(
                                 text=summary_text,
                                 output_parse_pii=False,
-                                presidio_config=presidio_config,
+                                pii_config=pii_config,
                                 request_data=self.request_data,
                             )
                             if masked_summary != summary_text:
@@ -3014,7 +3014,7 @@ class ResponsesWebSocketStreaming:
                         masked = await cb.check_pii(
                             text=text,
                             output_parse_pii=False,
-                            presidio_config=presidio_config,
+                            pii_config=pii_config,
                             request_data=self.request_data,
                         )
                         if masked != text:
@@ -3147,13 +3147,13 @@ class ManagedResponsesWebSocketHandler:
         quota_callbacks: Sequence[ProjectQuotaCallback] | None = None,
         turn_admission: ResponsesWsTurnAdmission | None = None,
         frame_guard: ResponsesWsFrameGuard | None = None,
-        guardrail_callbacks: Sequence[PresidioGuardrailCallback] | None = None,
+        guardrail_callbacks: Sequence[PiiGuardrailCallback] | None = None,
         **kwargs: object,
     ) -> None:
         self.websocket = websocket
         self.model = model
         self.frame_guard = frame_guard
-        self.guardrail_callbacks: tuple[PresidioGuardrailCallback, ...] = tuple(guardrail_callbacks or ())
+        self.guardrail_callbacks: tuple[PiiGuardrailCallback, ...] = tuple(guardrail_callbacks or ())
         self._pii_tokens: Mapping[str, str] = {}
         self.logging_obj = logging_obj
         self.user_api_key_dict = user_api_key_dict
@@ -3534,7 +3534,7 @@ class ManagedResponsesWebSocketHandler:
         return terminal_event
 
     def _unmask_for_client(self, serialized: str) -> str:
-        """The provider and the turn history keep Presidio's tokens, the client gets the original text back."""
+        """The provider and the turn history keep PII tokens, the client gets the original text back."""
         if not self._pii_tokens or not self.guardrail_callbacks:
             return serialized
         unmask_pii_text: Final[_UnmasksPiiText] = getattr(self.guardrail_callbacks[0], _UNMASK_PII_TEXT_ATTR)

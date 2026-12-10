@@ -43,7 +43,6 @@ from litellm.proxy.guardrails.guardrail_endpoints import (
 from litellm.proxy.guardrails.guardrail_endpoints import (
     test_custom_code_guardrail as run_custom_code_test_endpoint,
 )
-from litellm.proxy.guardrails.guardrail_hooks.azure.prompt_shield import AzureContentSafetyPromptShieldGuardrail
 from litellm.proxy.guardrails.guardrail_hooks.litellm_content_filter.content_filter import ContentFilterGuardrail
 
 MOCK_ADMIN_USER = UserAPIKeyAuth(user_role=LitellmUserRoles.PROXY_ADMIN)
@@ -889,63 +888,6 @@ def test_get_guardrails_list_response_tolerates_invalid_config_logging_only_scop
     assert response.guardrails[1].litellm_params.logging_only_scope == "input"
 
 
-def test_get_provider_specific_params():
-    """Test getting provider-specific parameters"""
-    from litellm.proxy.guardrails.guardrail_endpoints import _get_fields_from_model
-    from litellm.proxy.guardrails.guardrail_hooks.azure import (
-        AzureContentSafetyTextModerationGuardrail,
-    )
-
-    config_model = AzureContentSafetyTextModerationGuardrail.get_config_model()
-    if config_model is None:
-        pytest.skip("Azure config model not available")
-
-    fields = _get_fields_from_model(config_model)
-    print("FIELDS", fields)
-
-    # Test that we get the expected nested structure
-    assert isinstance(fields, dict)
-
-    # Check that we have the expected top-level fields
-    assert "api_key" in fields
-    assert "api_base" in fields
-    assert "api_version" in fields
-    assert "optional_params" in fields
-
-    # Check the structure of a simple field
-    assert fields["api_key"]["description"] == "API key for the Azure Content Safety Prompt Shield guardrail"
-    assert fields["api_key"]["required"] == False
-    assert fields["api_key"]["type"] == "string"  # Should be string, not None
-
-    # Check the structure of the nested optional_params field
-    assert fields["optional_params"]["type"] == "nested"
-    assert fields["optional_params"]["required"] == True
-    assert "fields" in fields["optional_params"]
-
-    # Check nested fields within optional_params
-    nested_fields = fields["optional_params"]["fields"]
-    assert "severity_threshold" in nested_fields
-    assert "severity_threshold_by_category" in nested_fields
-    assert "categories" in nested_fields
-    assert "blocklistNames" in nested_fields
-    assert "haltOnBlocklistHit" in nested_fields
-    assert "outputType" in nested_fields
-
-    # Check structure of a nested field
-    assert (
-        nested_fields["severity_threshold"]["description"]
-        == "Severity threshold for the Azure Content Safety Text Moderation guardrail across all categories"
-    )
-    assert nested_fields["severity_threshold"]["required"] == False
-    assert nested_fields["severity_threshold"]["type"] == "number"  # Should be number, not None
-
-    # Check other field types
-    assert nested_fields["categories"]["type"] == "multiselect"
-    assert nested_fields["blocklistNames"]["type"] == "array"
-    assert nested_fields["haltOnBlocklistHit"]["type"] == "boolean"
-    assert nested_fields["outputType"]["type"] == "select"  # Literal type should be select
-
-
 @pytest.mark.asyncio
 async def test_provider_specific_params_excludes_disabled_partner_providers():
     from litellm.proxy.guardrails.guardrail_endpoints import get_provider_specific_params
@@ -1068,173 +1010,6 @@ def test_optional_params_returned_when_properly_overridden():
 
     print("FIELDS", fields)
     assert "optional_params" in fields
-
-
-@pytest.mark.asyncio
-async def test_bedrock_guardrail_prepare_request_with_api_key():
-    """Test _prepare_request method uses Bearer token when api_key is provided in data"""
-    from unittest.mock import Mock, patch
-
-    from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-        BedrockGuardrail,
-    )
-
-    # Setup guardrail hook
-    guardrail_hook = BedrockGuardrail(guardrailIdentifier="test-guardrail-id", guardrailVersion="1")
-    mock_credentials = Mock()
-    test_data = {"source": "INPUT", "content": [{"text": {"text": "test content"}}]}
-
-    prepared_request = guardrail_hook._prepare_request(
-        credentials=mock_credentials,
-        data=test_data,
-        optional_params={},
-        aws_region_name="us-east-1",
-        api_key="test-bearer-token-123",
-    )
-
-    # Verify Bearer token is used in Authorization header
-    assert "Authorization" in prepared_request.headers
-    assert prepared_request.headers["Authorization"] == "Bearer test-bearer-token-123"
-
-    # Verify URL is correct
-    expected_url = "https://bedrock-runtime.us-east-1.amazonaws.com/guardrail/test-guardrail-id/version/1/apply"
-    assert prepared_request.url == expected_url
-
-
-@pytest.mark.asyncio
-async def test_bedrock_guardrail_prepare_request_without_api_key(monkeypatch):
-    """Test _prepare_request method falls back to SigV4 when no api_key is provided"""
-    from unittest.mock import Mock, patch
-
-    from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-        BedrockGuardrail,
-    )
-
-    # Setup guardrail hook
-    guardrail_hook = BedrockGuardrail(guardrailIdentifier="test-guardrail-id", guardrailVersion="1")
-
-    # Mock credentials
-    mock_credentials = Mock()
-
-    # Test data without api_key
-    test_data = {"source": "INPUT", "content": [{"text": {"text": "test content"}}]}
-    monkeypatch.delenv("AWS_BEARER_TOKEN_BEDROCK", raising=False)
-
-    with (
-        patch("botocore.auth.SigV4Auth") as mock_sigv4_auth,
-        patch("botocore.awsrequest.AWSRequest") as mock_aws_request,
-    ):
-        # Mock SigV4Auth
-        mock_sigv4_instance = Mock()
-        mock_sigv4_auth.return_value = mock_sigv4_instance
-
-        # Mock AWSRequest
-        mock_request_instance = Mock()
-        mock_request_instance.prepare.return_value = Mock()
-        mock_aws_request.return_value = mock_request_instance
-
-        # Call _prepare_request
-        prepared_request = guardrail_hook._prepare_request(
-            credentials=mock_credentials,
-            data=test_data,
-            optional_params={},
-            aws_region_name="us-east-1",
-        )
-
-        # Verify SigV4 auth was used
-        mock_sigv4_auth.assert_called_once_with(mock_credentials, "bedrock", "us-east-1")
-        mock_sigv4_instance.add_auth.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_bedrock_guardrail_prepare_request_with_bearer_token_env(monkeypatch):
-    """Test _prepare_request method uses Bearer token from environment when available"""
-    from unittest.mock import Mock, patch
-
-    from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-        BedrockGuardrail,
-    )
-
-    # Setup guardrail hook
-    guardrail_hook = BedrockGuardrail(guardrailIdentifier="test-guardrail-id", guardrailVersion="1")
-
-    # Mock credentials
-    mock_credentials = Mock()
-
-    # Test data without api_key
-    test_data = {"source": "INPUT", "content": [{"text": {"text": "test content"}}]}
-    monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "env-bearer-token-456")
-
-    with patch("botocore.awsrequest.AWSRequest") as mock_aws_request:
-        mock_request_instance = Mock()
-        mock_request_instance.prepare.return_value = Mock()
-        mock_aws_request.return_value = mock_request_instance
-
-        prepared_request = guardrail_hook._prepare_request(
-            credentials=mock_credentials,
-            data=test_data,
-            optional_params={},
-            aws_region_name="us-east-1",
-        )
-
-        # Verify Bearer token from environment is used
-        mock_aws_request.assert_called_once()
-        call_args = mock_aws_request.call_args
-        headers = call_args[1]["headers"]
-        assert headers["Authorization"] == "Bearer env-bearer-token-456"
-
-
-@pytest.mark.asyncio
-async def test_bedrock_guardrail_make_api_request_passes_api_key():
-    """Test make_bedrock_api_request method correctly passes api_key from request_data"""
-    from unittest.mock import AsyncMock, Mock, patch
-
-    from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-        BedrockGuardrail,
-    )
-
-    guardrail_hook = BedrockGuardrail(guardrailIdentifier="test-guardrail-id", guardrailVersion="1")
-
-    guardrail_hook.async_handler = Mock()
-    mock_response = Mock()
-    mock_response.status_code = 200
-    mock_response.json.return_value = {"action": "NONE", "outputs": []}
-
-    test_request_data = {"api_key": "test-api-key-789"}
-
-    with (
-        patch.object(guardrail_hook.async_handler, "post", AsyncMock(return_value=mock_response)),
-        patch.object(guardrail_hook, "_load_credentials") as mock_load_creds,
-        patch.object(guardrail_hook, "convert_to_bedrock_format") as mock_convert,
-        patch.object(guardrail_hook, "get_guardrail_dynamic_request_body_params") as mock_get_params,
-        patch.object(guardrail_hook, "add_standard_logging_guardrail_information_to_request_data"),
-        patch("botocore.awsrequest.AWSRequest") as mock_aws_request,
-    ):
-        mock_load_creds.return_value = (Mock(), "us-east-1")
-        mock_convert.return_value = {"source": "INPUT", "content": [{"text": {"text": "test"}}]}
-        mock_get_params.return_value = {}
-
-        mock_request_instance = Mock()
-        mock_request_instance.url = "test-url"
-        mock_request_instance.body = b"test-body"
-        mock_request_instance.headers = {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer test-api-key-789",
-        }
-        mock_request_instance.prepare.return_value = Mock(headers=mock_request_instance.headers)
-        mock_aws_request.return_value = mock_request_instance
-
-        await guardrail_hook.make_bedrock_api_request(
-            source="INPUT",
-            messages=[{"role": "user", "content": "test"}],
-            request_data=test_request_data,
-        )
-
-        # Verify _prepare_request was invoked and used the api_key
-        mock_aws_request.assert_called_once()
-        call_args = mock_aws_request.call_args
-        headers = call_args[1]["headers"]
-        assert headers["Authorization"] == "Bearer test-api-key-789"
 
 
 @pytest.mark.parametrize(
@@ -3344,7 +3119,7 @@ async def test_get_guardrail_ui_settings_returns_per_provider_supported_modes():
 
     # MCP-capable guardrails must still advertise the MCP hooks so users who
     # picked one of them can actually configure pre_mcp_call / during_mcp_call.
-    for provider in ("bedrock", "panw_prisma_airs", "cisco_ai_defense", "custom_code", "pillar"):
+    for provider in ("custom_code",):
         assert "pre_mcp_call" in modes_by_provider[provider], provider
         assert "during_mcp_call" in modes_by_provider[provider], provider
 
@@ -3372,8 +3147,6 @@ async def test_ui_settings_map_matches_runtime_supported_event_hooks():
         if not guardrail_class.supports_logging_only_scope()
     }
     assert set(result.providers_without_directional_logging_only_scope) == expected_without_directional_scope
-    assert "xecguard" in result.providers_without_directional_logging_only_scope
-
     for provider, guardrail_class in guardrail_class_registry.items():
         declared = guardrail_class.get_supported_event_hooks()
         if declared is None:
@@ -3399,17 +3172,6 @@ async def test_ui_settings_offer_logging_only_where_the_generic_scan_runs():
         *(hook.value for hook in ContentFilterGuardrail.get_supported_event_hooks()),
         "logging_only",
     ]
-    assert modes_by_provider["akto"].count("logging_only") == 1
-    assert modes_by_provider["azure/prompt_shield"] == [
-        hook.value for hook in AzureContentSafetyPromptShieldGuardrail.get_supported_event_hooks()
-    ]
-    with pytest.raises(ValueError, match="not in the supported event hooks"):
-        AzureContentSafetyPromptShieldGuardrail(
-            guardrail_name="native-logging-only",
-            api_key="k",
-            api_base="https://example.invalid",
-            event_hook="logging_only",
-        )
     assert (
         ContentFilterGuardrail(guardrail_name="cf-logging-only", event_hook="logging_only").event_hook == "logging_only"
     )
@@ -3435,26 +3197,6 @@ def test_content_filter_runtime_rejects_unsupported_mcp_hook():
             guardrail_name="lit4226-runtime-check",
             event_hook=GuardrailEventHooks.during_mcp_call,
         )
-
-
-def test_model_armor_runtime_supported_event_hooks_match_classmethod():
-    """
-    Regression for the drift Round 2 caught: the ModelArmorGuardrail classmethod
-    declared its supported hooks for the UI, but __init__ did not seed the
-    runtime instance's `supported_event_hooks` from that classmethod, so the
-    runtime validator accepted any hook (including nonsense like logging_only)
-    while the UI hid them. Ensures the two sides agree at instantiation time.
-    """
-    from litellm.proxy.guardrails.guardrail_hooks.model_armor.model_armor import (
-        ModelArmorGuardrail,
-    )
-
-    instance = ModelArmorGuardrail(
-        guardrail_name="lit4226-model-armor-drift",
-        template_id="t",
-        project_id="p",
-    )
-    assert instance.supported_event_hooks == ModelArmorGuardrail.get_supported_event_hooks()
 
 
 def test_strict_guardrail_modes_flag_controls_raise_vs_warn(monkeypatch, caplog):

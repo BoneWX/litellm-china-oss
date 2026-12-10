@@ -19,10 +19,6 @@ const CATEGORY_LABEL_KEYS: Record<GuardrailCardInfo["category"], { provider: Par
     provider: "guardrails.gardenDetail.categories.decisionModel.provider",
     type: "guardrails.gardenDetail.categories.decisionModel.type",
   },
-  partner: {
-    provider: "guardrails.gardenDetail.categories.partner.provider",
-    type: "guardrails.gardenDetail.categories.partner.type",
-  },
 };
 
 interface GuardrailDetailViewProps {

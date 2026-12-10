@@ -28,7 +28,6 @@ import {
   shouldRenderContentFilterConfigSettings,
   shouldRenderDecisionModelFields,
   shouldRenderLLMJudgeFields,
-  shouldRenderPIIConfigSettings,
   streamScopePayload,
   toModeArray,
   type GuardrailStreamScope,
@@ -81,7 +80,6 @@ import {
   parseDecisionModelGroups,
   type DecisionModelGroup,
 } from "./decision_model/decisionModelQuestion";
-import PiiConfiguration from "./pii_configuration";
 import ToolPermissionRulesEditor, { ToolPermissionConfig } from "./tool_permission/ToolPermissionRulesEditor";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -116,15 +114,9 @@ interface AddGuardrailFormProps {
 }
 
 interface GuardrailSettings {
-  supported_entities: string[];
-  supported_actions: string[];
   supported_modes: string[];
   supported_modes_by_provider?: Record<string, string[]>;
   providers_without_directional_logging_only_scope?: string[];
-  pii_entity_categories: Array<{
-    category: string;
-    entities: string[];
-  }>;
   decision_model_providers?: string[];
   content_filter_settings?: {
     prebuilt_patterns: Array<{
@@ -240,8 +232,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
   const providerFilter = useComboboxFilter();
   const [guardrailSettings, setGuardrailSettings] = useState<GuardrailSettings | null>(null);
-  const [selectedEntities, setSelectedEntities] = useState<string[]>([]);
-  const [selectedActions, setSelectedActions] = useState<{ [key: string]: string }>({});
   const [currentStep, setCurrentStep] = useState(0);
   const [providerParams, setProviderParams] = useState<ProviderParamsResponse | null>(null);
 
@@ -375,8 +365,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
     // Reset form fields that are provider-specific
     const resetValues: Record<string, unknown> = {
       config: undefined,
-      presidio_analyzer_api_base: undefined,
-      presidio_anonymizer_api_base: undefined,
     };
     if (value === "BlockCodeExecution") {
       resetValues.confidence_threshold = 0.5;
@@ -398,10 +386,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
 
     applyValues(form, resetValues);
 
-    // Reset PII selections when changing provider
-    setSelectedEntities([]);
-    setSelectedActions({});
-
     // Reset Content Filter selections
     setSelectedPatterns([]);
     setBlockedWords([]);
@@ -421,29 +405,10 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
     setDecisionProvider(null);
   };
 
-  const handleEntitySelect = (entity: string) => {
-    setSelectedEntities((prev) => {
-      if (prev.includes(entity)) {
-        return prev.filter((e) => e !== entity);
-      } else {
-        return [...prev, entity];
-      }
-    });
-  };
-
-  const handleActionSelect = (entity: string, action: string) => {
-    setSelectedActions((prev) => ({
-      ...prev,
-      [entity]: action,
-    }));
-  };
-
   const nextStep = async () => {
     // Validate current step fields
     if (currentStep === 0) {
-      const presidioFields =
-        selectedProvider === "PresidioPII" ? ["presidio_analyzer_api_base", "presidio_anonymizer_api_base"] : [];
-      const isValid = await form.trigger(["guardrail_name", "provider", "mode", "default_on", ...presidioFields]);
+      const isValid = await form.trigger(["guardrail_name", "provider", "mode", "default_on"]);
       if (!isValid) {
         return;
       }
@@ -451,10 +416,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
 
     // Validate configuration steps
     if (currentStep === 1) {
-      if (shouldRenderPIIConfigSettings(selectedProvider) && selectedEntities.length === 0) {
-        toast.fromError(t("guardrails.addForm.toasts.piiEntityRequired"));
-        return;
-      }
       if (isDecisionModelProvider) {
         if (!(await form.trigger(["decision_model"]))) {
           return;
@@ -477,8 +438,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
   const resetForm = () => {
     form.reset(INITIAL_VALUES);
     setSelectedProvider(null);
-    setSelectedEntities([]);
-    setSelectedActions({});
     setSelectedPatterns([]);
     setBlockedWords([]);
     setSelectedContentCategories([]);
@@ -565,24 +524,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
         )
       ) {
         guardrailData.litellm_params.logging_only_continue_on_input_failure = true;
-      }
-
-      // For Presidio PII, add the entity and action configurations
-      if (providerKey === "PresidioPII" && selectedEntities.length > 0) {
-        const piiEntitiesConfig: { [key: string]: string } = {};
-        selectedEntities.forEach((entity) => {
-          piiEntitiesConfig[entity] = selectedActions[entity] || "MASK"; // Default to MASK if no action selected
-        });
-
-        guardrailData.litellm_params.pii_entities_config = piiEntitiesConfig;
-
-        // Add Presidio API bases if provided
-        if (values.presidio_analyzer_api_base) {
-          guardrailData.litellm_params.presidio_analyzer_api_base = values.presidio_analyzer_api_base;
-        }
-        if (values.presidio_anonymizer_api_base) {
-          guardrailData.litellm_params.presidio_anonymizer_api_base = values.presidio_anonymizer_api_base;
-        }
       }
 
       // For Content Filter, add patterns, blocked words, categories, and optionally competitor intent
@@ -724,7 +665,7 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
        ******************************/
 
       // Use pre-fetched provider params to copy recognised params
-      // Skip for providers that handle their own litellm_params (llm_as_a_judge, tool_permission, content filter, PII, decision_model)
+      // Skip for providers that handle their own litellm_params
       const providerOwnsLitellmParams = ["llm_as_a_judge", "decision_model"].includes(guardrailProvider);
       if (providerParams && selectedProvider && !providerOwnsLitellmParams) {
         const providerKey = guardrail_provider_map[selectedProvider]?.toLowerCase();
@@ -954,22 +895,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
     );
   };
 
-  const renderPiiConfiguration = () => {
-    if (!guardrailSettings || selectedProvider !== "PresidioPII") return null;
-
-    return (
-      <PiiConfiguration
-        entities={guardrailSettings.supported_entities}
-        actions={guardrailSettings.supported_actions}
-        selectedEntities={selectedEntities}
-        selectedActions={selectedActions}
-        onEntitySelect={handleEntitySelect}
-        onActionSelect={handleActionSelect}
-        entityCategories={guardrailSettings.pii_entity_categories}
-      />
-    );
-  };
-
   const renderContentFilterConfiguration = (step: "patterns" | "keywords" | "categories") => {
     if (!guardrailSettings || !shouldRenderContentFilterConfigSettings(selectedProvider)) return null;
 
@@ -1047,9 +972,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
       case 0:
         return renderBasicInfo();
       case 1:
-        if (shouldRenderPIIConfigSettings(selectedProvider)) {
-          return renderPiiConfiguration();
-        }
         if (shouldRenderContentFilterConfigSettings(selectedProvider)) {
           return renderContentFilterConfiguration("categories");
         }
@@ -1233,12 +1155,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
         { title: t("guardrails.addForm.steps.patterns"), optional: false },
         { title: t("guardrails.addForm.steps.keywords"), optional: false },
         { title: t("guardrails.addForm.steps.endpointSettings"), optional: true },
-      ];
-    }
-    if (shouldRenderPIIConfigSettings(selectedProvider)) {
-      return [
-        { title: t("guardrails.addForm.steps.basicInfo"), optional: false },
-        { title: t("guardrails.addForm.steps.piiConfiguration"), optional: false },
       ];
     }
     if (isDecisionModelProvider) {

@@ -4747,52 +4747,6 @@ def test_get_logging_payload_hashes_bearer_prefixed_api_key():
     )
 
 
-@patch("litellm.proxy.spend_tracking.spend_tracking_utils.should_store_prompts_and_responses_in_spend_logs")
-def test_sanitize_guardrail_information_preserves_headroom_compression_token_stats(
-    mock_should_store,
-):
-    """
-    Headroom's compression stats live in guardrail_response, which is redacted
-    by default. Purely numeric token stats carry no prompt content and must
-    survive so daily spend aggregation can count compression_saved_tokens;
-    everything else in guardrail_response stays redacted.
-    """
-    mock_should_store.return_value = False
-    guardrail_info = [
-        {
-            "guardrail_name": "headroom-compressor",
-            "guardrail_provider": "headroom",
-            "guardrail_status": "success",
-            "guardrail_response": {
-                "tokens_before": 1000,
-                "tokens_after": 400,
-                "tokens_saved": 600,
-                "compression_ratio": 0.4,
-                "transforms_applied": ["dedupe_messages"],
-            },
-        },
-        {
-            "guardrail_name": "echo-guard",
-            "guardrail_status": "success",
-            "guardrail_response": {
-                "evaluated_input": "secret prompt",
-                "tokens_saved": "prompt text hiding in a stat key",
-            },
-        },
-    ]
-
-    result = _sanitize_guardrail_information_for_spend_logs(guardrail_info)
-
-    assert result is not None
-    assert result[0]["guardrail_response"] == {
-        "tokens_before": 1000,
-        "tokens_after": 400,
-        "tokens_saved": 600,
-        "compression_ratio": 0.4,
-    }
-    assert result[1]["guardrail_response"] == REDACTED_BY_LITELM_STRING
-
-
 @pytest.mark.asyncio
 async def test_compression_savings_survive_to_spend_log_payload_metadata(monkeypatch):
     """

@@ -39,7 +39,6 @@ RUN uv venv --python python && \
       "ddtrace==4.11.0" \
       "sentry-sdk==2.21.0" \
       "mangum==0.17.0" \
-      "azure-ai-contentsafety==1.0.0" \
       "azure-storage-file-datalake==12.20.0" \
       "pypdf==6.7.5" \
       "llm-sandbox==0.3.31" \

@@ -51,7 +51,7 @@ async def test_success_hook_attaches_original_response_on_block():
 
     guardrail = MagicMock()
     guardrail.should_run_guardrail.return_value = True
-    guardrail.guardrail_name = "rubrik"
+    guardrail.guardrail_name = "custom"
 
     # The translation layer raises a block without pre-setting original_response.
     translation = MagicMock()
@@ -60,7 +60,7 @@ async def test_success_hook_attaches_original_response_on_block():
             message="blocked",
             model="gpt-4o",
             request_data={},
-            guardrail_name="rubrik",
+            guardrail_name="custom",
         )
     )
 

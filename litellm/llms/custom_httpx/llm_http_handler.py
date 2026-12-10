@@ -5990,7 +5990,7 @@ class BaseLLMHTTPHandler:
 
     @staticmethod
     def _server_fulfilled_tools_in_request(logging_obj: LiteLLMLoggingObj, tools: object) -> frozenset[str]:
-        """The request's tools that a registered callback fulfills server-side (e.g. ``headroom_retrieve``)."""
+        """The request's tools that a registered callback fulfills server-side."""
         if not isinstance(tools, list) or not tools:
             return frozenset()
         from litellm.litellm_core_utils.prompt_templates.factory import has_tool_with_name
@@ -7396,13 +7396,13 @@ class BaseLLMHTTPHandler:
             import litellm as _litellm
 
             # Use duck-typing so any guardrail that exposes the PII
-            # masking interface works, not just _OPTIONAL_PresidioPIIMasking.
+            # masking interface works for any PII guardrail.
             # This avoids a layering violation (SDK importing from proxy).
             _ws_guardrail_callbacks = [
                 cb
                 for cb in _litellm.callbacks
                 if callable(getattr(cb, "check_pii", None))
-                and callable(getattr(cb, "get_presidio_settings_from_request_data", None))
+                and callable(getattr(cb, "get_pii_settings_from_request_data", None))
                 and callable(getattr(cb, "_unmask_pii_text", None))
                 and getattr(cb, "output_parse_pii", False)
             ]
@@ -7410,7 +7410,7 @@ class BaseLLMHTTPHandler:
                 cb
                 for cb in _litellm.callbacks
                 if callable(getattr(cb, "check_pii", None))
-                and callable(getattr(cb, "get_presidio_settings_from_request_data", None))
+                and callable(getattr(cb, "get_pii_settings_from_request_data", None))
                 and getattr(cb, "apply_to_output", False)
             ]
         except Exception as _guardrail_exc:

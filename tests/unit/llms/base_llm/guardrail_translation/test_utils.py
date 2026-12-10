@@ -9,7 +9,7 @@ from litellm.llms.base_llm.guardrail_translation.utils import (
     effective_skip_system_message_for_guardrail,
     effective_skip_tool_message_for_guardrail,
 )
-from litellm.proxy.guardrails.guardrail_hooks.lakera_ai_v2 import LakeraAIGuardrail
+from litellm.proxy.guardrails.guardrail_hooks.litellm_content_filter.content_filter import ContentFilterGuardrail
 
 
 @pytest.mark.parametrize(
@@ -26,11 +26,12 @@ def test_a_per_guardrail_skip_flag_wins_over_the_global_setting(
 ):
     monkeypatch.setattr(litellm, "skip_system_message_in_guardrail", global_default)
     monkeypatch.setattr(litellm, "skip_tool_message_in_guardrail", global_default)
-    guardrail: Final = LakeraAIGuardrail(
-        api_key="lakera-test-key",
-        skip_system_message_in_guardrail=per_guardrail,
-        skip_tool_message_in_guardrail=per_guardrail,
+    guardrail: Final = ContentFilterGuardrail(
+        guardrail_name="test-guardrail",
+        event_hook="pre_call",
     )
+    guardrail.skip_system_message_in_guardrail = per_guardrail
+    guardrail.skip_tool_message_in_guardrail = per_guardrail
 
     assert effective_skip_system_message_for_guardrail(guardrail) is expected
     assert effective_skip_tool_message_for_guardrail(guardrail) is expected

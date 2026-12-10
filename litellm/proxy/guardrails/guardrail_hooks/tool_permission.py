@@ -182,8 +182,7 @@ class ToolPermissionGuardrail(CustomGuardrail):
         ``_compiled_rule_targets`` / ``_compiled_rule_patterns`` (built in
         ``__init__``) stale, so a guardrail updated without reinitialization would
         keep enforcing the old ruleset. Recompile here so PUT /guardrails and the
-        immediate in-memory sync take effect, mirroring the PresidioGuardrail
-        override of this method.
+        immediate in-memory sync take effect.
         """
         # ``litellm_params`` may arrive as the raw DB dict (the proxy ``cast()``s
         # it to ``LitellmParams`` without converting), so handle both shapes. The

@@ -185,7 +185,7 @@ def registered_guardrail(monkeypatch):
 
     # Registered under a compression provider name: both hops refuse a name that does
     # not resolve to one, so a bare callback would (correctly) never be used.
-    monkeypatch.setitem(guardrail_registry.guardrail_class_registry, "headroom", _RecordingCompressionGuardrail)
+    monkeypatch.setitem(guardrail_registry.guardrail_class_registry, "typesafe", _RecordingCompressionGuardrail)
     guardrail = _RecordingCompressionGuardrail(guardrail_name="fake-compress")
     litellm.logging_callback_manager.add_litellm_callback(guardrail)
     yield guardrail
@@ -280,7 +280,7 @@ class TestArmPreCall:
         import litellm
         from litellm.proxy.guardrails import guardrail_registry
 
-        monkeypatch.setitem(guardrail_registry.guardrail_class_registry, "headroom", _RecordingCompressionGuardrail)
+        monkeypatch.setitem(guardrail_registry.guardrail_class_registry, "typesafe", _RecordingCompressionGuardrail)
         active = _RecordingCompressionGuardrail(guardrail_name="headroom-b")
         litellm.logging_callback_manager.add_litellm_callback(active)
         router = _FakeRouter(

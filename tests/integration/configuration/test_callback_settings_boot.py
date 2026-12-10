@@ -17,8 +17,7 @@ SERVING_CONSUMERS: Final = {
 }
 OTEL_CONSUMER: Final = {"otel": "OpenTelemetry"}
 GUARDRAIL_CONSUMERS: Final = {
-    "presidio": "_OPTIONAL_PresidioPIIMasking",
-    "lakera_prompt_injection": "lakeraAI_Moderation",
+    "detect_prompt_injection": "OPTIONAL_PromptInjectionDetection",
 }
 
 TOP_LEVEL_SHAPES: Final = (
@@ -145,10 +144,6 @@ def test_guardrail_consumer_settings_shape_boots_and_registers(
         tuple(GUARDRAIL_CONSUMERS),
         {consumer: value for consumer in GUARDRAIL_CONSUMERS},
     )
-    environment: Final = {
-        "STORE_MODEL_IN_DB": "False",
-        "PRESIDIO_ANALYZER_API_BASE": gateway.upstream_url,
-        "PRESIDIO_ANONYMIZER_API_BASE": gateway.upstream_url,
-    }
+    environment: Final = {"STORE_MODEL_IN_DB": "False"}
     with owned_proxy(gateway, tmp_path, environment, config=config) as candidate:
         _assert_registered(candidate, GUARDRAIL_CONSUMERS)

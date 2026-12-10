@@ -48,7 +48,7 @@ describe("Guardrail Info", () => {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
       litellm_params: {
-        guardrail: "presidio",
+        guardrail: "decision_model",
         mode: "pre_call",
         default_on: true,
       },
@@ -88,7 +88,7 @@ describe("Guardrail Info", () => {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
       litellm_params: {
-        guardrail: "bedrock",
+        guardrail: "decision_model",
         mode: { tags: { "Service-Type: internal-service": "post_call" }, default: ["pre_call", "post_call"] },
         default_on: true,
       },
@@ -118,7 +118,7 @@ describe("Guardrail Info", () => {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
       litellm_params: {
-        guardrail: "presidio",
+        guardrail: "decision_model",
         mode: "pre_call",
         default_on: true,
       },
@@ -140,8 +140,8 @@ describe("Guardrail Info", () => {
       <GuardrailInfoView guardrailId="123" onClose={() => {}} onDeleted={() => {}} accessToken="123" isAdmin={true} />,
     );
 
-    const logo = await screen.findByAltText("Presidio PII logo");
-    expect(logo).toHaveAttribute("src", expect.stringContaining("microsoft_azure.svg"));
+    const logo = await screen.findByAltText("Decision Model logo");
+    expect(logo).toHaveAttribute("src", expect.stringContaining("litellm_monogram.svg"));
   });
 
   it("should not render the edit button for config guardrails", async () => {
@@ -150,7 +150,7 @@ describe("Guardrail Info", () => {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
       litellm_params: {
-        guardrail: "presidio",
+        guardrail: "decision_model",
         mode: "pre_call",
         default_on: true,
       },
@@ -191,42 +191,6 @@ describe("Guardrail Info", () => {
     ).toBeInTheDocument();
   });
 
-  it("should render the guardrail info", async () => {
-    // Mock the network responses
-    vi.mocked(networking.getGuardrailInfo).mockResolvedValue({
-      guardrail_id: "123",
-      guardrail_name: "Test Guardrail",
-      litellm_params: {
-        guardrail: "presidio",
-        mode: "pre_call",
-        default_on: true,
-        pii_entities_config: {
-          PERSON: "MASK",
-          EMAIL: "REDACT",
-        },
-      },
-      created_at: "2024-01-01T00:00:00Z",
-      updated_at: "2024-01-01T00:00:00Z",
-      guardrail_definition_location: "database",
-    });
-
-    vi.mocked(networking.getGuardrailUISettings).mockResolvedValue({
-      supported_entities: ["PERSON", "EMAIL"],
-      supported_actions: ["MASK", "REDACT"],
-      pii_entity_categories: [],
-      supported_modes: ["pre_call", "post_call"],
-    });
-
-    vi.mocked(networking.getGuardrailProviderSpecificParams).mockResolvedValue({});
-
-    render(
-      <GuardrailInfoView guardrailId="123" onClose={() => {}} onDeleted={() => {}} accessToken="123" isAdmin={true} />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText("PII Entity Configuration")).toBeInTheDocument();
-    });
-  });
   it("should handle content filter updates correctly", async () => {
     // Mock the network responses
     vi.mocked(networking.getGuardrailInfo).mockResolvedValue({
@@ -329,7 +293,7 @@ describe("Guardrail Info", () => {
     vi.mocked(networking.getGuardrailInfo).mockResolvedValue({
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
-      litellm_params: { guardrail: "presidio", mode: "pre_call", default_on: true },
+      litellm_params: { guardrail: "decision_model", mode: "pre_call", default_on: true },
       created_at: "2024-01-01T00:00:00Z",
       updated_at: "2024-01-01T00:00:00Z",
       guardrail_definition_location: "database",
@@ -387,7 +351,7 @@ describe("Guardrail Info when the guardrail cannot be loaded", () => {
     const dbGuardrail = {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
-      litellm_params: { guardrail: "presidio", mode: "pre_call", default_on: true },
+      litellm_params: { guardrail: "decision_model", mode: "pre_call", default_on: true },
       guardrail_definition_location: "db",
     };
     const uiSettings = {

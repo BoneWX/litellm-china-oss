@@ -39,7 +39,7 @@ from litellm.litellm_core_utils.litellm_logging import Logging
 from litellm.litellm_core_utils.streaming_handler import CustomStreamWrapper
 from litellm.types.integrations.custom_logger import (
     CODE_INTERPRETER_INTERCEPTION_PREFIX,
-    HEADROOM_INTERCEPTION_PREFIX,
+    COMPRESSION_INTERCEPTION_PREFIX,
     WEBSEARCH_INTERCEPTION_PREFIX,
     AgenticLoopPlan,
     AgenticLoopRequestPatch,
@@ -512,7 +512,7 @@ async def test_dispatcher_raises_on_repeated_tool_call_fingerprint(restore_callb
 @pytest.mark.asyncio
 @pytest.mark.parametrize("include_usage", (True, False), ids=("usage_requested", "usage_not_requested"))
 @pytest.mark.parametrize(
-    "prefix", (WEBSEARCH_INTERCEPTION_PREFIX, CODE_INTERPRETER_INTERCEPTION_PREFIX, HEADROOM_INTERCEPTION_PREFIX)
+    "prefix", (WEBSEARCH_INTERCEPTION_PREFIX, CODE_INTERPRETER_INTERCEPTION_PREFIX, COMPRESSION_INTERCEPTION_PREFIX)
 )
 async def test_converted_stream_replays_the_final_answer_with_the_requested_usage_chunk(
     include_usage: bool,
