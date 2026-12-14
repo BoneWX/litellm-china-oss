@@ -92,7 +92,10 @@ describe("zh-CN locale", () => {
 
   it("localizes LiteLLM content filter copy without changing fixed configuration keys", () => {
     expect(zhCN.guardrails.garden.litellmHeading).toBe("LiteLLM 内容过滤");
-    expect(zhCN.guardrails.gardenCatalog.contentFilter.promptInjectionSql.name).toBe("提示词注入：SQL");
+    expect(zhCN.guardrails.gardenCatalog.contentFilter.promptInjectionSql.name).toBe(
+      "提示词注入：SQL（Prompt Injection: SQL）",
+    );
+    expect(zhCN.guardrails.providerNames.code_audit).toBe("代码审计（Code Audit）");
     expect(zhCN.guardrails.contentFilter.categories.prompt_injection_sql.name).toBe("提示词注入：SQL");
     expect(zhCN.guardrails.gardenCatalog.tags.pii).toBe("PII");
     expect(zhCN.guardrails.contentFilter.categoryConfiguration.empty).toContain("内容");

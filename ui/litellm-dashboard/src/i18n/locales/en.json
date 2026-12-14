@@ -4816,6 +4816,22 @@
     }
   },
   "guardrails": {
+    "providerNames": {
+      "litellm_content_filter": "LiteLLM Content Filter",
+      "tool_permission": "Tool Permission Guardrail",
+      "block_code_execution": "Block Code Execution",
+      "code_audit": "Code Audit",
+      "secret_redaction": "Secret Redaction",
+      "llm_as_a_judge": "LiteLLM LLM as a Judge",
+      "generic_guardrail_api": "Generic Guardrail API",
+      "hide-secrets": "Hide Secrets",
+      "custom_code": "Custom Code",
+      "mcp_security": "MCP Security",
+      "tool_policy": "Tool Policy",
+      "unified_guardrail": "Unified Guardrail",
+      "mcp_end_user_permission": "MCP End User Permission",
+      "mcp_jwt_signer": "MCP JWT Signer"
+    },
     "garden": {
       "searchPlaceholder": "Search guardrails",
       "litellmHeading": "LiteLLM Content Filter",

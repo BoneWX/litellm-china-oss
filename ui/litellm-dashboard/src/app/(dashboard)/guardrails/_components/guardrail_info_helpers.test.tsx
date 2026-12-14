@@ -1,10 +1,12 @@
 import { describe, expect, it, beforeEach } from "vitest";
+import i18n from "@/i18n/i18n";
 import {
   populateGuardrailProviders,
   populateGuardrailProviderMap,
   getGuardrailProviders,
   shouldRenderContentFilterConfigSettings,
   getGuardrailLogoAndName,
+  getGuardrailProviderDisplayName,
   DynamicGuardrailProviders,
   guardrail_provider_map,
   GuardrailProviders,
@@ -134,6 +136,17 @@ describe("guardrail_info_helpers", () => {
   });
 
   describe("getGuardrailLogoAndName", () => {
+    it("shows Chinese and English provider names together in the Chinese locale", async () => {
+      await i18n.changeLanguage("zh-CN");
+      try {
+        expect(getGuardrailProviderDisplayName("CodeAudit")).toBe("代码审计（Code Audit）");
+        expect(getGuardrailProviders().CodeAudit).toBe("代码审计（Code Audit）");
+        expect(getGuardrailLogoAndName("code_audit").displayName).toBe("代码审计（Code Audit）");
+      } finally {
+        await i18n.changeLanguage("en");
+      }
+    });
+
     it("should return correct logo and display name for a known provider value", () => {
       const result = getGuardrailLogoAndName("llm_as_a_judge");
 

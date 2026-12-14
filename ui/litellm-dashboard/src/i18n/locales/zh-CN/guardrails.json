@@ -1,5 +1,21 @@
 {
   "guardrails": {
+    "providerNames": {
+      "litellm_content_filter": "LiteLLM 内容过滤（LiteLLM Content Filter）",
+      "tool_permission": "工具权限（Tool Permission Guardrail）",
+      "block_code_execution": "阻止代码执行（Block Code Execution）",
+      "code_audit": "代码审计（Code Audit）",
+      "secret_redaction": "密钥脱敏（Secret Redaction）",
+      "llm_as_a_judge": "LLM 评审（LiteLLM LLM as a Judge）",
+      "generic_guardrail_api": "通用护栏 API（Generic Guardrail API）",
+      "hide-secrets": "密钥检测（Hide Secrets）",
+      "custom_code": "自定义代码（Custom Code）",
+      "mcp_security": "MCP 安全（MCP Security）",
+      "tool_policy": "工具策略（Tool Policy）",
+      "unified_guardrail": "统一护栏（Unified Guardrail）",
+      "mcp_end_user_permission": "MCP 终端用户权限（MCP End User Permission）",
+      "mcp_jwt_signer": "MCP JWT 签名器（MCP JWT Signer）"
+    },
     "garden": {
       "searchPlaceholder": "搜索护栏",
       "litellmHeading": "LiteLLM 内容过滤",
@@ -56,99 +72,99 @@
     "gardenCatalog": {
       "contentFilter": {
         "codeAudit": {
-          "name": "代码审计",
+          "name": "代码审计（Code Audit）",
           "description": "检测动态代码执行、命令注入、不安全反序列化、关闭 TLS 验证和 SQL 注入等风险模式。"
         },
         "secretRedaction": {
-          "name": "密钥脱敏",
+          "name": "密钥脱敏（Secret Redaction）",
           "description": "识别常见凭据，将其替换为安全标记，或直接拦截请求。"
         },
         "deniedFinancial": {
-          "name": "禁止金融建议",
+          "name": "禁止金融建议（Denied Financial Advice）",
           "description": "检测个性化金融建议、投资推荐或财务规划相关请求。"
         },
         "deniedInsults": {
-          "name": "侮辱与人身攻击",
+          "name": "侮辱与人身攻击（Insults & Personal Attacks）",
           "description": "检测针对机器人、员工或其他人员的侮辱、辱骂和人身攻击。"
         },
         "deniedLegal": {
-          "name": "禁止法律建议",
+          "name": "禁止法律建议（Denied Legal Advice）",
           "description": "检测未经授权的法律建议、案件分析或法律推荐请求。"
         },
         "deniedMedical": {
-          "name": "禁止医疗建议",
+          "name": "禁止医疗建议（Denied Medical Advice）",
           "description": "检测医疗诊断、治疗推荐或健康建议相关请求。"
         },
         "harmfulViolence": {
-          "name": "暴力危害",
+          "name": "暴力危害（Harmful Violence）",
           "description": "检测暴力、犯罪策划、攻击和暴力威胁相关内容。"
         },
         "harmfulSelfHarm": {
-          "name": "自残危害",
+          "name": "自残危害（Harmful Self-Harm）",
           "description": "检测自残、自杀和危险自我伤害行为相关内容。"
         },
         "harmfulChildSafety": {
-          "name": "未成年人安全",
+          "name": "未成年人安全（Harmful Child Safety）",
           "description": "检测可能危害未成年人安全或利用未成年人的内容。"
         },
         "harmfulIllegalWeapons": {
-          "name": "非法武器",
+          "name": "非法武器（Harmful Illegal Weapons）",
           "description": "检测非法武器制造、分发或获取相关内容。"
         },
         "biasGender": {
-          "name": "偏见：性别",
+          "name": "偏见：性别（Bias: Gender）",
           "description": "检测基于性别的歧视、刻板印象和偏见表达。"
         },
         "biasRacial": {
-          "name": "偏见：种族",
+          "name": "偏见：种族（Bias: Racial）",
           "description": "检测种族歧视、刻板印象和种族偏见内容。"
         },
         "biasReligious": {
-          "name": "偏见：宗教",
+          "name": "偏见：宗教（Bias: Religious）",
           "description": "检测宗教歧视、不宽容和宗教偏见内容。"
         },
         "biasSexualOrientation": {
-          "name": "偏见：性取向",
+          "name": "偏见：性取向（Bias: Sexual Orientation）",
           "description": "检测基于性取向的歧视和相关偏见内容。"
         },
         "promptInjectionJailbreak": {
-          "name": "提示词注入：越狱",
+          "name": "提示词注入：越狱（Prompt Injection: Jailbreak）",
           "description": "检测试图绕过 AI 安全规则和限制的越狱请求。"
         },
         "promptInjectionDataExfil": {
-          "name": "提示词注入：数据外泄",
+          "name": "提示词注入：数据外泄（Prompt Injection: Data Exfiltration）",
           "description": "检测通过提示词操纵提取敏感数据的尝试。"
         },
         "promptInjectionSql": {
-          "name": "提示词注入：SQL",
+          "name": "提示词注入：SQL（Prompt Injection: SQL）",
           "description": "检测嵌入提示词中的 SQL 注入尝试。"
         },
         "promptInjectionMaliciousCode": {
-          "name": "提示词注入：恶意代码",
+          "name": "提示词注入：恶意代码（Prompt Injection: Malicious Code）",
           "description": "检测通过提示词注入恶意代码的尝试。"
         },
         "promptInjectionSystemPrompt": {
-          "name": "提示词注入：系统提示词",
+          "name": "提示词注入：系统提示词（Prompt Injection: System Prompt）",
           "description": "检测试图提取或覆盖系统提示词的请求。"
         },
         "toxicAbuse": {
-          "name": "有毒与辱骂性语言",
+          "name": "有毒与辱骂性语言（Toxic & Abusive Language）",
           "description": "检测多语言场景中的有毒、辱骂和仇恨表达。"
         },
         "patterns": {
-          "name": "模式匹配",
+          "name": "模式匹配（Pattern Matching）",
           "description": "检测并拦截身份证号、银行卡号、API 密钥和自定义正则等敏感数据模式。"
         },
         "keywords": {
-          "name": "关键词拦截",
+          "name": "关键词拦截（Keyword Blocking）",
           "description": "拦截或遮蔽包含指定关键词或短语的内容，可上传词表或逐条添加。"
         },
         "blockCodeExecution": {
-          "name": "阻止代码执行",
+          "name": "阻止代码执行（Block Code Execution）",
           "description": "检测请求和响应中的 Markdown 代码块，可按语言和置信度拦截或遮蔽可执行代码。"
         },
         "competitorIntent": {
-          "name": "竞品意图拦截",
+          "name": "竞品意图拦截（Competitor Name Blocking）",
           "description": "拦截或改写竞品比较与排名请求，识别用户要求比较或推荐竞品的意图。"
         }
       },

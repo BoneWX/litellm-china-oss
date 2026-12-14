@@ -229,7 +229,7 @@ const GuardrailDetailView: React.FC<GuardrailDetailViewProps> = ({ card, onBack,
           setIsAddFormVisible(false);
           onGuardrailCreated();
         }}
-        preset={{ ...GUARDRAIL_PRESETS[card.id], guardrailNameSuggestion: name }}
+        preset={GUARDRAIL_PRESETS[card.id]}
       />
     </div>
   );
