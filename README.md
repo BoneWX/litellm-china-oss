@@ -14,6 +14,7 @@
 
 | 日期 | 模块 | 更新内容 |
 | --- | --- | --- |
+| 2026-12-14 | 用量导出 / 官方账单 | 支持同时上传 DeepSeek CSV 和智谱 XLSX，生成一份官方账单对齐的合并 XLSX；模型映射从 Router 自动读取，零网关费用时按 Token 或请求数分摊 |
 | 2026-12-03 | 日志清理 / 归档 | 增加可配置清理计划、删除前 CSV.GZIP 归档、代码审计归档、后台立即执行，以及按实际数据日期范围生成的扁平归档目录 |
 | 2026-11-27 | 管理后台 / 开发工具 | 移除“学习资源”外部链接入口及其中英文文案、页面元数据；该功能没有对应的后端 API |
 | 2026-11-27 | 管理后台 / 模型分析 | 移除 Beta“模型排行榜”入口、独立页面、`GET /model-insights` 和 `GET /model-insights/tasks`；用量页模型统计与每日模型用量汇总保持不变 |
@@ -144,6 +145,30 @@ API 参考、AI 中心、响应缓存和其它开发工具不受影响。
 升级到包含此修复的镜像后需要重建 LiteLLM 进程。进程内旧的错误计数器会在重启后清除。如果数据库中的 Key `spend` 字段本身已经被写错，仍需通过 Key Spend 重置功能修正持久化数据。
 
 单 worker 可以继续使用纯内存状态。存在多个 worker、多个副本或严格全局预算控制时，仍建议配置 Redis。
+
+### 官方账单对齐用量导出
+
+团队用量页面支持“官方账单对齐”导出模式。该模式在一次请求中同时上传 DeepSeek CSV 和智谱 XLSX，并生成一份合并后的 XLSX。
+
+- DeepSeek 归并为 `deepseek-flash` 和 `deepseek-v4-pro` 两个官方模型。
+- DeepSeek 旧模型名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 仍可调用，并按 Flash 价格归并到 `deepseek-flash`。
+- 智谱按上传账单中的 `模型编码（推理专用）` 动态归并，不预设固定模型列表。
+- 网关公开模型与实际 LiteLLM Model Name 从 Router 自动读取。只有唯一落到一个官方模型时才自动映射，出现歧义时停止导出。
+- 网关有费用时按原始 Spend 占比分摊；网关费用为 0 时按 Prompt + Completion Tokens 分摊；Token 也为 0 时按请求次数分摊。
+- 请求数、成功失败数、Token 数和每日汇总保持网关原值。
+- 对齐结果只用于本次导出，不修改 SpendLogs、每日汇总、预算或限流。
+
+智谱需要配置当前实例对应的账单 `apiKey` 标识：
+
+```yaml
+general_settings:
+  provider_bill_reconciliation:
+    zhipu_billing_api_key: os.environ/ZHIPU_BILLING_API_KEY
+```
+
+`zhipu_model_aliases` 仅用于自动映射无法唯一判断的覆盖场景，不再需要维护完整的网关别名列表。
+
+完整格式、费用口径和接口说明见 [官方账单对齐用量导出方案](docs/official-bill-aligned-usage-export.md)。
 
 ### 中国节假日感知的分时计费
 
