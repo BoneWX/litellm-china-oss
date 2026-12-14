@@ -20,7 +20,7 @@ class CustomBatchLogger(CustomLogger):
     # if ``async_send_batch`` consistently fails (e.g. the destination is
     # unreachable) and events are preserved across flush attempts. Subclasses
     # may override by passing ``max_queue_size`` or by setting the attribute
-    # directly (see ``RubrikLogger`` for an example).
+    # directly.
     DEFAULT_MAX_QUEUE_SIZE = 50_000
 
     def __init__(
@@ -66,7 +66,7 @@ class CustomBatchLogger(CustomLogger):
                     # in-flight events. They will be retried on the next flush.
                     # Most existing async_send_batch implementations swallow
                     # their own errors, so this only affects loggers that opt
-                    # in to surfacing failures (e.g. Rubrik).
+                    # in to surfacing failures.
                     verbose_logger.exception(
                         "CustomLogger: async_send_batch raised; preserving %s events in queue for retry",
                         log_queue_length,

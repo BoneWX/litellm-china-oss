@@ -415,7 +415,7 @@ def _chat_text(chunks: List[Any]) -> str:
 
 
 async def _run(guardrail: CustomGuardrail) -> str:
-    # Rubrik's real config: end-of-stream-only moderation. Without buffering
+    # An end-of-stream-only moderation config. Without buffering
     # this releases every chunk before moderation runs (content leaks on
     # block); the buffer flag must change that to moderate-then-release.
     guardrail.streaming_end_of_stream_only = True

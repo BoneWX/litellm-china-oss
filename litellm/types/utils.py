@@ -3697,7 +3697,7 @@ class StandardLoggingGuardrailInformation(TypedDict, total=False):
     """Name of the policy template this guardrail belongs to, e.g. 'EU AI Act Article 5'"""
 
     detection_method: str | None
-    """How detection was performed: 'regex', 'keyword', 'llm-judge', 'presidio', etc."""
+    """How detection was performed: 'regex', 'keyword', 'llm-judge', etc."""
 
     confidence_score: float | None
     """For LLM-judge guardrails: confidence score 0.0-1.0"""

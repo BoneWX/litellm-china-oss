@@ -1518,7 +1518,7 @@ def _sanitize_guardrail_information_for_spend_logs(
     working.
 
     ``guardrail_information`` is typed ``Optional[List[...]]`` but at least
-    one writer (``xecguard``) assigns a bare dict, so normalize to a list
+    a custom writer may assign a bare dict, so normalize to a list
     here to match OTEL's defensive read pattern; otherwise iteration would
     yield the dict's keys and crash the whole spend-log write.
     """
@@ -1528,45 +1528,14 @@ def _sanitize_guardrail_information_for_spend_logs(
     return [_redact_prompt_fields_in_guardrail_entry(entry) for entry in entries if isinstance(entry, dict)]
 
 
-_NUMERIC_COMPRESSION_STAT_KEYS: Final = (
-    "tokens_before",
-    "tokens_after",
-    "tokens_saved",
-    "compression_ratio",
-)
-
-
-def _numeric_compression_stats_from_guardrail_response(
-    guardrail_response: object,
-) -> dict[str, int | float] | None:
-    if not isinstance(guardrail_response, dict):
-        return None
-    stats: Final = {
-        key: value
-        for key, value in guardrail_response.items()
-        if key in _NUMERIC_COMPRESSION_STAT_KEYS and isinstance(value, (int, float)) and not isinstance(value, bool)
-    }
-    return stats or None
-
-
 def _redact_prompt_fields_in_guardrail_entry(
     entry: StandardLoggingGuardrailInformation,
 ) -> StandardLoggingGuardrailInformation:
-    """
-    Replace prompt-carrying fields with the redaction marker. Purely numeric
-    compression stats inside ``guardrail_response`` (e.g. Headroom's
-    ``tokens_saved``) cannot carry prompt content, so they are preserved as a
-    stats-only dict; spend aggregation reads them via
-    ``extract_compression_saved_tokens``.
-    """
-    preserved_stats: Final = _numeric_compression_stats_from_guardrail_response(entry.get("guardrail_response"))
-    redacted: Final[StandardLoggingGuardrailInformation] = {
+    """Replace prompt-carrying fields with the redaction marker."""
+    return {
         **entry,
         **{key: REDACTED_BY_LITELM_STRING for key in PROMPT_CARRYING_GUARDRAIL_FIELDS if key in entry},
     }
-    if preserved_stats is None:
-        return redacted
-    return {**redacted, "guardrail_response": preserved_stats}
 
 
 def sanitize_error_information_for_spend_logs(

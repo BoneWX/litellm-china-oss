@@ -4,8 +4,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from litellm.types.guardrails import PresidioPerRequestConfig
-
 
 class ResponsesClientWebSocket(Protocol):
     """Client-facing websocket surface used by the Responses API websocket handlers."""
@@ -25,20 +23,20 @@ class ResponsesBackendWebSocket(Protocol):
     async def close(self) -> None: ...
 
 
-class PresidioGuardrailCallback(Protocol):
+class PiiGuardrailCallback(Protocol):
     """
     Duck-typed PII guardrail surface consumed by the Responses API websocket handlers.
 
     Declared structurally so the SDK does not import from the proxy guardrail package.
     """
 
-    def get_presidio_settings_from_request_data(self, data: dict[str, object]) -> PresidioPerRequestConfig | None: ...
+    def get_pii_settings_from_request_data(self, data: dict[str, object]) -> Mapping[str, object] | None: ...
 
     async def check_pii(
         self,
         text: str,
         output_parse_pii: bool,
-        presidio_config: PresidioPerRequestConfig | None,
+        pii_config: Mapping[str, object] | None,
         request_data: dict[str, object],
     ) -> str: ...
 

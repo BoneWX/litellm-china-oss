@@ -1290,59 +1290,6 @@ def test_body_snapshot_keeps_the_stream_usage_injection_marker_out_of_the_stored
     assert "_litellm_strip_stream_usage" not in proxy_request["body"]
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("pre_call_ran", [False, True])
-async def test_post_guardrail_snapshot_preserves_logging_only_masking_in_spend_logs(
-    monkeypatch: pytest.MonkeyPatch, pre_call_ran: bool
-) -> None:
-    from litellm.litellm_core_utils.litellm_logging import Logging
-    from litellm.proxy.guardrails.guardrail_hooks.presidio import OPTIONAL_PresidioPIIMasking
-    from litellm.proxy.litellm_pre_call_utils import refresh_proxy_server_request_body_snapshot
-    from litellm.proxy.spend_tracking.spend_tracking_utils import _get_proxy_server_request_for_spend_logs_payload
-
-    monkeypatch.setenv("STORE_PROMPTS_IN_SPEND_LOGS", "true")
-    messages: Final = [{"role": "user", "content": "email probe@example.invalid"}]
-    metadata: Final = {
-        "standard_logging_guardrail_information": [{"guardrail_mode": "pre_call"}] if pre_call_ran else []
-    }
-    data: Final = {"messages": messages, "metadata": metadata, "proxy_server_request": {}}
-    logging_obj: Final = Logging(
-        model="test-model",
-        messages=messages,
-        stream=False,
-        call_type="acompletion",
-        start_time=datetime.now(),
-        litellm_call_id="mask-spend",
-        function_id="mask-spend",
-        kwargs=data,
-    )
-    data["litellm_logging_obj"] = logging_obj
-    refresh_proxy_server_request_body_snapshot(data, guardrails_applied=True)
-    logging_obj.update_messages(messages)
-    snapshot: Final = logging_obj.shadow_eval_request_snapshot
-    assert (snapshot is not None) is pre_call_ran
-    guardrail: Final = OPTIONAL_PresidioPIIMasking(
-        mock_testing=True, logging_only=True, mock_redacted_text={"text": "email [EMAIL]", "items": []}
-    )
-
-    kwargs, _ = await guardrail.async_logging_hook(
-        kwargs=logging_obj.model_call_details, result=None, call_type="acompletion"
-    )
-    stored: Final = json.loads(
-        _get_proxy_server_request_for_spend_logs_payload(
-            metadata={},
-            litellm_params=kwargs["litellm_params"],
-            kwargs=kwargs,
-        )
-    )
-
-    assert kwargs["messages"] == [{"role": "user", "content": "email [EMAIL]"}]
-    assert stored["messages"] == kwargs["messages"]
-    if snapshot is not None:
-        assert snapshot.body["messages"] == [{"role": "user", "content": "email probe@example.invalid"}]
-    assert "probe@example.invalid" not in json.dumps(stored)
-
-
 def test_refresh_proxy_server_request_body_snapshot_picks_up_guardrail_masking():
     """
     Regression: proxy_server_request['body'] is snapshotted by
@@ -1533,12 +1480,6 @@ async def test_add_litellm_data_to_request_strips_user_control_fields():
     malicious_metadata = {
         "disable_global_guardrails": True,
         "opted_out_global_guardrails": ["pii"],
-        "pillar_response_headers": {"set-cookie": "session=evil"},
-        "_pillar_response_headers_trusted": True,
-        "pillar_flagged": True,
-        "pillar_scanners": {"jailbreak": True},
-        "pillar_evidence": [{"evidence": "spoofed"}],
-        "pillar_session_id_response": "spoofed-session",
         "applied_guardrails": ["spoofed"],
         "applied_policies": ["spoofed-policy"],
         "policy_sources": {"spoofed-policy": "request"},
@@ -1594,12 +1535,6 @@ async def test_add_litellm_data_to_request_strips_user_control_fields():
     stripped_keys = {
         "disable_global_guardrails",
         "opted_out_global_guardrails",
-        "pillar_response_headers",
-        "_pillar_response_headers_trusted",
-        "pillar_flagged",
-        "pillar_scanners",
-        "pillar_evidence",
-        "pillar_session_id_response",
         "applied_guardrails",
         "applied_policies",
         "policy_sources",
@@ -1624,7 +1559,6 @@ async def test_add_litellm_data_to_request_strips_user_control_fields():
     snapshot_body = updated["proxy_server_request"]["body"]
     assert "mock_response" not in snapshot_body
     assert "mock_tool_calls" not in snapshot_body
-    assert "pillar_response_headers" not in snapshot_body["metadata"]
 
 
 @pytest.mark.asyncio
@@ -1710,7 +1644,7 @@ async def test_add_litellm_data_to_request_strips_callback_control_fields(
         "_websearch_interception_emit_native_blocks": True,
         "_websearch_interception_converted_stream": True,
         "_websearch_interception_stream_options": {"include_usage": True},
-        "_headroom_interception_converted_stream": True,
+        "_compression_interception_converted_stream": True,
         "max_agentic_loops": 9999,
     }
     sample_value: Final = sample_values.get(control_field, "forged")

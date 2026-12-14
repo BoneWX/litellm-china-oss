@@ -360,7 +360,7 @@ class UnifiedLLMGuardrails(CustomLogger):
 
         It can be used to reject a response
 
-        Uses Enkrypt AI guardrails to check the response for policy violations, PII, and injection attacks
+        Applies the configured guardrail to the response for policy and safety checks
         """
         # Local import avoids a module-level cyclic import with
         # litellm.integrations.custom_guardrail.

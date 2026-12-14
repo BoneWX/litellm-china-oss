@@ -51,7 +51,7 @@ describe("AddGuardrailForm provider options", () => {
     renderForm();
     fireEvent.mouseDown(screen.getByLabelText("Guardrail Provider"));
 
-    const logo = await screen.findByAltText("Presidio PII logo");
-    expect(logo).toHaveAttribute("src", expect.stringContaining("microsoft_azure.svg"));
+    const logo = await screen.findByAltText("Decision Model logo");
+    expect(logo).toHaveAttribute("src", expect.stringContaining("litellm_monogram.svg"));
   });
 });

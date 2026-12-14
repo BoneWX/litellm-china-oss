@@ -1,4 +1,4 @@
-"""Shared content-part helpers for compression guardrails (headroom, compresr).
+"""Shared content-part helpers for compression guardrails.
 
 Compression services only transform plain-string message content: every
 transform in the service pipeline gates on ``isinstance(content, str)`` and

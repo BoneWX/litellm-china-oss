@@ -422,7 +422,6 @@ _UNTRUSTED_ROOT_CONTROL_FIELDS: Final = (
     "guardrail_scan_metadata",
     "routing_decision",
     GATEWAY_INJECTED_CACHE_METADATA_KEY,
-    "pillar_response_headers",
     "_guardrail_pipelines",
     "_pipeline_managed_guardrails",
     # Callback-registration fields. ``callbacks``, ``service_callback``,
@@ -458,13 +457,6 @@ _UNTRUSTED_METADATA_CONTROL_FIELDS: Final = (
     "disable_global_guardrails",
     "disable_global_guardrail",
     "opted_out_global_guardrails",
-    "pillar_response_headers",
-    "_pillar_response_headers_trusted",
-    "pillar_flagged",
-    "pillar_scanners",
-    "pillar_evidence",
-    "pillar_evidence_truncated",
-    "pillar_session_id_response",
     "applied_guardrails",
     "applied_policies",
     "policy_sources",
@@ -2563,7 +2555,7 @@ def refresh_proxy_server_request_body_snapshot(
     Re-snapshot ``data["proxy_server_request"]["body"]`` from the current state of ``data``.
 
     ``add_litellm_data_to_request`` takes the initial snapshot before guardrails
-    (pre_call_hook) run. A guardrail that masks PII/PCI in place (e.g. Presidio)
+    (pre_call_hook) run. A guardrail that masks PII/PCI in place
     mutates ``data`` afterward, so callers that persist ``proxy_server_request.body``
     for audit/spend-tracking purposes must call this again post-guardrail, or the
     persisted body silently bypasses whatever masking the guardrail applied.
@@ -2591,7 +2583,6 @@ def refresh_proxy_server_request_body_snapshot(
                 VECTOR_STORE_CALLER_METADATA_KWARG,
                 STREAM_USAGE_INJECTED_FIELD,
                 "_litellm_strip_stream_usage",
-                "_headroom_request_context",
             }
         )
         | _TRANSPORT_ONLY_CREDENTIAL_KEYS
@@ -2814,8 +2805,7 @@ async def add_litellm_data_to_request(
         data["ttl"] = cache_dict.get("s-maxage")
 
     # requester_metadata is snapshotted AFTER the strip below so
-    # downstream consumers (e.g. PANW guardrail reading user_ip /
-    # profile_id) don't see attacker-injected admin slots preserved in
+    # downstream consumers don't see attacker-injected admin slots preserved in
     # the deepcopy.
 
     # Strip internal pipeline state and admin-injection slots from user input.

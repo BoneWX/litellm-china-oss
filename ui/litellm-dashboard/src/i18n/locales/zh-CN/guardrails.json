@@ -93,9 +93,6 @@
       "defaultOn": "默认启用",
       "yes": "是",
       "no": "否",
-      "piiProtection": "PII 保护",
-      "piiEntitiesConfigured_one": "已配置 PII 实体",
-      "piiEntitiesConfigured_other": "已配置 PII 实体",
       "createdAt": "创建时间",
       "lastUpdated": "最后更新",
       "decisionModel": {

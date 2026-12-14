@@ -2687,7 +2687,7 @@ class ProxyBaseLLMRequestProcessing:
                 llm_router=llm_router,
             )
 
-        # Refresh AFTER pre_call_hook: guardrails (e.g. Presidio PII masking) may
+        # Refresh AFTER pre_call_hook: masking guardrails may
         # have mutated `self.data` in place, and the audit-trail snapshot taken in
         # add_litellm_data_to_request predates that mutation.
         refresh_proxy_server_request_body_snapshot(self.data, guardrails_applied=True)

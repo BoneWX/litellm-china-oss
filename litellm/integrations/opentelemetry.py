@@ -2152,7 +2152,7 @@ class OpenTelemetry(OTELGenAISemconvMixin, CustomLogger):
                 guardrail_span.set_attribute("guardrail_violation_categories", safe_dumps(violation_categories))
 
             # Billable usage counters and USD cost stamped by the provider hook
-            # (e.g. Azure Prompt Shield text records, Bedrock policy units).
+            # (e.g. provider-specific text records and policy units).
             guardrail_usage = guardrail_information.get("guardrail_usage")
             if guardrail_usage is not None:
                 guardrail_span.set_attribute("guardrail_usage", safe_dumps(guardrail_usage))

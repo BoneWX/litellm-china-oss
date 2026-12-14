@@ -244,36 +244,6 @@ async def test_generic_api_compatible_callbacks_json():
         assert "Authorization" not in result.headers, "Should not have Authorization header for SumoLogic"
 
 
-@pytest.mark.asyncio
-async def test_generic_api_compatible_callbacks_json_rubrik():
-    """
-    Test the rubrik callback from generic_api_compatible_callbacks.json
-    which requires both API key and webhook URL
-    """
-    from litellm.integrations.generic_api.generic_api_callback import GenericAPILogger
-
-    test_rubrik_url = "https://webhook.site/test-rubrik"
-    test_rubrik_api_key = "sk-rubrik-test-key"
-
-    with patch.dict(
-        os.environ,
-        {"RUBRIK_WEBHOOK_URL": test_rubrik_url, "RUBRIK_API_KEY": test_rubrik_api_key},
-    ):
-        result = LoggingCallbackManager.add_custom_callback_generic_api_str("rubrik")
-
-        assert isinstance(result, GenericAPILogger), "Should return GenericAPILogger instance for rubrik callback"
-
-        assert result.endpoint == test_rubrik_url, f"Endpoint should be {test_rubrik_url}"
-
-        assert "Content-Type" in result.headers, "Should have Content-Type header"
-        assert "Authorization" in result.headers, "Should have Authorization header for Rubrik"
-        assert result.headers["Authorization"] == f"Bearer {test_rubrik_api_key}", (
-            "Authorization should have correct API key"
-        )
-
-        assert result.event_types == ["llm_api_success"], "Rubrik should only log success events"
-
-
 def test_generic_api_compatible_callbacks_json_unknown_callback():
     """
     Test that unknown callbacks (not in JSON or callback_settings) are returned unchanged

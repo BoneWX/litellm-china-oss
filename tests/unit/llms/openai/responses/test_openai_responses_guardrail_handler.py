@@ -7,7 +7,6 @@ with guardrail transformations.
 
 import copy
 import json
-import uuid
 from collections.abc import Callable
 from typing import Any, Final, List, Literal, Optional, Tuple
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -39,8 +38,6 @@ from litellm.llms.openai.responses.guardrail_translation.handler import (
 )
 from litellm.llms.openai.responses.guardrail_translation.tool_merge import merge_guardrailed_tools
 from litellm.proxy.guardrails.guardrail_hooks.generic_guardrail_api import GenericGuardrailAPI
-from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
-from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import BedrockGuardrail
 from litellm.proxy.guardrails.guardrail_hooks.litellm_content_filter.content_filter import ContentFilterGuardrail
 from litellm.types.guardrails import ContentFilterAction, ContentFilterPattern
 from litellm.types.llms.openai import (
@@ -632,25 +629,6 @@ def _tool_result_request(call_item: dict[str, str], output_type: str, output: ob
     }
 
 
-def _bedrock_guardrail(
-    name: str, bedrock_api: Callable[[httpx.Request], httpx.Response], **settings: bool
-) -> BedrockGuardrail:
-    return BedrockGuardrail(
-        guardrail_name=name,
-        guardrailIdentifier="test-guardrail",
-        guardrailVersion="DRAFT",
-        aws_access_key_id="test-access-key",
-        aws_secret_access_key="test-secret-key",
-        aws_region_name="us-east-1",
-        async_handler=AsyncHTTPHandler(transport=httpx.MockTransport(bedrock_api)),
-        **settings,
-    )
-
-
-def _bedrock_block_texts(request: httpx.Request) -> list[str]:
-    return [block["text"]["text"] for block in json.loads(request.content)["content"]]
-
-
 class TestToolResultItemsReachTextsGuardrails:
     """A Responses tool result is scanned and rewritten in its `output` field the way a chat `tool`
     message's content is, and skip_tool_message_in_guardrail keeps it out of the scan the same way."""
@@ -755,120 +733,6 @@ class TestToolResultItemsReachTextsGuardrails:
         assert guardrail.seen_texts == [["Weather?"]]
         assert guardrail.seen_message_contents == [["Weather?", None]]
         assert result["input"][2] == {"type": output_type, "call_id": "call_1", "output": empty_output}
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("latest_user_only", [False, True], ids=["all_texts", "latest_user_only"])
-    @pytest.mark.parametrize(
-        "tool_output",
-        [
-            {"type": "function_call_output", "call_id": "call_1", "output": ""},
-            {"type": "function_call_output", "call_id": "call_1", "output": None},
-            {
-                "type": "computer_call_output",
-                "call_id": "call_1",
-                "output": {"type": "computer_screenshot", "file_id": "file-screen"},
-            },
-        ],
-        ids=["empty_string", "null", "file_id_screenshot"],
-    )
-    async def test_bedrock_masking_applies_to_a_request_with_a_textless_tool_output(
-        self, tool_output: dict[str, object], latest_user_only: bool
-    ) -> None:
-        sent_texts: Final[list[list[str]]] = []
-
-        def bedrock_masking_emails(request: httpx.Request) -> httpx.Response:
-            texts: Final = _bedrock_block_texts(request)
-            sent_texts.append(texts)
-            outputs: Final = [{"text": text.replace("jane@example.com", "{EMAIL}")} for text in texts]
-            return httpx.Response(200, json={"action": "GUARDRAIL_INTERVENED", "outputs": outputs})
-
-        guardrail: Final = _bedrock_guardrail(
-            "bedrock-pre", bedrock_masking_emails, experimental_use_latest_role_message_only=latest_user_only
-        )
-
-        request: Final = {
-            "model": "gpt-5.4-mini",
-            "input": [
-                {"role": "user", "content": "Look up the order."},
-                {"type": "function_call", "call_id": "call_1", "name": "lookup", "arguments": "{}"},
-                copy.deepcopy(tool_output),
-                {"role": "user", "content": "Email jane@example.com the result."},
-            ],
-        }
-
-        result: Final = await OpenAIResponsesHandler().process_input_messages(request, guardrail)
-
-        expected_texts: Final = (
-            [["Email jane@example.com the result."]]
-            if latest_user_only
-            else [["Look up the order.", "Email jane@example.com the result."]]
-        )
-        assert sent_texts == expected_texts
-        assert result["input"][3]["content"] == "Email {EMAIL} the result."
-        assert result["input"][2] == tool_output
-
-    @pytest.mark.asyncio
-    async def test_bedrock_latest_user_masking_applies_with_a_multi_part_tool_output(self) -> None:
-        sent_texts: Final[list[list[str]]] = []
-
-        def bedrock_masking_emails(request: httpx.Request) -> httpx.Response:
-            texts: Final = _bedrock_block_texts(request)
-            sent_texts.append(texts)
-            outputs: Final = [{"text": text.replace("jane@example.com", "{EMAIL}")} for text in texts]
-            return httpx.Response(200, json={"action": "GUARDRAIL_INTERVENED", "outputs": outputs})
-
-        guardrail: Final = _bedrock_guardrail(
-            "bedrock-pre", bedrock_masking_emails, experimental_use_latest_role_message_only=True
-        )
-        tool_output: Final = {
-            "type": "function_call_output",
-            "call_id": "call_1",
-            "output": [{"type": "input_text", "text": "order 42"}, {"type": "input_text", "text": "shipped"}],
-        }
-        request: Final = {
-            "model": "gpt-5.4-mini",
-            "input": [
-                {"role": "user", "content": "Look up the order."},
-                {"type": "function_call", "call_id": "call_1", "name": "lookup", "arguments": "{}"},
-                copy.deepcopy(tool_output),
-                {"role": "user", "content": "Email jane@example.com the result."},
-            ],
-        }
-
-        result: Final = await OpenAIResponsesHandler().process_input_messages(request, guardrail)
-
-        assert sent_texts == [["Email jane@example.com the result."]]
-        assert result["input"][3]["content"] == "Email {EMAIL} the result."
-        assert result["input"][2] == tool_output
-
-    @pytest.mark.asyncio
-    async def test_bedrock_only_scan_new_messages_scans_only_the_new_tool_result(self) -> None:
-        sent_texts: Final[list[list[str]]] = []
-
-        def bedrock_allowing(request: httpx.Request) -> httpx.Response:
-            sent_texts.append(_bedrock_block_texts(request))
-            return httpx.Response(200, json={"action": "NONE", "outputs": []})
-
-        guardrail: Final = _bedrock_guardrail("bedrock-incremental", bedrock_allowing, only_scan_new_messages=True)
-
-        first_turn: Final = [
-            {"role": "user", "content": "Weather in Paris and Rome?"},
-            {"type": "function_call", "call_id": "call_1", "name": "get_weather", "arguments": '{"city": "Paris"}'},
-            {"type": "function_call_output", "call_id": "call_1", "output": "Paris: sunny"},
-        ]
-        second_turn: Final = [
-            *first_turn,
-            {"type": "function_call", "call_id": "call_2", "name": "get_weather", "arguments": '{"city": "Rome"}'},
-            {"type": "function_call_output", "call_id": "call_2", "output": "Rome: rain"},
-        ]
-        session: Final = {"litellm_session_id": f"session-{uuid.uuid4()}"}
-
-        for turn in (first_turn, second_turn):
-            await OpenAIResponsesHandler().process_input_messages(
-                {"model": "gpt-5.4-mini", "input": copy.deepcopy(turn), **session}, guardrail
-            )
-
-        assert sent_texts == [["Weather in Paris and Rome?", "Paris: sunny"], ["Rome: rain"]]
 
     @pytest.mark.asyncio
     async def test_file_id_screenshot_is_not_scanned_as_text_or_rewritten(self) -> None:

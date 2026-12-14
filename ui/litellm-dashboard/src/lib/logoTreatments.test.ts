@@ -17,7 +17,7 @@ describe("logoTreatmentFor", () => {
   });
 
   it("plates a dark mark with a light knockout, which inversion would flatten away", () => {
-    expect(logoTreatmentFor("/ui/assets/logos/repelloai.png")).toBe("plate");
+    expect(logoTreatmentFor("/ui/assets/logos/sambanova.svg")).toBe("plate");
     expect(logoTreatmentFor("/ui/assets/logos/aiml_api.svg")).toBe("plate");
   });
 
@@ -54,10 +54,6 @@ describe("logoTreatmentFor", () => {
 
   it("does not treat a non-logo path whose filename collides with a bundled asset", () => {
     expect(logoTreatmentFor("/uploads/user/github.svg")).toBeUndefined();
-  });
-
-  it("leaves an opaque dark box untreated, since a plate behind it cannot show through", () => {
-    expect(logoTreatmentFor("/ui/assets/logos/lakeraai.jpeg")).toBeUndefined();
   });
 
   it("returns undefined for empty and nullish input", () => {

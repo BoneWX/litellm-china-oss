@@ -4823,9 +4823,7 @@
       "showAll": "Show all ({{total}})",
       "litellmDescription": "Built-in guardrails powered by LiteLLM. Zero latency, no external dependencies, no additional cost.",
       "decisionModelHeading": "Decision Model",
-      "decisionModelDescription": "Ask a decision model yes/no questions about each request or response, and block or log when a score reaches its threshold.",
-      "partnerHeading": "Partner Guardrails",
-      "partnerDescription": "Third-party guardrail integrations from leading AI security providers."
+      "decisionModelDescription": "Ask a decision model yes/no questions about each request or response, and block or log when a score reaches its threshold."
     },
     "gardenCard": {
       "testCases": "test cases"
@@ -4839,10 +4837,6 @@
         "decisionModel": {
           "provider": "Decision Model",
           "type": "Decision Model"
-        },
-        "partner": {
-          "provider": "Partner Guardrail",
-          "type": "Partner"
         }
       },
       "detailRows": {
@@ -5000,101 +4994,6 @@
         "databricks": {
           "name": "Databricks Decision Model",
           "description": "Decision models served on Databricks, such as OpenJev, answer your yes/no questions about each request or response."
-        }
-      },
-      "partner": {
-        "presidio": {
-          "description": "Microsoft Presidio for PII detection and anonymization. Supports 30+ entity types with configurable actions."
-        },
-        "bedrock": {
-          "description": "AWS Bedrock Guardrails for content filtering, topic avoidance, and sensitive information detection."
-        },
-        "lakera": {
-          "description": "AI security platform protecting against prompt injections, data leakage, and harmful content."
-        },
-        "openaiModeration": {
-          "description": "OpenAI's content moderation API for detecting harmful content across multiple categories."
-        },
-        "googleModelArmor": {
-          "description": "Google Cloud's model protection service for safe and responsible AI deployments."
-        },
-        "guardrailsAi": {
-          "description": "Open-source framework for adding structural, type, and quality guarantees to LLM outputs."
-        },
-        "zscaler": {
-          "description": "Enterprise AI security from Zscaler for monitoring and protecting AI/ML workloads."
-        },
-        "panw": {
-          "description": "Palo Alto Networks Prisma AI Runtime Security for securing AI applications in production."
-        },
-        "ciscoAiDefense": {
-          "description": "Cisco AI Defense Inspection API for runtime protection: prompt injection, PII/PCI/PHI, harassment, hate speech, profanity, violence, and code detection."
-        },
-        "noma": {
-          "description": "AI security platform for detecting and preventing AI-specific threats and vulnerabilities."
-        },
-        "aporia": {
-          "description": "Real-time AI guardrails for hallucination detection, topic control, and policy enforcement."
-        },
-        "aim": {
-          "description": "AIM Security guardrails for comprehensive AI threat detection and mitigation."
-        },
-        "catoNetworks": {
-          "description": "Cato Networks guardrails for comprehensive AI threat detection and mitigation."
-        },
-        "promptSecurity": {
-          "description": "Protect against prompt injection attacks, data leakage, and other LLM security threats."
-        },
-        "lasso": {
-          "description": "Content moderation and safety guardrails for responsible AI deployments."
-        },
-        "pangea": {
-          "description": "Pangea's AI guardrails for secure, compliant, and trustworthy AI applications."
-        },
-        "enkryptai": {
-          "description": "AI security and governance platform for enterprise AI safety and compliance."
-        },
-        "javelin": {
-          "description": "AI gateway with built-in guardrails for secure and compliant AI operations."
-        },
-        "pillar": {
-          "description": "AI safety platform for monitoring, testing, and securing AI systems."
-        },
-        "akto": {
-          "description": "AI security platform from Akto.io with automatic monitoring and guardrails for AI/ML applications."
-        },
-        "promptguard": {
-          "description": "AI security gateway with prompt injection detection, PII redaction, topic filtering, entity blocklists, and hallucination detection. Self-hostable with drop-in proxy integration."
-        },
-        "xecguard": {
-          "description": "CyCraft XecGuard AI security gateway. Multi-policy scanning (prompt injection, harmful content, PII, system-prompt enforcement) plus RAG context grounding."
-        },
-        "deepkeep": {
-          "description": "DeepKeep AI Firewall for comprehensive LLM security — prompt injection detection, PII protection, content moderation, and policy enforcement with configurable guardrail pipelines."
-        },
-        "repelloai": {
-          "description": "RepelloAI Argus scans prompts and responses against policies configured per asset in the Repello dashboard."
-        },
-        "straiker": {
-          "description": "Defend AI Agentic Guardrails: Indirect/Direct Prompt Injection, Tool Misuse, Malicious MCP and Skills"
-        },
-        "alice": {
-          "description": "Policy-based guardrails for prompts and model responses, evaluated per application so one proxy can enforce a different policy set per team or product."
-        },
-        "agent365": {
-          "description": "Microsoft Agent 365 tool-call governance: Defender threat evaluation and observability for MCP tool calls, acting on behalf of the signed-in user"
-        },
-        "llmShieldProxy": {
-          "description": "Self-hosted PII redaction that puts the original values back into the model's response, so the provider never receives personal data while the end user still sees it."
-        },
-        "conduct": {
-          "description": "Conduct Guard evaluates prompts against workspace rules before the model call: prompt injection, PII, and custom policies, with block, warning, and approval verdicts."
-        },
-        "wingback": {
-          "description": "Wingback runtime security for LiteLLM — PII detection, prompt injection, toxic content, and policy enforcement via the Wingback connectors service."
-        },
-        "airia": {
-          "description": "Airia AI security and governance platform. Runtime guardrails for prompt injection, data leakage prevention, and responsible AI, enforced on every prompt and response."
         }
       },
       "subcategories": {
@@ -5879,11 +5778,6 @@
         "provider": "Provider",
         "createdAt": "Created At",
         "lastUpdated": "Last Updated:",
-        "piiProtection": "PII Protection",
-        "piiEntitiesConfigured_one": "PII entities configured",
-        "piiEntitiesConfigured_other": "PII entities configured",
-        "piiEntityConfiguration": "PII Entity Configuration",
-        "entityType": "Entity Type",
         "configuration": "Configuration",
         "customCode": "Custom Code",
         "editCode": "Edit Code"
@@ -5906,7 +5800,6 @@
         "skipToolMessagesLabel": "Skip tool messages in guardrail",
         "skipToolMessagesHint": "Unified guardrails: omit role: tool from guardrail input (LLM still gets full messages). Use global default follows litellm_settings.skip_tool_message_in_guardrail.",
         "sections": {
-          "piiProtection": "PII Protection",
           "providerSettings": "Provider Settings",
           "advancedSettings": "Advanced Settings"
         },
@@ -5929,9 +5822,6 @@
       "defaultOn": "Default On",
       "yes": "Yes",
       "no": "No",
-      "piiProtection": "PII Protection",
-      "piiEntitiesConfigured_one": "PII entities configured",
-      "piiEntitiesConfigured_other": "PII entities configured",
       "createdAt": "Created At",
       "lastUpdated": "Last Updated",
       "decisionModel": {

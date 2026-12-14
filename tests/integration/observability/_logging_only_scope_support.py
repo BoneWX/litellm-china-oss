@@ -20,8 +20,6 @@ import httpx
 import pytest
 import yaml
 from anthropic import Anthropic, AsyncAnthropic
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from integration._support.client import Gateway, Scenario, eventually, object_value, string_value
 from integration._support.database import read_rows, write_rows
 from integration._support.upstream import delete_scenario, register_scenario
@@ -688,78 +686,11 @@ def _content_filter_configuration(tmp_path: Path, identity: str, scope: str, blo
     return path
 
 
-def _presidio_configuration(
-    tmp_path: Path,
-    identity: str,
-    analyzer_api_base: str,
-    anonymizer_api_base: str,
-    scope: str | None,
-) -> Path:
-    config: Final = yaml.safe_load(Path("tests/integration/proxy_config.yaml").read_text())
-    config["litellm_settings"]["cache"] = False
-    params: Final = {
-        "guardrail": "presidio",
-        "mode": "logging_only",
-        "default_on": True,
-        "presidio_analyzer_api_base": analyzer_api_base,
-        "presidio_anonymizer_api_base": anonymizer_api_base,
-        "pii_entities_config": {"PERSON": "MASK"},
-        **({"logging_only_scope": scope} if scope is not None else {}),
-    }
-    config["guardrails"] = [{"guardrail_name": identity, "litellm_params": params}]
-    scope_name: Final = scope if scope is not None else "unset"
-    path: Final = tmp_path / f"{identity}-{scope_name}.yaml"
-    path.write_text(yaml.safe_dump(config))
-    return path
-
-
 def _empty_proxy_configuration(tmp_path: Path, identity: str, reload_seconds: int = 30) -> Path:
     config: Final = yaml.safe_load(Path("tests/integration/proxy_config.yaml").read_text())
     config["litellm_settings"]["cache"] = False
     config["guardrails"] = []
     config["general_settings"]["proxy_config_reload_interval_seconds"] = reload_seconds
-    path: Final = tmp_path / f"{identity}.yaml"
-    path.write_text(yaml.safe_dump(config))
-    return path
-
-
-def _model_armor_configuration(tmp_path: Path, identity: str, api_endpoint: str, token_uri: str, scope: str) -> Path:
-    private_key: Final = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    private_key_pem: Final = private_key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    ).decode()
-    credentials: Final = {
-        "type": "service_account",
-        "project_id": "synthetic-model-armor-project",
-        "private_key_id": "synthetic-key-id",
-        "private_key": private_key_pem,
-        "client_email": "integration-model-armor@synthetic-project.iam.gserviceaccount.com",
-        "client_id": "123456789012345678901",
-        "token_uri": token_uri,
-        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-        "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-        "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/integration",
-    }
-    config: Final = yaml.safe_load(Path("tests/integration/proxy_config.yaml").read_text())
-    config["litellm_settings"]["cache"] = False
-    config["guardrails"] = [
-        {
-            "guardrail_name": identity,
-            "litellm_params": {
-                "guardrail": "model_armor",
-                "mode": "logging_only",
-                "logging_only_scope": scope,
-                "default_on": True,
-                "template_id": "synthetic-template",
-                "project_id": "synthetic-model-armor-project",
-                "location": "us-central1",
-                "credentials": json.dumps(credentials),
-                "api_endpoint": api_endpoint,
-            },
-        }
-    ]
     path: Final = tmp_path / f"{identity}.yaml"
     path.write_text(yaml.safe_dump(config))
     return path
@@ -835,13 +766,9 @@ def _post_guardrail_body(
         "mode": mode,
         "default_on": True,
         **(
-            {
-                "presidio_analyzer_api_base": api_base,
-                "presidio_anonymizer_api_base": api_base,
-                "pii_entities_config": {"PERSON": "MASK"},
-            }
-            if provider == "presidio"
-            else {"api_base": api_base, "api_key": "synthetic-guardrail-key"}
+            {"api_base": api_base, "api_key": "synthetic-guardrail-key"}
+            if provider == "generic_guardrail_api"
+            else {}
         ),
         **({"extra_headers": ["x-litellm-call-id"]} if provider == "generic_guardrail_api" else {}),
         **({"logging_only_scope": scope} if include_scope else {}),

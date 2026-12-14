@@ -188,7 +188,6 @@ proxy-runtime = [
     "ddtrace>=4.8.2,<5.0",
     "sentry-sdk>=2.21.0,<3.0",
     "mangum>=0.17.0,<1.0",
-    "azure-ai-contentsafety>=1.0.0,<2.0",
     "azure-storage-file-datalake>=12.20.0,<13.0",
     "pypdf>=6.21.2,<7.0",
     "llm-sandbox>=0.3.39,<1.0",

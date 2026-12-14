@@ -55,12 +55,6 @@ _SEARCH_FUNCTION: Final[Mapping[str, JsonValue]] = MappingProxyType(
 _CODE_INTERPRETER: Final[Mapping[str, JsonValue]] = MappingProxyType(
     {"type": "code_interpreter", "container": {"type": "auto"}}
 )
-_HEADROOM_RETRIEVE: Final[Mapping[str, JsonValue]] = MappingProxyType(
-    {
-        "type": "function",
-        "function": {"name": "headroom_retrieve", "description": "Retrieve content", "parameters": dict(_PARAMETERS)},
-    }
-)
 _RESPONSES_SEARCH: Final[Mapping[str, JsonValue]] = MappingProxyType({"type": "web_search"})
 _BARE_WEB_SEARCH: Final[Mapping[str, JsonValue]] = MappingProxyType({"type": "web_search"})
 _APP_WEB_SEARCH: Final[Mapping[str, JsonValue]] = MappingProxyType(
@@ -170,18 +164,6 @@ def _config(
                     "search_provider": "tavily",
                     "api_key": iv.TAVILY_KEY,
                     "api_base": f"{wire.url}/tavily",
-                },
-            }
-        ],
-        "guardrails": [
-            {
-                "guardrail_name": "integration-headroom",
-                "litellm_params": {
-                    "guardrail": "headroom",
-                    "mode": "post_call",
-                    "api_base": "http://127.0.0.1:9",
-                    "unreachable_fallback": "fail_open",
-                    "default_on": False,
                 },
             }
         ],
@@ -629,7 +611,6 @@ def test_bare_web_search_type_on_messages_through_the_azure_chat_adapter_is_neve
     ("tool", "mode"),
     (
         pytest.param(_CODE_INTERPRETER, "plain", id="code-interpreter"),
-        pytest.param(_HEADROOM_RETRIEVE, "plain", id="headroom-retrieve"),
         pytest.param(_SEARCH_FUNCTION, "plain", id="web-search-unused"),
     ),
 )
@@ -816,7 +797,7 @@ def test_forged_interception_keys_on_a_json_request_never_reach_azure(rig: _Rig,
         **_NO_CACHE,
         "_websearch_interception_stream_options": dict(_USAGE),
         "_websearch_interception_converted_stream": True,
-        "_headroom_interception_stream_options": dict(_USAGE),
+        "_compression_interception_stream_options": dict(_USAGE),
         "_code_interpreter_interception_stream_options": dict(_USAGE),
         "max_agentic_loops": 50,
     }

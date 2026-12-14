@@ -25,21 +25,6 @@ from litellm.llms.base_llm.guardrail_translation.utils import (
 from litellm.proxy.auth.master_key_boot_check import SALT_KEY_ENV_VAR
 from litellm.proxy.common_utils.callback_utils import CALLBACK_VAR_ENCRYPTED_PREFIX, is_sensitive_callback_key
 from litellm.proxy.common_utils.encrypt_decrypt_utils import decrypt_value_helper, encrypt_value_helper
-from litellm.proxy.guardrails.guardrail_hooks.bedrock_guardrails import (
-    BedrockGuardrail,
-)
-from litellm.proxy.guardrails.guardrail_hooks.grayswan import (
-    GraySwanGuardrail,
-)
-from litellm.proxy.guardrails.guardrail_hooks.grayswan import (
-    initialize_guardrail as initialize_grayswan,
-)
-from litellm.proxy.guardrails.guardrail_hooks.lakera_ai import lakeraAI_Moderation
-from litellm.proxy.guardrails.guardrail_hooks.lakera_ai_v2 import LakeraAIGuardrail
-from litellm.proxy.guardrails.guardrail_hooks.presidio import (  # noqa: F401  # legacy module exports
-    OPTIONAL_PresidioPIIMasking,
-    _OPTIONAL_PresidioPIIMasking,  # pyright: ignore[reportPrivateUsage,reportUnusedImport]  # backwards-compatible package export
-)
 from litellm.proxy.guardrails.guardrail_hooks.tool_permission import (
     ToolPermissionGuardrail,
 )
@@ -51,7 +36,6 @@ from litellm.secret_managers.main import get_secret
 from litellm.types.guardrails import (
     Guardrail,
     GuardrailEventHooks,
-    LakeraCategoryThresholds,
     LitellmParams,
     SupportedGuardrailIntegrations,
     with_tolerated_stream_scope,
@@ -62,11 +46,7 @@ from .guardrail_hooks.llm_as_a_judge import (
 )
 from .guardrail_initializers import (
     configured_event_hooks,
-    initialize_bedrock,
     initialize_hide_secrets,
-    initialize_lakera,
-    initialize_lakera_v2,
-    initialize_presidio,
     initialize_tool_permission,
 )
 
@@ -219,13 +199,8 @@ async def _rotate_guardrail_row(
 
 
 guardrail_initializer_registry: Final = {
-    SupportedGuardrailIntegrations.BEDROCK.value: initialize_bedrock,
-    SupportedGuardrailIntegrations.LAKERA.value: initialize_lakera,
-    SupportedGuardrailIntegrations.LAKERA_V2.value: initialize_lakera_v2,
-    SupportedGuardrailIntegrations.PRESIDIO.value: initialize_presidio,
     SupportedGuardrailIntegrations.HIDE_SECRETS.value: initialize_hide_secrets,
     SupportedGuardrailIntegrations.TOOL_PERMISSION.value: initialize_tool_permission,
-    SupportedGuardrailIntegrations.GRAYSWAN.value: initialize_grayswan,
     SupportedGuardrailIntegrations.LLM_AS_A_JUDGE.value: initialize_llm_as_a_judge,
 }
 
@@ -234,11 +209,6 @@ CONFIG_GUARDRAIL_ID_NAMESPACE: Final = uuid.UUID("625f63f4-935a-50e5-98b5-fbe77b
 GuardrailCallbacks: TypeAlias = tuple[CustomGuardrail, ...]
 
 guardrail_class_registry: Final[dict[str, type[CustomGuardrail]]] = {
-    SupportedGuardrailIntegrations.BEDROCK.value: BedrockGuardrail,
-    SupportedGuardrailIntegrations.GRAYSWAN.value: GraySwanGuardrail,
-    SupportedGuardrailIntegrations.LAKERA.value: lakeraAI_Moderation,
-    SupportedGuardrailIntegrations.LAKERA_V2.value: LakeraAIGuardrail,
-    SupportedGuardrailIntegrations.PRESIDIO.value: OPTIONAL_PresidioPIIMasking,
     SupportedGuardrailIntegrations.TOOL_PERMISSION.value: ToolPermissionGuardrail,
 }
 
@@ -771,10 +741,6 @@ class InMemoryGuardrailHandler:
         else:
             litellm_params = litellm_params_data
 
-        if "category_thresholds" in litellm_params_data and litellm_params_data["category_thresholds"]:
-            lakera_category_thresholds: Final = LakeraCategoryThresholds(**litellm_params_data["category_thresholds"])
-            litellm_params.category_thresholds = lakera_category_thresholds
-
         if litellm_params.api_key and litellm_params.api_key.startswith("os.environ/"):
             litellm_params.api_key = str(get_secret(litellm_params.api_key))
 
@@ -891,7 +857,7 @@ class InMemoryGuardrailHandler:
         This initializes it by adding it to the litellm callback manager
         """
         if not config_file_path:
-            raise Exception("GuardrailsAIException - Please pass the config_file_path to initialize_guardrails_v2")
+            raise Exception("Please pass the config_file_path to initialize_guardrails_v2")
 
         verbose_proxy_logger.debug(
             "Initializing custom guardrail: %s",
@@ -911,8 +877,6 @@ class InMemoryGuardrailHandler:
         default_on: Final = litellm_params.default_on
 
         # Extract additional params from litellm_params to pass to custom guardrail
-        # This matches the behavior of other guardrail initializers (e.g., initialize_lakera)
-        # and aligns with the documented behavior for custom guardrails
         excluded_extra_param_keys: Final = frozenset(("guardrail", "mode", "default_on", "stream_scope"))
         extra_params_items: Final = _extra_param_items(litellm_params)
         extra_params: Final = MappingProxyType(

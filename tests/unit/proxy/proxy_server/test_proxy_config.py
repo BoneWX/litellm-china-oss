@@ -2671,7 +2671,6 @@ def _boot_proxy(
     [
         {"general_settings": {"allowed_ips": ["127.0.0.1"]}},
         {"general_settings": {"enforced_params": ["user"]}},
-        {"litellm_settings": {"callbacks": ["openai_moderations"]}},
     ],
 )
 async def test_load_config_lets_a_config_license_unlock_its_enterprise_gates(

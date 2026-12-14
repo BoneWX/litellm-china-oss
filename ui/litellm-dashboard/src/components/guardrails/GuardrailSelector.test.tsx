@@ -35,11 +35,11 @@ describe("GuardrailSelector", () => {
     const mockGuardrails = [
       {
         guardrail_name: "pii-guard",
-        litellm_params: { guardrail: "presidio", mode: "pre_call", default_on: false },
+        litellm_params: { guardrail: "litellm_content_filter", mode: "pre_call", default_on: false },
       },
       {
         guardrail_name: "content-filter",
-        litellm_params: { guardrail: "lakera", mode: "post_call", default_on: true },
+        litellm_params: { guardrail: "custom", mode: "post_call", default_on: true },
       },
     ];
 

@@ -1078,7 +1078,7 @@ class TestProxyBaseLLMRequestProcessing:
         class _FakeCompressionGuardrail(CustomGuardrail):
             pass
 
-        monkeypatch.setitem(guardrail_registry.guardrail_class_registry, "headroom", _FakeCompressionGuardrail)
+        monkeypatch.setitem(guardrail_registry.guardrail_class_registry, "typesafe", _FakeCompressionGuardrail)
         active_guardrail = _FakeCompressionGuardrail(guardrail_name="headroom-model")
         litellm.logging_callback_manager.add_litellm_callback(active_guardrail)
 

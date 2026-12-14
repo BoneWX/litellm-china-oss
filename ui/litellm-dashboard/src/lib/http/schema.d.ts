@@ -2774,6 +2774,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/code-audit/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Code Audit Overview */
+        get: operations["code_audit_overview_code_audit_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/code-audit/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Code Audit Runs */
+        get: operations["code_audit_runs_code_audit_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/code-audit/runs/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Code Audit Run Detail */
+        get: operations["code_audit_run_detail_code_audit_runs__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/code-audit/runs/{request_id}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Code Audit Findings */
+        get: operations["code_audit_findings_code_audit_runs__request_id__findings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cohere/{endpoint}": {
         parameters: {
             query?: never;
@@ -6801,16 +6869,15 @@ export interface paths {
          *         -H "Content-Type: application/json" \
          *         -d '{
          *             "guardrail": {
-         *                 "guardrail_name": "my-bedrock-guard",
+         *                 "guardrail_name": "content-filter-pre-call",
          *                 "litellm_params": {
-         *                     "guardrail": "bedrock",
+         *                     "guardrail": "litellm_content_filter",
          *                     "mode": "pre_call",
-         *                     "guardrailIdentifier": "ff6ujrregl1q",
-         *                     "guardrailVersion": "DRAFT",
-         *                     "default_on": true
+         *                     "default_on": true,
+         *                     "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
          *                 },
          *                 "guardrail_info": {
-         *                     "description": "Bedrock content moderation guardrail"
+         *                     "description": "Built-in content filter guardrail"
          *                 }
          *             }
          *         }'
@@ -6820,16 +6887,15 @@ export interface paths {
          *     ```json
          *     {
          *         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-         *         "guardrail_name": "my-bedrock-guard",
+         *         "guardrail_name": "content-filter-pre-call",
          *         "litellm_params": {
-         *             "guardrail": "bedrock",
+         *             "guardrail": "litellm_content_filter",
          *             "mode": "pre_call",
-         *             "guardrailIdentifier": "ff6ujrregl1q",
-         *             "guardrailVersion": "DRAFT",
-         *             "default_on": true
+         *             "default_on": true,
+         *             "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
          *         },
          *         "guardrail_info": {
-         *             "description": "Bedrock content moderation guardrail"
+         *             "description": "Built-in content filter guardrail"
          *         },
          *         "created_at": "2023-11-09T12:34:56.789Z",
          *         "updated_at": "2023-11-09T12:34:56.789Z"
@@ -6888,7 +6954,7 @@ export interface paths {
          *     {
          *         "guardrails": [
          *             {
-         *             "guardrail_name": "bedrock-pre-guard",
+         *             "guardrail_name": "content-filter-pre-call",
          *             "guardrail_info": {
          *                 "params": [
          *                 {
@@ -7131,9 +7197,7 @@ export interface paths {
          * @description Get the UI settings for the guardrails
          *
          *     Returns:
-         *     - Supported entities for guardrails
          *     - Supported modes for guardrails
-         *     - PII entity categories for UI organization
          *     - Content filter settings (patterns and categories)
          */
         get: operations["get_guardrail_ui_settings_guardrails_ui_add_guardrail_settings_get"];
@@ -7209,42 +7273,16 @@ export interface paths {
          *     Example Response:
          *     ```json
          *     {
-         *         "bedrock": {
-         *             "guardrailIdentifier": {
-         *                 "description": "The ID of your guardrail on Bedrock",
-         *                 "required": true,
-         *                 "type": null
-         *             },
-         *             "guardrailVersion": {
-         *                 "description": "The version of your Bedrock guardrail (e.g., DRAFT or version number)",
-         *                 "required": true,
-         *                 "type": null
-         *             }
-         *         },
-         *         "azure_content_safety_text_moderation": {
+         *         "generic_guardrail_api": {
          *             "api_key": {
-         *                 "description": "API key for the Azure Content Safety Text Moderation guardrail",
+         *                 "description": "API key for the guardrail service",
          *                 "required": false,
          *                 "type": null
          *             },
-         *             "optional_params": {
-         *                 "description": "Optional parameters for the Azure Content Safety Text Moderation guardrail",
+         *             "api_base": {
+         *                 "description": "Base URL for the guardrail service API",
          *                 "required": true,
-         *                 "type": "nested",
-         *                 "fields": {
-         *                     "severity_threshold": {
-         *                         "description": "Severity threshold for the Azure Content Safety Text Moderation guardrail across all categories",
-         *                         "required": false,
-         *                         "type": null
-         *                     },
-         *                     "categories": {
-         *                         "description": "Categories to scan for the Azure Content Safety Text Moderation guardrail",
-         *                         "required": false,
-         *                         "type": "multiselect",
-         *                         "options": ["Hate", "SelfHarm", "Sexual", "Violence"],
-         *                         "default_value": None
-         *                     }
-         *                 }
+         *                 "type": null
          *             }
          *         }
          *     }
@@ -7391,16 +7429,15 @@ export interface paths {
          *     ```json
          *     {
          *         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-         *         "guardrail_name": "my-bedrock-guard",
+         *         "guardrail_name": "content-filter-pre-call",
          *         "litellm_params": {
-         *             "guardrail": "bedrock",
+         *             "guardrail": "litellm_content_filter",
          *             "mode": "pre_call",
-         *             "guardrailIdentifier": "ff6ujrregl1q",
-         *             "guardrailVersion": "DRAFT",
-         *             "default_on": true
+         *             "default_on": true,
+         *             "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
          *         },
          *         "guardrail_info": {
-         *             "description": "Bedrock content moderation guardrail"
+         *             "description": "Built-in content filter guardrail"
          *         },
          *         "created_at": "2023-11-09T12:34:56.789Z",
          *         "updated_at": "2023-11-09T12:34:56.789Z"
@@ -7421,16 +7458,15 @@ export interface paths {
          *         -H "Content-Type: application/json" \
          *         -d '{
          *             "guardrail": {
-         *                 "guardrail_name": "updated-bedrock-guard",
+         *                 "guardrail_name": "content-filter-pre-call",
          *                 "litellm_params": {
-         *                     "guardrail": "bedrock",
+         *                     "guardrail": "litellm_content_filter",
          *                     "mode": "pre_call",
-         *                     "guardrailIdentifier": "ff6ujrregl1q",
-         *                     "guardrailVersion": "1.0",
-         *                     "default_on": true
+         *                     "default_on": true,
+         *                     "blocked_words": [{"keyword": "internal-and-restricted", "action": "MASK"}]
          *                 },
          *                 "guardrail_info": {
-         *                     "description": "Updated Bedrock content moderation guardrail"
+         *                     "description": "Updated built-in content filter guardrail"
          *                 }
          *             }
          *         }'
@@ -7440,16 +7476,15 @@ export interface paths {
          *     ```json
          *     {
          *         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-         *         "guardrail_name": "updated-bedrock-guard",
+         *         "guardrail_name": "content-filter-pre-call",
          *         "litellm_params": {
-         *             "guardrail": "bedrock",
+         *             "guardrail": "litellm_content_filter",
          *             "mode": "pre_call",
-         *             "guardrailIdentifier": "ff6ujrregl1q",
-         *             "guardrailVersion": "1.0",
-         *             "default_on": true
+         *             "default_on": true,
+         *             "blocked_words": [{"keyword": "internal-and-restricted", "action": "MASK"}]
          *         },
          *         "guardrail_info": {
-         *             "description": "Updated Bedrock content moderation guardrail"
+         *             "description": "Updated built-in content filter guardrail"
          *         },
          *         "created_at": "2023-11-09T12:34:56.789Z",
          *         "updated_at": "2023-11-09T13:45:12.345Z"
@@ -7512,10 +7547,8 @@ export interface paths {
          *         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
          *         "guardrail_name": "updated-name",
          *         "litellm_params": {
-         *             "guardrail": "bedrock",
+         *             "guardrail": "litellm_content_filter",
          *             "mode": "pre_call",
-         *             "guardrailIdentifier": "ff6ujrregl1q",
-         *             "guardrailVersion": "DRAFT",
          *             "default_on": true
          *         },
          *         "guardrail_info": {
@@ -7552,16 +7585,15 @@ export interface paths {
          *     ```json
          *     {
          *         "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-         *         "guardrail_name": "my-bedrock-guard",
+         *         "guardrail_name": "content-filter-pre-call",
          *         "litellm_params": {
-         *             "guardrail": "bedrock",
+         *             "guardrail": "litellm_content_filter",
          *             "mode": "pre_call",
-         *             "guardrailIdentifier": "ff6ujrregl1q",
-         *             "guardrailVersion": "DRAFT",
-         *             "default_on": true
+         *             "default_on": true,
+         *             "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
          *         },
          *         "guardrail_info": {
-         *             "description": "Bedrock content moderation guardrail"
+         *             "description": "Built-in content filter guardrail"
          *         },
          *         "created_at": "2023-11-09T12:34:56.789Z",
          *         "updated_at": "2023-11-09T12:34:56.789Z"
@@ -23480,16 +23512,15 @@ export interface paths {
          *         "guardrails": [
          *             {
          *                 "guardrail_id": "123e4567-e89b-12d3-a456-426614174000",
-         *                 "guardrail_name": "my-bedrock-guard",
+         *                 "guardrail_name": "content-filter-pre-call",
          *                 "litellm_params": {
-         *                     "guardrail": "bedrock",
+         *                     "guardrail": "litellm_content_filter",
          *                     "mode": "pre_call",
-         *                     "guardrailIdentifier": "ff6ujrregl1q",
-         *                     "guardrailVersion": "DRAFT",
-         *                     "default_on": true
+         *                     "default_on": true,
+         *                     "blocked_words": [{"keyword": "internal-only", "action": "BLOCK"}]
          *                 },
          *                 "guardrail_info": {
-         *                     "description": "Bedrock content moderation guardrail"
+         *                     "description": "Built-in content filter guardrail"
          *                 }
          *             }
          *         ]
@@ -26091,8 +26122,6 @@ export interface components {
         };
         /** ApplyGuardrailRequest */
         ApplyGuardrailRequest: {
-            /** Entities */
-            entities?: components["schemas"]["PiiEntityType"][] | null;
             /** Guardrail Name */
             guardrail_name: string;
             /**
@@ -26100,8 +26129,6 @@ export interface components {
              * @default request
              */
             input_type: string;
-            /** Language */
-            language?: string | null;
             /** Messages */
             messages?: {
                 [key: string]: unknown;
@@ -26872,11 +26899,6 @@ export interface components {
              */
             api_base?: string | null;
             /**
-             * Api Endpoint
-             * @description Optional custom API endpoint for Model Armor
-             */
-            api_endpoint?: string | null;
-            /**
              * Api Key
              * @description API key for the guardrail service
              */
@@ -26896,13 +26918,6 @@ export interface components {
              * @description List of prebuilt categories to enable (harmful_*, bias_*)
              */
             categories?: components["schemas"]["ContentFilterCategoryConfig"][] | null;
-            /** @description Threshold configuration for Lakera guardrail categories */
-            category_thresholds?: components["schemas"]["LakeraCategoryThresholds"] | null;
-            /**
-             * Credentials
-             * @description Path to Google Cloud credentials JSON file or JSON string
-             */
-            credentials?: string | null;
             /**
              * Custom Code
              * @description Python-like code containing the apply_guardrail function for custom guardrail logic
@@ -26938,7 +26953,7 @@ export interface components {
             extra_headers?: string[] | null;
             /**
              * Fail On Error
-             * @description Whether to fail the request if the guardrail encounters an error. Implemented by guardrail='model_armor', 'generic_guardrail_api' and 'crowdstrike_aidr'. True (default) raises the error. False logs a critical error and lets the request proceed, so only a valid guardrail response can block or modify it.
+             * @description Whether to fail the request if the guardrail encounters an error. Implemented by guardrail='generic_guardrail_api'. True (default) raises the error. False logs a critical error and lets the request proceed, so only a valid guardrail response can block or modify it.
              * @default true
              */
             fail_on_error: boolean | null;
@@ -26949,25 +26964,10 @@ export interface components {
              */
             forward_messages_as_sent: boolean | null;
             /**
-             * Guard Name
-             * @description Name of the guardrail in guardrails.ai
-             */
-            guard_name?: string | null;
-            /**
-             * Inspect Embeddings
-             * @description When True, the Aim and Cato Networks guardrails send /embeddings `input` to the vendor as user messages. Off by default because embedding input is documents being indexed, not a conversation.
-             */
-            inspect_embeddings?: boolean | null;
-            /**
              * Keyword Redaction Tag
              * @description Tag to use for keyword redaction
              */
             keyword_redaction_tag?: string | null;
-            /**
-             * Location
-             * @description Google Cloud location/region (e.g., us-central1)
-             */
-            location?: string | null;
             /**
              * Logging Only Continue On Input Failure
              * @description when True, a flagged or raising logging_only request scan is logged and the response is still scanned, so both verdicts land. Only applies to mode logging_only and is ignored when logging_only_scope is 'input' or 'output'.
@@ -27019,22 +27019,6 @@ export interface components {
              */
             on_violation?: ("warn" | "end_session" | "block" | "alert") | null;
             /**
-             * Only Scan New Messages
-             * @description When True, the guardrail only scans messages that have not already been scanned earlier in the same session (identified by litellm_session_id / session_id). Message content is hashed per session and cached; only the diff (new or edited messages) is sent to the guardrail provider on follow-up calls. Falls back to a full scan when the request has no session id or the cache is unavailable. Intended for blocking/detection guardrails; not applied when mask_request_content is set.
-             * @default false
-             */
-            only_scan_new_messages: boolean | null;
-            /**
-             * Pangea Input Recipe
-             * @description Recipe for input (LLM request)
-             */
-            pangea_input_recipe?: string | null;
-            /**
-             * Pangea Output Recipe
-             * @description Recipe for output (LLM response)
-             */
-            pangea_output_recipe?: string | null;
-            /**
              * Pattern Redaction Format
              * @description Format string for pattern redaction (use {pattern_name} placeholder)
              */
@@ -27054,12 +27038,6 @@ export interface components {
              * @description When True, this pre_call or post_call guardrail runs concurrently with other opted-in guardrails of the same hook, after the sequential guardrails have run. Use only for block-only guardrails that inspect and reject; do not enable it for guardrails that modify the request or response (e.g. PII masking or sensitive-data routing), since parallel runs share one snapshot and their mutations would race.
              */
             run_in_parallel?: boolean | null;
-            /**
-             * Sanitize Error Detail
-             * @description For guardrail='model_armor': omit the raw Model Armor response from caller-facing errors and logs by default. Set False to restore verbose output.
-             * @default true
-             */
-            sanitize_error_detail: boolean | null;
             /**
              * Scan Only Tool Results
              * @description When True, unified guardrails only evaluate tool results, the untrusted data an agent feeds back into the model, and skip system, user, and assistant content. Intended for agent harnesses whose own prompt scaffolding is trusted but often trips prompt-attack detectors.
@@ -27091,12 +27069,6 @@ export interface components {
              */
             skip_tool_message_in_guardrail?: boolean | null;
             /**
-             * Skip Unscannable Attachments
-             * @description Implemented by guardrail='model_armor' and guardrail='bedrock'. When True, attachments the guardrail cannot scan pass through unscanned instead of blocking. For Model Armor these are references with no inline bytes (file_id, gs://, or http(s) URLs), and fail_on_error still governs real Model Armor API errors. For Bedrock these are documents, files, audio, video, and images that are not inline PNG or JPEG up to 4 MB. Default False blocks them.
-             * @default false
-             */
-            skip_unscannable_attachments: boolean | null;
-            /**
              * Sticky Session Routing
              * @description When True (default), after sensitive data is detected and routed, all subsequent requests in the same session will continue routing to the same model.
              * @default true
@@ -27110,18 +27082,13 @@ export interface components {
                 [key: string]: "streaming" | "non_streaming" | "both";
             } | null;
             /**
-             * Template Id
-             * @description The ID of your Model Armor template
-             */
-            template_id?: string | null;
-            /**
              * Timeout
              * @description Per-request timeout for the guardrail provider API call (seconds). Accepts int, float, or numeric string; coerced to float on load. Each guardrail handler chooses its own default when unset.
              */
             timeout?: number | null;
             /**
              * Unreachable Fallback
-             * @description Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api', 'agent_365', 'akto', 'vigil_guard', 'repelloai', 'headroom', 'compresr', and 'typesafe'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed. Also implemented by guardrail='decision_model'.
+             * @description Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api' and guardrail='decision_model'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed.
              * @default fail_closed
              * @enum {string}
              */
@@ -27136,61 +27103,6 @@ export interface components {
         };
         /** BaseModel */
         BaseModel: Record<string, never>;
-        /**
-         * BedrockChecksConfigModel
-         * @description Inline `checks` config for the resource-less Bedrock InvokeGuardrailChecks API.
-         *
-         *     Include only the checks you want to run; at least one must be set.
-         */
-        BedrockChecksConfigModel: {
-            contentFilter?: components["schemas"]["BedrockChecksContentFilterModel"] | null;
-            promptAttack?: components["schemas"]["BedrockChecksPromptAttackModel"] | null;
-            sensitiveInformation?: components["schemas"]["BedrockChecksSensitiveInformationModel"] | null;
-        };
-        /** BedrockChecksContentFilterCategoryItem */
-        BedrockChecksContentFilterCategoryItem: {
-            /**
-             * Category
-             * @enum {string}
-             */
-            category: "VIOLENCE" | "HATE" | "SEXUAL" | "MISCONDUCT" | "INSULTS";
-        };
-        /** BedrockChecksContentFilterModel */
-        BedrockChecksContentFilterModel: {
-            /** Categories */
-            categories: components["schemas"]["BedrockChecksContentFilterCategoryItem"][];
-        };
-        /** BedrockChecksPromptAttackCategoryItem */
-        BedrockChecksPromptAttackCategoryItem: {
-            /**
-             * Category
-             * @enum {string}
-             */
-            category: "JAILBREAK" | "PROMPT_INJECTION" | "PROMPT_LEAKAGE";
-        };
-        /** BedrockChecksPromptAttackModel */
-        BedrockChecksPromptAttackModel: {
-            /** Categories */
-            categories: components["schemas"]["BedrockChecksPromptAttackCategoryItem"][];
-        };
-        /** BedrockChecksSensitiveInformationEntityItem */
-        BedrockChecksSensitiveInformationEntityItem: {
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "ADDRESS" | "AGE" | "AWS_ACCESS_KEY" | "AWS_SECRET_KEY" | "CA_HEALTH_NUMBER" | "CA_SOCIAL_INSURANCE_NUMBER" | "CREDIT_DEBIT_CARD_CVV" | "CREDIT_DEBIT_CARD_EXPIRY" | "CREDIT_DEBIT_CARD_NUMBER" | "DRIVER_ID" | "EMAIL" | "INTERNATIONAL_BANK_ACCOUNT_NUMBER" | "IP_ADDRESS" | "LICENSE_PLATE" | "MAC_ADDRESS" | "NAME" | "PASSWORD" | "PHONE" | "PIN" | "SWIFT_CODE" | "UK_NATIONAL_HEALTH_SERVICE_NUMBER" | "UK_NATIONAL_INSURANCE_NUMBER" | "UK_UNIQUE_TAXPAYER_REFERENCE_NUMBER" | "URL" | "USERNAME" | "US_BANK_ACCOUNT_NUMBER" | "US_BANK_ROUTING_NUMBER" | "US_INDIVIDUAL_TAX_IDENTIFICATION_NUMBER" | "US_PASSPORT_NUMBER" | "US_SOCIAL_SECURITY_NUMBER" | "VEHICLE_IDENTIFICATION_NUMBER";
-        };
-        /** BedrockChecksSensitiveInformationModel */
-        BedrockChecksSensitiveInformationModel: {
-            /** Entities */
-            entities: components["schemas"]["BedrockChecksSensitiveInformationEntityItem"][];
-        };
-        /**
-         * BedrockGuardrailOutputScope
-         * @enum {string}
-         */
-        BedrockGuardrailOutputScope: "INTERVENTIONS" | "FULL";
         /** BillingPeriod */
         BillingPeriod: {
             /**
@@ -29185,86 +29097,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /**
-         * CiscoAIDefenseGuardrailConfigModelOptionalParams
-         * @description Optional parameters for the Cisco AI Defense guardrail.
-         */
-        CiscoAIDefenseGuardrailConfigModelOptionalParams: {
-            /**
-             * Enabled Rules
-             * @description Explicit list of Cisco AI Defense rules to evaluate. If omitted, the policies configured for the API key in the Cisco AI Defense UI are used.
-             */
-            enabled_rules?: components["schemas"]["CiscoAIDefenseRule"][] | null;
-            /**
-             * Fallback On Error
-             * @description Behaviour when the Cisco AI Defense API is unavailable: 'allow' proceeds without scanning (high availability), 'block' rejects the request (maximum security).
-             * @default block
-             */
-            fallback_on_error: ("allow" | "block") | null;
-            /**
-             * Inspect Path
-             * @description Override for the inspection endpoint path. Defaults to /api/v1/inspect/chat when inspection_type='chat' and /api/v1/inspect/mcp when inspection_type='mcp'.
-             */
-            inspect_path?: string | null;
-            /**
-             * Inspection Type
-             * @description Which Cisco AI Defense inspection surface to use. 'chat' scans LLM model conversations via /api/v1/inspect/chat. 'mcp' scans MCP tool calls via /api/v1/inspect/mcp. Each guardrail instance targets exactly one surface; configure two guardrails to scan both chat and MCP traffic.
-             * @default chat
-             * @enum {string}
-             */
-            inspection_type: "chat" | "mcp";
-            /**
-             * Integration Profile Id
-             * @description Integration profile id to apply (advanced).
-             */
-            integration_profile_id?: string | null;
-            /**
-             * Integration Profile Version
-             * @description Integration profile version to apply (advanced).
-             */
-            integration_profile_version?: string | null;
-            /**
-             * Integration Tenant Id
-             * @description Integration tenant id to apply (advanced).
-             */
-            integration_tenant_id?: string | null;
-            /**
-             * Integration Type
-             * @description Integration type to apply (advanced).
-             */
-            integration_type?: string | null;
-            /**
-             * On Flagged Action
-             * @description Action to take when Cisco AI Defense flags content. 'block' raises an HTTPException; 'monitor' logs the detection and lets the request continue.
-             * @default block
-             */
-            on_flagged_action: string | null;
-            /**
-             * Timeout
-             * @description Timeout (seconds) for Cisco AI Defense API calls (1-60).
-             * @default 10
-             */
-            timeout: number | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /**
-         * CiscoAIDefenseRule
-         * @description A single rule to enable for Cisco AI Defense inspection.
-         */
-        CiscoAIDefenseRule: {
-            /**
-             * Entity Types
-             * @description Optional list of entity types for the rule (e.g. 'Email Address', 'Phone Number'). Applies to rules such as PII, PCI, and PHI.
-             */
-            entity_types?: string[] | null;
-            /**
-             * Rule Name
-             * @description The canonical Cisco AI Defense rule name to evaluate.
-             * @enum {string}
-             */
-            rule_name: "Code Detection" | "Harassment" | "Hate Speech" | "PCI" | "PHI" | "PII" | "Prompt Injection" | "Profanity" | "Sexual Content & Exploitation" | "Social Division & Polarization" | "Violence & Public Safety Threats";
-        };
         /** CitationsObject */
         CitationsObject: {
             /** Enabled */
@@ -29496,6 +29328,153 @@ export interface components {
              * @description Timezone for date handling
              */
             timezone?: string | null;
+        };
+        /** CodeAuditFindingItem */
+        CodeAuditFindingItem: {
+            /** Category */
+            category: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finding Id */
+            finding_id: string;
+            /** Guardrail Name */
+            guardrail_name: string;
+            /** Location */
+            location: string;
+            /** Message */
+            message?: string | null;
+            /** Request Id */
+            request_id: string;
+            /** Rule Id */
+            rule_id: string;
+            /** Severity */
+            severity: string;
+        };
+        /** CodeAuditFindingsResponse */
+        CodeAuditFindingsResponse: {
+            /** Findings */
+            findings: components["schemas"]["CodeAuditFindingItem"][];
+        };
+        /** CodeAuditOverviewResponse */
+        CodeAuditOverviewResponse: {
+            /** Blocked Runs */
+            blocked_runs: number;
+            /** Flagged Runs */
+            flagged_runs: number;
+            /** Passed Runs */
+            passed_runs: number;
+            /** Total Runs */
+            total_runs: number;
+        };
+        /** CodeAuditRunDetail */
+        CodeAuditRunDetail: {
+            /** Action */
+            action: string;
+            /** Api Key */
+            api_key?: string | null;
+            /** Audit Status */
+            audit_status: string;
+            /**
+             * Finding Count
+             * @default 0
+             */
+            finding_count: number;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Guardrail Id */
+            guardrail_id?: string | null;
+            /** Guardrail Name */
+            guardrail_name: string;
+            /** Input Type */
+            input_type: string;
+            /** Key Alias */
+            key_alias?: string | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /** Model */
+            model?: string | null;
+            /** Primary Rule Id */
+            primary_rule_id?: string | null;
+            /** Primary Severity */
+            primary_severity?: string | null;
+            /** Request Id */
+            request_id: string;
+            /** Run Id */
+            run_id: string;
+            /** Stream */
+            stream?: boolean | null;
+            /** Team Alias */
+            team_alias?: string | null;
+            /** Team Id */
+            team_id?: string | null;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** User Email */
+            user_email?: string | null;
+            /** User Id */
+            user_id?: string | null;
+        };
+        /** CodeAuditRunDetailResponse */
+        CodeAuditRunDetailResponse: {
+            /** Findings */
+            findings: components["schemas"]["CodeAuditFindingItem"][];
+            run: components["schemas"]["CodeAuditRunDetail"];
+        };
+        /** CodeAuditRunItem */
+        CodeAuditRunItem: {
+            /** Action */
+            action: string;
+            /** Audit Status */
+            audit_status: string;
+            /**
+             * Finding Count
+             * @default 0
+             */
+            finding_count: number;
+            /** Guardrail Name */
+            guardrail_name: string;
+            /** Key Alias */
+            key_alias?: string | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /** Model */
+            model?: string | null;
+            /** Primary Rule Id */
+            primary_rule_id?: string | null;
+            /** Primary Severity */
+            primary_severity?: string | null;
+            /** Request Id */
+            request_id: string;
+            /** Team Alias */
+            team_alias?: string | null;
+            /** Team Id */
+            team_id?: string | null;
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** User Email */
+            user_email?: string | null;
+            /** User Id */
+            user_id?: string | null;
+        };
+        /** CodeAuditRunsResponse */
+        CodeAuditRunsResponse: {
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Runs */
+            runs: components["schemas"]["CodeAuditRunItem"][];
+            /** Total */
+            total: number;
         };
         /**
          * CodeInterpreter
@@ -33459,14 +33438,8 @@ export interface components {
             } | null;
             /** Decision Model Providers */
             decision_model_providers?: string[];
-            /** Pii Entity Categories */
-            pii_entity_categories: components["schemas"]["PiiEntityCategoryMap"][];
             /** Providers Without Directional Logging Only Scope */
             providers_without_directional_logging_only_scope: string[];
-            /** Supported Actions */
-            supported_actions: string[];
-            /** Supported Entities */
-            supported_entities: string[];
             /** Supported Modes */
             supported_modes: string[];
             /** Supported Modes By Provider */
@@ -34253,15 +34226,6 @@ export interface components {
             intercept: number;
             /** Slope */
             slope: number;
-        };
-        /** LakeraCategoryThresholds */
-        LakeraCategoryThresholds: {
-            /** Jailbreak */
-            jailbreak?: number;
-            /** Prompt Injection */
-            prompt_injection?: number;
-        } & {
-            [key: string]: unknown;
         };
         /** ListAccessGroupsResponse */
         ListAccessGroupsResponse: {
@@ -36609,175 +36573,15 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /**
-             * Advisory System Message
-             * @description Custom advisory message template used when on_flagged='inject_system_message'. Must contain a {reason} placeholder. Defaults to a generic advisory message if unset.
-             */
-            advisory_system_message?: string | null;
-            /**
-             * Akto Account Id
-             * @description Akto account ID for multi-tenant deployments. Env: AKTO_ACCOUNT_ID. Default: '1000000'.
-             */
-            akto_account_id?: string | null;
-            /**
-             * Akto Api Key
-             * @description API key for Akto. Env: AKTO_API_KEY.
-             */
-            akto_api_key?: string | null;
-            /**
-             * Akto Base Url
-             * @description Akto Guardrail API Base URL. Env: AKTO_GUARDRAIL_API_BASE.
-             * @example http://localhost:9090
-             * @example https://akto-ingestion.example.com
-             */
-            akto_base_url?: string | null;
-            /**
-             * Akto Metadata
-             * @description JSON object sent to Akto. 'policy_name': comma-separated Akto policies to enforce (empty enforces all). Example: {"policy_name": "PII Strict, Secrets"}.
-             */
-            akto_metadata?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Akto Vxlan Id
-             * @description Akto VXLAN ID. Env: AKTO_VXLAN_ID. Default: '0'.
-             */
-            akto_vxlan_id?: string | null;
-            /**
-             * Anonymize Input
-             * @description If True, replaces sensitive content with anonymized version when only PII/PCI/secrets are detected. Only applies in blocking mode. Defaults to False if not provided
-             */
-            anonymize_input?: boolean | null;
-            /**
              * Api Base
-             * @description Regional base URL for the Cisco AI Defense Inspection API. Defaults to https://us.api.inspect.aidefense.security.cisco.com. Supported regions: us (us-west-2), ap (ap-ne-1), eu (eu-central-1). The environment variable `CISCO_AI_DEFENSE_API_BASE` is consulted as a fallback. The endpoint path is derived from inspection_type (/api/v1/inspect/chat for 'chat', /api/v1/inspect/mcp for 'mcp').
+             * @description Base URL for the guardrail service API
              */
             api_base?: string | null;
             /**
-             * Api Endpoint
-             * @description Optional custom API endpoint for Model Armor
-             */
-            api_endpoint?: string | null;
-            /**
-             * Api Id
-             * @description The Hiddenlayer API Id for the Hiddenlayer API. If not provided, the `HIDDENLAYER_CLIENT_ID` environment variable is checked or https://api.hiddenlayer.ai is used.
-             */
-            api_id?: string | null;
-            /**
              * Api Key
-             * @description API key for the Cisco AI Defense inspection endpoint. If not provided, the `CISCO_AI_DEFENSE_API_KEY` environment variable is used. Sent in the `X-Cisco-AI-Defense-API-Key` header. Both the chat and MCP endpoints use this key.
+             * @description API key for the guardrail service
              */
             api_key?: string | null;
-            /**
-             * Api Version
-             * @description API version for Javelin service
-             */
-            api_version?: string | null;
-            /**
-             * Application
-             * @description Application name for Javelin service
-             */
-            application?: string | null;
-            /**
-             * Application Id
-             * @description Application ID for Noma Security. Defaults to 'litellm' if not provided
-             */
-            application_id?: string | null;
-            /**
-             * Assertions
-             * @description Custom assertions to validate against the output. Each assertion is a string describing a condition.
-             */
-            assertions?: string[] | null;
-            /**
-             * Asset Id
-             * @description Repello asset ID whose dashboard policies are enforced. Required; the guardrail raises at init if it is missing.
-             */
-            asset_id?: string | null;
-            /**
-             * Async Mode
-             * @description Set to True to request asynchronous analysis (sets `plr_async` header). Defaults to provider behaviour when omitted.
-             */
-            async_mode?: boolean | null;
-            /**
-             * Auth Token
-             * @description Authorization bearer token for IBM Guardrails API. Reads from IBM_GUARDRAILS_AUTH_TOKEN env var if None.
-             */
-            auth_token?: string | null;
-            /**
-             * Aws Access Key Id
-             * @description AWS access key ID for authentication
-             */
-            aws_access_key_id?: string | null;
-            /**
-             * Aws Bedrock Runtime Endpoint
-             * @description AWS Bedrock runtime endpoint URL
-             */
-            aws_bedrock_runtime_endpoint?: string | null;
-            /**
-             * Aws External Id
-             * @description External ID required by the target role's trust policy on sts:AssumeRole
-             */
-            aws_external_id?: string | null;
-            /**
-             * Aws Profile Name
-             * @description AWS profile name for credential retrieval
-             */
-            aws_profile_name?: string | null;
-            /**
-             * Aws Region Name
-             * @description AWS region where your guardrail is deployed
-             */
-            aws_region_name?: string | null;
-            /**
-             * Aws Role Name
-             * @description AWS role name for assuming roles
-             */
-            aws_role_name?: string | null;
-            /**
-             * Aws Secret Access Key
-             * @description AWS secret access key for authentication
-             */
-            aws_secret_access_key?: string | null;
-            /**
-             * Aws Session Name
-             * @description Name of the AWS session
-             */
-            aws_session_name?: string | null;
-            /**
-             * Aws Session Token
-             * @description AWS session token for temporary credentials
-             */
-            aws_session_token?: string | null;
-            /**
-             * Aws Sts Endpoint
-             * @description AWS STS endpoint URL
-             */
-            aws_sts_endpoint?: string | null;
-            /**
-             * Aws Web Identity Token
-             * @description Web identity token for AWS role assumption
-             */
-            aws_web_identity_token?: string | null;
-            /**
-             * Base Url
-             * @description Base URL for the IBM Guardrails server
-             */
-            base_url?: string | null;
-            /**
-             * Block Failures
-             * @description If True, blocks requests on API failures. Defaults to True if not provided
-             */
-            block_failures?: boolean | null;
-            /**
-             * Block On Error
-             * @description Whether to block the request when the PromptGuard API is unreachable. Defaults to true (fail-closed). Set to false for fail-open behaviour.
-             */
-            block_on_error?: boolean | null;
-            /**
-             * Block On Violation
-             * @description Whether to block requests when violations are detected. Defaults to True.
-             * @default true
-             */
-            block_on_violation: boolean | null;
             /**
              * Blocked Languages
              * @description Language tags to block (e.g. python, javascript, bash). Empty or None = block all fenced code blocks.
@@ -36794,85 +36598,21 @@ export interface components {
              */
             blocked_words_file?: string | null;
             /**
-             * Breakdown
-             * @description Whether to include breakdown in the response
-             * @default true
-             */
-            breakdown: boolean | null;
-            /**
              * Categories
              * @description List of prebuilt categories to enable (harmful_*, bias_*)
              */
             categories?: components["schemas"]["ContentFilterCategoryConfig"][] | null;
-            /** @description Threshold configuration for Lakera guardrail categories */
-            category_thresholds?: components["schemas"]["LakeraCategoryThresholds"] | null;
-            /**
-             * Ccr Retrieval
-             * @description Inject the Headroom retrieval tool for hashes declared by the compression service.
-             * @default true
-             */
-            ccr_retrieval: boolean;
             /**
              * Checks
-             * @description Inline Bedrock InvokeGuardrailChecks config for guardrail='bedrock', or the predicate checks a decision_model guardrail scores for guardrail='decision_model'
+             * @description Predicate checks a decision_model guardrail scores
              */
-            checks?: components["schemas"]["BedrockChecksConfigModel"] | components["schemas"]["DecisionModelCheck"][] | null;
-            /**
-             * Chunk Budget Chars
-             * @description ApplyGuardrail: batch size, in characters, used to re-send content after AWS has rejected a request as too large. Requests AWS accepts are always sent in a single call, so this has no effect until a rejection happens. Defaults to 25,000; a batch AWS still rejects is bisected automatically, so this value only trades round trips against batch size and cannot fail a request on its own.
-             * @default 25000
-             */
-            chunk_budget_chars: number;
-            /**
-             * Client Id
-             * @description Client id of the gateway's Entra app registration (a confidential client). Falls back to the AGENT365_CLIENT_ID environment variable.
-             */
-            client_id?: string | null;
-            /**
-             * Client Secret
-             * @description Client secret of the gateway's Entra app registration, used to perform the On-Behalf-Of exchange. Falls back to the AGENT365_CLIENT_SECRET environment variable.
-             */
-            client_secret?: string | null;
+            checks?: components["schemas"]["DecisionModelCheck"][] | null;
             /**
              * Confidence Threshold
              * @description Only block or mask when detection confidence >= this value; below threshold, allow or log_only.
              * @default 0.5
              */
             confidence_threshold: number;
-            /**
-             * Config
-             * @description Additional configuration for the guardrail
-             */
-            config?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Content Filter Threshold
-             * @description InvokeGuardrailChecks: block when any contentFilter severityScore >= this value (scores are in [0,1]). Set to null to make the content filter detect-only (logged, never blocks).
-             * @default 0.5
-             */
-            content_filter_threshold: number | null;
-            /**
-             * Content Moderation Check
-             * @description Enable content moderation to check for harmful content (harassment, hate speech, etc.).
-             */
-            content_moderation_check?: boolean | null;
-            /**
-             * Context Source
-             * @description Akto context the traffic belongs to: 'ENDPOINT' (Atlas) or 'AGENTIC' (Argus). Default: AGENTIC.
-             */
-            context_source?: ("ENDPOINT" | "AGENTIC") | null;
-            /**
-             * Contextual Grounding From Messages
-             * @description ApplyGuardrail: when True, post-call scans of a request with no grounding_source / query content parts send the system and developer messages as the grounding source and the latest user message as the query, so the guardrail's contextual grounding policy can score the response. Bedrock bills contextual grounding units for these scans and rejects queries, sources and responses over its contextual grounding length limits, so leave this off for guardrails without a contextual grounding policy. Default False: plain messages are never sent as grounding context.
-             * @default false
-             */
-            contextual_grounding_from_messages: boolean;
-            /**
-             * Credentials
-             * @description Path to Google Cloud credentials JSON file or JSON string
-             */
-            credentials?: string | null;
             /**
              * Custom Code
              * @description Python-like code containing the apply_guardrail function for custom guardrail logic
@@ -36883,11 +36623,6 @@ export interface components {
              * @description For guardrail='decision_model': the Decisions-API model that scores each check
              */
             decision_model?: string | null;
-            /**
-             * Deepkeep Firewall Id
-             * @description The DeepKeep Firewall ID to use for guardrail evaluation. If not provided, the `DEEPKEEP_FIREWALL_ID` environment variable is checked.
-             */
-            deepkeep_firewall_id?: string | null;
             /**
              * Default Action
              * @description Fallback decision when no rule matches
@@ -36900,11 +36635,6 @@ export interface components {
              * @description Whether the guardrail is enabled by default
              */
             default_on?: boolean | null;
-            /**
-             * Deployment Name
-             * @description The EnkryptAI deployment name to use. Sent via X-Enkrypt-Deployment header.
-             */
-            deployment_name?: string | null;
             /**
              * Detect Execution Intent
              * @description When True, block only when user intent is to run/execute; allow when intent is explain/refactor/don't run. Also block text-only execution requests (e.g. 'run `ls`', 'read /etc/passwd').
@@ -36919,39 +36649,10 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /**
-             * Detector Id
-             * @description Name of the detector inside the server (e.g., 'jailbreak-detector')
-             */
-            detector_id?: string | null;
-            /**
-             * Detectors
-             * @description Dictionary of detector configurations (e.g., {'nsfw': {'enabled': True}, 'toxicity': {'enabled': True}}).
-             */
-            detectors?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Dev Info
-             * @description Whether to include developer information in the response
-             * @default true
-             */
-            dev_info: boolean | null;
-            /**
-             * Disable Exception On Block
-             * @description If True, will not raise an exception when the guardrail is blocked. Useful for OpenWebUI where exceptions can end the chat flow.
-             * @default false
-             */
-            disable_exception_on_block: boolean | null;
-            /**
              * End Session After N Fails
              * @description For /v1/realtime sessions: automatically close the session after this many guardrail violations.
              */
             end_session_after_n_fails?: number | null;
-            /**
-             * Evaluation Id
-             * @description Pre-configured evaluation ID from Qualifire dashboard. When provided, uses invoke_evaluation() instead of evaluate().
-             */
-            evaluation_id?: string | null;
             /**
              * Experimental Use Latest Role Message Only
              * @description When True, guardrails only receive the latest message for the relevant role (e.g., newest user input pre-call, newest assistant output post-call)
@@ -36965,20 +36666,10 @@ export interface components {
             extra_headers?: string[] | null;
             /**
              * Fail On Error
-             * @description Whether to fail the request if the guardrail encounters an error. Implemented by guardrail='model_armor', 'generic_guardrail_api' and 'crowdstrike_aidr'. True (default) raises the error. False logs a critical error and lets the request proceed, so only a valid guardrail response can block or modify it.
+             * @description Whether to fail the request if the guardrail encounters an error. Implemented by guardrail='generic_guardrail_api'. True (default) raises the error. False logs a critical error and lets the request proceed, so only a valid guardrail response can block or modify it.
              * @default true
              */
             fail_on_error: boolean | null;
-            /**
-             * File Checkpoint Id
-             * @description File-checkpoint ID for the Ovalix Tracker service (falls back to pre/post).
-             */
-            file_checkpoint_id?: string | null;
-            /**
-             * File Guardrail Timeout
-             * @description HTTP timeout in seconds for checking attached files. Default: 10.
-             */
-            file_guardrail_timeout?: number | null;
             /**
              * Forward Messages As Sent
              * @description Only honored by guardrail='generic_guardrail_api'. When True, structured_messages reaches the guardrail exactly as the client sent it, so rows can carry provider-native content blocks and keys the OpenAI chat types do not declare. Default False sends OpenAI-format chat rows with undeclared keys removed.
@@ -36986,93 +36677,15 @@ export interface components {
              */
             forward_messages_as_sent: boolean | null;
             /**
-             * Gateway Name
-             * @description noma_v2 only: name of this gateway, used as the gateway_host label on Noma scans
-             */
-            gateway_name?: string | null;
-            /**
-             * Grounding Check
-             * @description Enable grounding verification to ensure output is grounded in provided context.
-             */
-            grounding_check?: boolean | null;
-            /**
-             * Grounding Strictness
-             * @description Strictness level for XecGuard context-grounding validation. 'BALANCED' (default) treats INCOMPLETE answers as SAFE; 'STRICT' flags them as UNSAFE. Grounding only runs in post_call when `metadata.xecguard_grounding_documents` is provided.
-             */
-            grounding_strictness?: ("BALANCED" | "STRICT") | null;
-            /**
-             * Guard Name
-             * @description Name of the Javelin guard to use
-             */
-            guard_name?: string | null;
-            /**
              * Guardrail
              * @description The type of guardrail integration to use
              */
             guardrail: string;
             /**
-             * Guardrailidentifier
-             * @description The ID of your guardrail on Bedrock
-             */
-            guardrailIdentifier?: string | null;
-            /**
-             * Guardrailversion
-             * @description The version of your Bedrock guardrail (e.g., DRAFT or version number)
-             */
-            guardrailVersion?: string | null;
-            /**
-             * Guardrail Timeout
-             * @description HTTP timeout in seconds. Default: 5.
-             */
-            guardrail_timeout?: number | null;
-            /**
-             * Hallucinations Check
-             * @description Enable hallucination detection to detect factual inaccuracies.
-             */
-            hallucinations_check?: boolean | null;
-            /**
-             * Include Evidence
-             * @description Include detailed evidence payloads in responses (sets `plr_evidence` header).
-             * @default true
-             */
-            include_evidence: boolean | null;
-            /**
-             * Include Scanners
-             * @description Include scanner category summaries in responses (sets `plr_scanners` header).
-             * @default true
-             */
-            include_scanners: boolean | null;
-            /**
-             * Inspect Embeddings
-             * @description When True, the Aim and Cato Networks guardrails send /embeddings `input` to the vendor as user messages. Off by default because embedding input is documents being indexed, not a conversation.
-             */
-            inspect_embeddings?: boolean | null;
-            /**
-             * Is Detector Server
-             * @description Boolean flag to determine if calling a detector server (True) or the FMS Orchestrator (False). Defaults to True.
-             * @default true
-             */
-            is_detector_server: boolean | null;
-            /**
              * Keyword Redaction Tag
              * @description Tag to use for keyword redaction
              */
             keyword_redaction_tag?: string | null;
-            /**
-             * Lasso Conversation Id
-             * @description Conversation ID for the Lasso guardrail
-             */
-            lasso_conversation_id?: string | null;
-            /**
-             * Lasso User Id
-             * @description User ID for the Lasso guardrail
-             */
-            lasso_user_id?: string | null;
-            /**
-             * Location
-             * @description Google Cloud location/region (e.g., us-central1)
-             */
-            location?: string | null;
             /**
              * Logging Only Continue On Input Failure
              * @description when True, a flagged or raising logging_only request scan is logged and the response is still scanned, so both verdicts land. Only applies to mode logging_only and is ignored when logging_only_scope is 'input' or 'output'.
@@ -37083,12 +36696,6 @@ export interface components {
              * @description which direction a logging_only scan observes: 'input' (request) or 'output' (response); unset scans both directions. Only applies to mode logging_only; pre_call/post_call on the same guardrail keep blocking.
              */
             logging_only_scope?: ("input" | "output") | null;
-            /**
-             * Mask
-             * @description Enable content masking using Lasso classifix API
-             * @default false
-             */
-            mask: boolean | null;
             /**
              * Mask Request Content
              * @description Will mask request content if guardrail makes any changes
@@ -37110,34 +36717,15 @@ export interface components {
              */
             max_input_chars?: number | null;
             /**
-             * Metadata
-             * @description Additional metadata to include in the request
-             */
-            metadata?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Mock Redacted Text
-             * @description Mock redacted text for testing
-             */
-            mock_redacted_text?: {
-                [key: string]: unknown;
-            } | null;
-            /**
              * Mode
              * @description When to apply the guardrail (pre_call, post_call, during_call, logging_only)
              */
             mode: string | string[] | components["schemas"]["Mode"];
             /**
              * Model
-             * @description Model name forwarded to the headroom /v1/compress endpoint.
+             * @description Optional field if guardrail requires a 'model' parameter
              */
             model?: string | null;
-            /**
-             * Monitor Mode
-             * @description If True, logs violations without blocking. Defaults to False if not provided
-             */
-            monitor_mode?: boolean | null;
             /**
              * Num Retries
              * @description How many more times to send a guardrail check whose connection timed out waiting for the answer or was dropped after the request went out. Each retry opens a fresh connection and gets the full timeout. Connect failures, HTTP error statuses and BLOCKED verdicts are not retried. Unset or 0 sends each check once, and the most allowed is 5. Implemented by guardrail='generic_guardrail_api', other guardrails ignore it.
@@ -37151,18 +36739,6 @@ export interface components {
              */
             on_disallowed_action: "block" | "rewrite";
             /**
-             * On Flagged
-             * @description Action to take when content is flagged: 'block' (raise exception), 'mask' (mask PII-only detections and allow, block anything else), 'monitor' (log only), or 'inject_system_message' (append an advisory system message and let the LLM decide)
-             * @default block
-             */
-            on_flagged: ("block" | "mask" | "monitor" | "inject_system_message") | null;
-            /**
-             * On Flagged Action
-             * @description Action to take when content is flagged: 'block' (raise exception) or 'monitor' (log only)
-             * @default monitor
-             */
-            on_flagged_action: string | null;
-            /**
              * On Sensitive Data
              * @description Action to take when sensitive data is detected. 'block' raises an exception (default behavior). 'route' reroutes the request to the model specified in sensitive_data_route_to_model.
              */
@@ -37172,31 +36748,8 @@ export interface components {
              * @description For /v1/realtime sessions: 'warn' speaks the violation message and continues; 'end_session' speaks the message and closes the connection. For guardrail='mcp_security': 'block' rejects the request; 'alert' only logs a warning.
              */
             on_violation?: ("warn" | "end_session" | "block" | "alert") | null;
-            /**
-             * Only Scan New Messages
-             * @description When True, the guardrail only scans messages that have not already been scanned earlier in the same session (identified by litellm_session_id / session_id). Message content is hashed per session and cached; only the diff (new or edited messages) is sent to the guardrail provider on follow-up calls. Falls back to a full scan when the request has no session id or the cache is unavailable. Intended for blocking/detection guardrails; not applied when mask_request_content is set.
-             * @default false
-             */
-            only_scan_new_messages: boolean | null;
             /** @description Optional parameters for the guardrail */
-            optional_params?: components["schemas"]["CiscoAIDefenseGuardrailConfigModelOptionalParams"] | null;
-            /** @description ApplyGuardrail response scope. FULL includes detected and non-detected findings. Omit to retain Bedrock's default of returning detected findings only. */
-            outputScope?: components["schemas"]["BedrockGuardrailOutputScope"] | null;
-            /**
-             * Output Parse Pii
-             * @description When True, LiteLLM will replace the masked text with the original text in the response
-             */
-            output_parse_pii?: boolean | null;
-            /**
-             * Pangea Input Recipe
-             * @description Recipe for input (LLM request)
-             */
-            pangea_input_recipe?: string | null;
-            /**
-             * Pangea Output Recipe
-             * @description Recipe for output (LLM response)
-             */
-            pangea_output_recipe?: string | null;
+            optional_params?: components["schemas"]["BaseModel"] | null;
             /**
              * Pattern Redaction Format
              * @description Format string for pattern redaction (use {pattern_name} placeholder)
@@ -37207,124 +36760,6 @@ export interface components {
              * @description List of patterns (prebuilt or custom regex) to detect
              */
             patterns?: components["schemas"]["ContentFilterPattern"][] | null;
-            /**
-             * Payload
-             * @description Whether to include payload in the response
-             * @default true
-             */
-            payload: boolean | null;
-            /**
-             * Persist Session
-             * @description Controls Pillar session persistence (sets `plr_persist` header). Set to False to disable persistence.
-             */
-            persist_session?: boolean | null;
-            /**
-             * Pii Check
-             * @description Enable PII (Personally Identifiable Information) detection.
-             */
-            pii_check?: boolean | null;
-            /**
-             * Pii Confidence Threshold
-             * @description InvokeGuardrailChecks: block when any sensitiveInformation confidenceScore >= this value (scores are in [0,1]). Set to null to make PII detection detect-only.
-             * @default 0.5
-             */
-            pii_confidence_threshold: number | null;
-            /**
-             * Pii Entities Config
-             * @description Configuration for PII entity types and actions
-             */
-            pii_entities_config?: {
-                [key: string]: components["schemas"]["PiiAction"];
-            } | null;
-            /**
-             * Policy Id
-             * @description Policy ID for Zscaler AI Guard. Can also be set via ZSCALER_AI_GUARD_POLICY_ID environment variable
-             */
-            policy_id?: number | null;
-            /**
-             * Policy Name
-             * @description The EnkryptAI policy name to use. Sent via x-enkrypt-policy header.
-             */
-            policy_name?: string | null;
-            /**
-             * Policy Names
-             * @description XecGuard policies to apply on each scan. Select one or more of the built-in default policies; if none are selected, the guardrail defaults to System Prompt Enforcement + Harmful Content Protection.
-             */
-            policy_names?: string[] | null;
-            /**
-             * Post Checkpoint Id
-             * @description Post-checkpoint ID for the Ovalix Tracker service.
-             */
-            post_checkpoint_id?: string | null;
-            /**
-             * Pre Checkpoint Id
-             * @description Pre-checkpoint ID for the Ovalix Tracker service.
-             */
-            pre_checkpoint_id?: string | null;
-            /**
-             * Presidio Ad Hoc Recognizers
-             * @description Path to a JSON file containing ad-hoc recognizers for Presidio
-             */
-            presidio_ad_hoc_recognizers?: string | null;
-            /**
-             * Presidio Analyze Chunk Size Bytes
-             * @description Maximum UTF-8 bytes of text sent in a single Presidio /analyze call. Longer texts are split into overlapping chunks of at most this size and the merged results are remapped onto the original text. Defaults to 500000; set it below your analyzer deployment's request body limit, leaving headroom for the rest of the analyze payload.
-             */
-            presidio_analyze_chunk_size_bytes?: number | null;
-            /**
-             * Presidio Analyzer Api Base
-             * @description Base URL for the Presidio analyzer API
-             */
-            presidio_analyzer_api_base?: string | null;
-            /**
-             * Presidio Anonymizer Api Base
-             * @description Base URL for the Presidio anonymizer API
-             */
-            presidio_anonymizer_api_base?: string | null;
-            /**
-             * Presidio Entities Deny List
-             * @description List of entity types to exclude from Presidio detection results. Detections of these types will be silently dropped. Useful for suppressing false positives (e.g., US_DRIVER_LICENSE on coding routes).
-             */
-            presidio_entities_deny_list?: (components["schemas"]["PiiEntityType"] | string)[] | null;
-            /**
-             * Presidio Filter Scope
-             * @description Where to apply Presidio checks: 'input' (user -> model), 'output' (model -> user), or 'both' (default).
-             */
-            presidio_filter_scope?: ("input" | "output" | "both") | null;
-            /**
-             * Presidio Language
-             * @description Language code for Presidio PII analysis (e.g., 'en', 'de', 'es', 'fr')
-             * @default en
-             */
-            presidio_language: string | null;
-            /**
-             * Presidio Run On
-             * @description Where to apply Presidio checks: input, output, or both (default).
-             */
-            presidio_run_on?: ("input" | "output" | "both") | null;
-            /**
-             * Presidio Score Thresholds
-             * @description Optional per-entity minimum confidence scores for Presidio detections. Entities below the threshold are ignored.
-             */
-            presidio_score_thresholds?: {
-                [key: string]: number;
-            } | null;
-            /**
-             * Project Id
-             * @description Project ID for the Lakera AI project
-             */
-            project_id?: string | null;
-            /**
-             * Prompt Attack Threshold
-             * @description InvokeGuardrailChecks: block when any promptAttack severityScore >= this value (scores are in [0,1]). Set to null to make prompt-attack detection detect-only.
-             * @default 0.5
-             */
-            prompt_attack_threshold: number | null;
-            /**
-             * Prompt Injections
-             * @description Enable prompt injection detection. Default check if no evaluation_id and no other checks are specified.
-             */
-            prompt_injections?: boolean | null;
             /**
              * Realtime Violation Message
              * @description The message the bot speaks aloud when a /v1/realtime guardrail fires. Falls back to violation_message_template if not set.
@@ -37341,12 +36776,6 @@ export interface components {
              */
             run_in_parallel?: boolean | null;
             /**
-             * Sanitize Error Detail
-             * @description For guardrail='model_armor': omit the raw Model Armor response from caller-facing errors and logs by default. Set False to restore verbose output.
-             * @default true
-             */
-            sanitize_error_detail: boolean | null;
-            /**
              * Scan Only Tool Results
              * @description When True, unified guardrails only evaluate tool results, the untrusted data an agent feeds back into the model, and skip system, user, and assistant content. Intended for agent harnesses whose own prompt scaffolding is trusted but often trips prompt-attack detectors.
              */
@@ -37356,24 +36785,6 @@ export interface components {
              * @description When True, this pre_call guardrail always evaluates the request as it was before any guardrail in this hook ran, regardless of its position in the guardrails list -- so the YAML order of guardrails can never change whether this one blocks. Use only for block-only guardrails: any data this guardrail returns is discarded, same contract as run_in_parallel, since an earlier guardrail's masking must not be undone by this one.
              */
             scan_raw_request?: boolean | null;
-            /**
-             * Send User Api Key Alias
-             * @description Whether to send user_API_key_alias in headers
-             * @default false
-             */
-            send_user_api_key_alias: boolean | null;
-            /**
-             * Send User Api Key Team Id
-             * @description Whether to send user_API_key_team_id in headers
-             * @default false
-             */
-            send_user_api_key_team_id: boolean | null;
-            /**
-             * Send User Api Key User Id
-             * @description Whether to send user_API_key_user_id in headers
-             * @default false
-             */
-            send_user_api_key_user_id: boolean | null;
             /**
              * Sensitive Data Route To Model
              * @description Model to route requests to when sensitive data is detected and on_sensitive_data='route'. This is typically an on-premise model for data privacy. The routing decision persists for the entire session.
@@ -37385,26 +36796,6 @@ export interface components {
              */
             severity_threshold?: string | null;
             /**
-             * Singulr Api Base
-             * @description The Singulr API base URL. Get base URL from Singulr Platform.
-             */
-            singulr_api_base?: string | null;
-            /**
-             * Singulr Api Key
-             * @description The Singulr API key. Generate API key from Singulr Platform.
-             */
-            singulr_api_key?: string | null;
-            /**
-             * Singulr Application Id
-             * @description The Singulr application ID. Get application ID from Singulr Platform.
-             */
-            singulr_application_id?: string | null;
-            /**
-             * Singulr Guardrail Id
-             * @description The Singulr Guardrail ID. Get guardrail ID from Singulr Platform.
-             */
-            singulr_guardrail_id?: string | null;
-            /**
              * Skip System Message In Guardrail
              * @description When True, unified guardrails skip system-role messages when building evaluation inputs (texts and structured_messages). When False, system messages are included even if litellm_settings sets a global skip. When None, use the global litellm.skip_system_message_in_guardrail setting. For Anthropic /v1/messages, the flag applies only to the trusted top-level system prompt. In-sequence system entries are untrusted client input and remain in texts and structured_messages.
              */
@@ -37414,12 +36805,6 @@ export interface components {
              * @description When True, unified guardrails skip tool-role messages when building evaluation inputs (texts and structured_messages). When False, tool messages are included even if litellm_settings sets a global skip. When None, use the global litellm.skip_tool_message_in_guardrail setting.
              */
             skip_tool_message_in_guardrail?: boolean | null;
-            /**
-             * Skip Unscannable Attachments
-             * @description Implemented by guardrail='model_armor' and guardrail='bedrock'. When True, attachments the guardrail cannot scan pass through unscanned instead of blocking. For Model Armor these are references with no inline bytes (file_id, gs://, or http(s) URLs), and fail_on_error still governs real Model Armor API errors. For Bedrock these are documents, files, audio, video, and images that are not inline PNG or JPEG up to 4 MB. Default False blocks them.
-             * @default false
-             */
-            skip_unscannable_attachments: boolean | null;
             /**
              * Sticky Session Routing
              * @description When True (default), after sensitive data is detected and routed, all subsequent requests in the same session will continue routing to the same model.
@@ -37434,75 +36819,22 @@ export interface components {
                 [key: string]: "streaming" | "non_streaming" | "both";
             } | null;
             /**
-             * Template Id
-             * @description The ID of your Model Armor template
-             */
-            template_id?: string | null;
-            /**
-             * Tenant Id
-             * @description Entra tenant id used for the On-Behalf-Of token exchange. Falls back to the AGENT365_TENANT_ID environment variable.
-             */
-            tenant_id?: string | null;
-            /**
              * Timeout
              * @description Per-request timeout for the guardrail provider API call (seconds). Accepts int, float, or numeric string; coerced to float on load. Each guardrail handler chooses its own default when unset.
              */
             timeout?: number | null;
             /**
-             * Tool Selection Quality Check
-             * @description Enable tool selection quality check to evaluate quality of tool/function calls.
-             */
-            tool_selection_quality_check?: boolean | null;
-            /**
-             * Tracker Api Base
-             * @description Base URL for the Ovalix Tracker service.
-             */
-            tracker_api_base?: string | null;
-            /**
-             * Tracker Api Key
-             * @description API key for the Ovalix Tracker service.
-             */
-            tracker_api_key?: string | null;
-            /**
              * Unreachable Fallback
-             * @description Behavior when the headroom compression service is unreachable or errors. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and forwards the request uncompressed instead of blocking it.
+             * @description Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api' and guardrail='decision_model'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed.
              * @default fail_closed
              * @enum {string}
              */
             unreachable_fallback: "fail_closed" | "fail_open";
             /**
-             * Use V2
-             * @description If True and guardrail='noma', route to the new Noma v2 implementation instead of the legacy implementation.
-             * @default false
-             */
-            use_v2: boolean | null;
-            /**
-             * Verify Ssl
-             * @description Whether to verify SSL certificates. Defaults to True.
-             * @default true
-             */
-            verify_ssl: boolean | null;
-            /**
-             * Version
-             * @description Hiddenlayer guardrail version to use.
-             * @default 2
-             */
-            version: number | null;
-            /**
              * Violation Message Template
              * @description Custom message when a guardrail blocks an action. Supports placeholders like {tool_name}, {rule_id}, and {default_message}.
              */
             violation_message_template?: string | null;
-            /**
-             * Wingback App Id
-             * @description Wingback external gateway integration name for request attribution (sent as additional_provider_specific_params.wingback_app_id).
-             */
-            wingback_app_id?: string | null;
-            /**
-             * Xecguard Model
-             * @description XecGuard scanning model identifier. Defaults to 'xecguard_v2'.
-             */
-            xecguard_model?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -40668,23 +40000,6 @@ export interface components {
             /** User Id */
             user_id: string;
         };
-        /**
-         * PiiAction
-         * @enum {string}
-         */
-        PiiAction: "BLOCK" | "MASK";
-        /** PiiEntityCategoryMap */
-        PiiEntityCategoryMap: {
-            /** Category */
-            category: string;
-            /** Entities */
-            entities: string[];
-        };
-        /**
-         * PiiEntityType
-         * @enum {string}
-         */
-        PiiEntityType: "CREDIT_CARD" | "CRYPTO" | "DATE_TIME" | "EMAIL_ADDRESS" | "IBAN_CODE" | "IP_ADDRESS" | "NRP" | "LOCATION" | "PERSON" | "PHONE_NUMBER" | "MEDICAL_LICENSE" | "URL" | "MAC_ADDRESS" | "UUID" | "US_BANK_NUMBER" | "US_DRIVER_LICENSE" | "US_ITIN" | "US_PASSPORT" | "US_SSN" | "US_MBI" | "US_NPI" | "UK_NHS" | "UK_NINO" | "UK_PASSPORT" | "UK_POSTCODE" | "UK_VEHICLE_REGISTRATION" | "UK_DRIVING_LICENCE" | "ES_NIF" | "ES_NIE" | "ES_PASSPORT" | "IT_FISCAL_CODE" | "IT_DRIVER_LICENSE" | "IT_VAT_CODE" | "IT_PASSPORT" | "IT_IDENTITY_CARD" | "PL_PESEL" | "SG_NRIC_FIN" | "SG_UEN" | "AU_ABN" | "AU_ACN" | "AU_TFN" | "AU_MEDICARE" | "IN_PAN" | "IN_AADHAAR" | "IN_VEHICLE_REGISTRATION" | "IN_VOTER" | "IN_PASSPORT" | "IN_GSTIN" | "FI_PERSONAL_IDENTITY_CODE" | "DE_TAX_ID" | "DE_TAX_NUMBER" | "DE_VAT_ID" | "DE_PASSPORT" | "DE_ID_CARD" | "DE_FUEHRERSCHEIN" | "DE_SOCIAL_SECURITY" | "DE_HEALTH_INSURANCE" | "DE_LANR" | "DE_BSNR" | "DE_KFZ" | "DE_HANDELSREGISTER" | "DE_PLZ" | "KR_RRN" | "KR_FRN" | "KR_PASSPORT" | "KR_DRIVER_LICENSE" | "KR_BRN" | "CA_SIN" | "SE_PERSONNUMMER" | "SE_ORGANISATIONSNUMMER" | "TH_TNIN" | "TR_NATIONAL_ID" | "TR_LICENSE_PLATE" | "NG_NIN" | "NG_VEHICLE_REGISTRATION" | "PH_TIN" | "PH_UMID" | "PH_PASSPORT" | "ZA_ID_NUMBER";
         /**
          * PinnedMCPTool
          * @description One tool of an admin-pinned catalog: the description and input schema tools/list keeps serving.
@@ -54888,6 +54203,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CloudZeroInitResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_audit_overview_code_audit_overview_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                guardrail_name?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAuditOverviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_audit_runs_code_audit_runs_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                guardrail_name?: string | null;
+                audit_status?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAuditRunsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_audit_run_detail_code_audit_runs__request_id__get: {
+        parameters: {
+            query?: {
+                guardrail_name?: string | null;
+            };
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAuditRunDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_audit_findings_code_audit_runs__request_id__findings_get: {
+        parameters: {
+            query?: {
+                guardrail_name?: string | null;
+            };
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAuditFindingsResponse"];
                 };
             };
             /** @description Validation Error */

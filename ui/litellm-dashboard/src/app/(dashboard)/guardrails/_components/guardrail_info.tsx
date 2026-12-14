@@ -6,8 +6,7 @@ import {
 } from "@/components/networking";
 import { copyToClipboard as utilCopyToClipboard } from "@/utils/dataUtils";
 
-import { ArrowLeft, Ban, CheckIcon, Code, CopyIcon, EyeOff, Info } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, CheckIcon, Code, CopyIcon, Info } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ParseKeys } from "i18next";
@@ -57,7 +56,6 @@ import {
 import { GuardrailStreamScopeCaption, StreamScopeFormField } from "./StreamScopeFields";
 import GuardrailOptionalParams from "./guardrail_optional_params";
 import GuardrailProviderFields from "./guardrail_provider_fields";
-import PiiConfiguration from "./pii_configuration";
 import ToolPermissionRulesEditor, { ToolPermissionConfig } from "./tool_permission/ToolPermissionRulesEditor";
 
 const DEFAULT_ON_ITEMS: readonly { labelKey: ParseKeys; value: boolean }[] = [
@@ -87,15 +85,7 @@ const GuardrailInfoView: React.FC<GuardrailInfoProps> = ({ guardrailId, onClose,
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const form = useForm<GuardrailFormValues>({ defaultValues: {} });
-  const [selectedPiiEntities, setSelectedPiiEntities] = useState<string[]>([]);
-  const [selectedPiiActions, setSelectedPiiActions] = useState<{ [key: string]: string }>({});
   const [guardrailSettings, setGuardrailSettings] = useState<{
-    supported_entities: string[];
-    supported_actions: string[];
-    pii_entity_categories: Array<{
-      category: string;
-      entities: string[];
-    }>;
     supported_modes: string[];
     providers_without_directional_logging_only_scope?: string[];
     content_filter_settings?: {
@@ -168,33 +158,6 @@ const GuardrailInfoView: React.FC<GuardrailInfoProps> = ({ guardrailId, onClose,
       if (!accessToken) return;
       const response = await getGuardrailInfo(accessToken, guardrailId);
       setGuardrailData(response);
-
-      // Initialize PII configuration from guardrail data
-      if (response.litellm_params?.pii_entities_config) {
-        const piiConfig = response.litellm_params.pii_entities_config;
-
-        // Clear previous selections
-        setSelectedPiiEntities([]);
-        setSelectedPiiActions({});
-
-        // Only if there are entities configured
-        if (Object.keys(piiConfig).length > 0) {
-          const entities: string[] = [],
-            actions: { [key: string]: string } = {};
-
-          Object.entries(piiConfig).forEach(([entity, action]: [string, any]) => {
-            entities.push(entity);
-            actions[entity] = typeof action === "string" ? action : "MASK";
-          });
-
-          setSelectedPiiEntities(entities);
-          setSelectedPiiActions(actions);
-        }
-      } else {
-        // Clear selections if no PII config exists
-        setSelectedPiiEntities([]);
-        setSelectedPiiActions({});
-      }
     } catch (error) {
       toast.fromError(t("guardrails.info.toasts.loadFailed"));
       console.error("Error fetching guardrail info:", error);
@@ -286,23 +249,6 @@ const GuardrailInfoView: React.FC<GuardrailInfoProps> = ({ guardrailId, onClose,
     resetToolPermissionEditor();
   }, [resetToolPermissionEditor]);
 
-  const handlePiiEntitySelect = (entity: string) => {
-    setSelectedPiiEntities((prev) => {
-      if (prev.includes(entity)) {
-        return prev.filter((e) => e !== entity);
-      } else {
-        return [...prev, entity];
-      }
-    });
-  };
-
-  const handlePiiActionSelect = (entity: string, action: string) => {
-    setSelectedPiiActions((prev) => ({
-      ...prev,
-      [entity]: action,
-    }));
-  };
-
   const handleGuardrailUpdate = async (values: GuardrailFormValues) => {
     try {
       if (!accessToken) return;
@@ -360,19 +306,6 @@ const GuardrailInfoView: React.FC<GuardrailInfoProps> = ({ guardrailId, onClose,
       const newGuardrailInfo = values.guardrail_info ? JSON.parse(asText(values.guardrail_info)) : undefined;
       if (JSON.stringify(originalGuardrailInfo) !== JSON.stringify(newGuardrailInfo)) {
         updateData.guardrail_info = newGuardrailInfo;
-      }
-
-      // Only add PII entities config if there are changes
-      const originalPiiConfig = guardrailData.litellm_params?.pii_entities_config || {};
-      const newPiiEntitiesConfig: { [key: string]: string } = {};
-
-      selectedPiiEntities.forEach((entity) => {
-        newPiiEntitiesConfig[entity] = selectedPiiActions[entity] || "MASK";
-      });
-
-      // Only update if PII config has changed
-      if (JSON.stringify(originalPiiConfig) !== JSON.stringify(newPiiEntitiesConfig)) {
-        updateData.litellm_params.pii_entities_config = newPiiEntitiesConfig;
       }
 
       // Only add Content Filter patterns if there are changes
@@ -611,53 +544,6 @@ const GuardrailInfoView: React.FC<GuardrailInfoProps> = ({ guardrailId, onClose,
               </Card>
             </div>
 
-            {guardrailData.litellm_params?.pii_entities_config &&
-              Object.keys(guardrailData.litellm_params.pii_entities_config).length > 0 && (
-                <Card className="block mt-6 p-6">
-                  <div className="flex justify-between items-center">
-                    <p className="font-medium">{t("guardrails.info.overview.piiProtection")}</p>
-                    <Badge variant="secondary">
-                      {Object.keys(guardrailData.litellm_params.pii_entities_config).length}{" "}
-                      {t("guardrails.info.overview.piiEntitiesConfigured", {
-                        count: Object.keys(guardrailData.litellm_params.pii_entities_config).length,
-                      })}
-                    </Badge>
-                  </div>
-                </Card>
-              )}
-
-            {guardrailData.litellm_params?.pii_entities_config &&
-              Object.keys(guardrailData.litellm_params.pii_entities_config).length > 0 && (
-                <Card className="block mt-6 p-6">
-                  <p className="mb-4 text-lg font-semibold">{t("guardrails.info.overview.piiEntityConfiguration")}</p>
-                  <div className="border rounded-lg overflow-hidden shadow-xs">
-                    <div className="bg-muted px-5 py-3 border-b flex">
-                      <p className="flex-1 font-semibold text-foreground">{t("guardrails.info.overview.entityType")}</p>
-                      <p className="flex-1 font-semibold text-foreground">
-                        {t("guardrails.info.overview.configuration")}
-                      </p>
-                    </div>
-                    <div className="max-h-[400px] overflow-y-auto">
-                      {Object.entries(guardrailData.litellm_params?.pii_entities_config).map(([key, value]) => (
-                        <div key={key} className="px-5 py-3 flex border-b hover:bg-muted/50 transition-colors">
-                          <p className="flex-1 font-medium text-foreground">{key}</p>
-                          <p className="flex-1">
-                            <span
-                              className={`inline-flex items-center gap-1.5 ${
-                                value === "MASK" ? "text-info" : "text-destructive"
-                              }`}
-                            >
-                              {value === "MASK" ? <EyeOff className="size-3.5" /> : <Ban className="size-3.5" />}
-                              {String(value)}
-                            </span>
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </Card>
-              )}
-
             {guardrailData.litellm_params?.guardrail === "tool_permission" && (
               <Card className="block mt-6 p-6">
                 <ToolPermissionRulesEditor value={toolPermissionConfig} disabled />
@@ -807,25 +693,6 @@ const GuardrailInfoView: React.FC<GuardrailInfoProps> = ({ guardrailId, onClose,
                           mode={guardrailData.litellm_params?.mode}
                           directionalScopeSupported={directionalScopeSupported}
                         />
-                        {guardrailData.litellm_params?.guardrail === "presidio" && (
-                          <>
-                            <SectionHeading>{t("guardrails.info.settings.sections.piiProtection")}</SectionHeading>
-                            <div className="mb-6">
-                              {guardrailSettings && (
-                                <PiiConfiguration
-                                  entities={guardrailSettings.supported_entities}
-                                  actions={guardrailSettings.supported_actions}
-                                  selectedEntities={selectedPiiEntities}
-                                  selectedActions={selectedPiiActions}
-                                  onEntitySelect={handlePiiEntitySelect}
-                                  onActionSelect={handlePiiActionSelect}
-                                  entityCategories={guardrailSettings.pii_entity_categories}
-                                />
-                              )}
-                            </div>
-                          </>
-                        )}
-
                         <ContentFilterManager
                           guardrailData={guardrailData}
                           guardrailSettings={guardrailSettings}
@@ -918,7 +785,6 @@ const GuardrailInfoView: React.FC<GuardrailInfoProps> = ({ guardrailId, onClose,
                     litellmParams={guardrailData.litellm_params}
                     streamScope={guardrailData.litellm_params?.stream_scope}
                     defaultOn={guardrailData.litellm_params?.default_on}
-                    piiEntityCount={Object.keys(guardrailData.litellm_params?.pii_entities_config || {}).length}
                     createdAt={formatDate(guardrailData.created_at)}
                     updatedAt={formatDate(guardrailData.updated_at)}
                     showToolPermission={guardrailData.litellm_params?.guardrail === "tool_permission"}

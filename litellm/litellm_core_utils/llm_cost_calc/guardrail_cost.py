@@ -260,26 +260,6 @@ def with_guardrail_entry(
     metadata["standard_logging_guardrail_information"] = [*existing, entry]  # rebind-ok: appending here is the job
 
 
-AZURE_PROMPT_SHIELD_TEXT_RECORD_UNIT: Final = "text_records"
-
-
-def azure_prompt_shield_guardrail_cost(
-    usage_units: Mapping[str, int],
-    cost_tier: str | None,
-    price_per_1000_text_records: float | None,
-) -> float | None:
-    """USD cost of an Azure Prompt Shield invocation from its text-record count.
-
-    Returns 0.0 on the free tier, ``text_records * price / 1000`` when a price is
-    configured, and None when pricing is not configured (usage-only tracking).
-    """
-    if cost_tier == "free":
-        return 0.0
-    if price_per_1000_text_records is None:
-        return None
-    return usage_units.get(AZURE_PROMPT_SHIELD_TEXT_RECORD_UNIT, 0) * price_per_1000_text_records / 1000.0
-
-
 def _billable_entry_cost(entry: GuardrailCostEntry) -> float:
     if entry.guardrail_cost_in_spend is False:
         return 0.0

@@ -61,7 +61,7 @@ async def should_proceed_based_on_metadata(data: dict, guardrail_name: str) -> b
                 if guardrail_name in requested_callback_names:
                     return True
 
-                # Do no proceeed if - "metadata": { "guardrails": { "lakera_prompt_injection": false } }
+                # Do not proceed if - "metadata": { "guardrails": { "my_guardrail": false } }
                 return False
 
     return True
@@ -101,6 +101,6 @@ async def should_proceed_based_on_api_key(user_api_key_dict: UserAPIKeyAuth, gua
             if guardrail_name in guardrail_callbacks:
                 return True
 
-        # Do not proceeed if - "metadata": { "guardrails": { "lakera_prompt_injection": false } }
+        # Do not proceed if - "metadata": { "guardrails": { "my_guardrail": false } }
         return False
     return True

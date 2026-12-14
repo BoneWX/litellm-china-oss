@@ -89,60 +89,6 @@ def test_explicit_server_scope_setting_only_rejects_unscoped_aggregate_requests(
             operations.raise_if_unscoped_aggregate_request(mcp_servers, auth, toolset_id)
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["direct", "virtual", "proxy"])
-@pytest.mark.parametrize("verdict", ["allow", "block", "obo_error", "evaluate_error", "missing"])
-async def test_mapped_caller_bearer_reaches_agent_evaluation(
-    monkeypatch: pytest.MonkeyPatch,
-    _mcp_request_ctx: Callable[..., ServerRequestContext],
-    mode: str,
-    verdict: str,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    from urllib.parse import parse_qs
-
-    import httpx
-    from mcp.server.auth.middleware.auth_context import auth_context_var
-    from mcp.types import CallToolRequest, CallToolRequestParams, CallToolResult, TextContent
-    from starlette.requests import Request
-
-    from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
-    from litellm.proxy.guardrails.guardrail_hooks.agent_365.agent_365 import Agent365Guardrail
-    from litellm.proxy.mcp_server import server as gateway
-    from litellm.proxy.mcp_server.auth.user_api_key_auth_mcp import MCPRequestHandler
-    from litellm.proxy.mcp_server.mcp_context import _mcp_proxy_mode
-    from litellm.proxy.mcp_server.tool_search import mcp_proxy_tool_id, with_mcp_proxy_identity
-
-    bearer: Final = "signed.caller.assertion"
-    request: Final = Request(
-        {
-            "type": "http",
-            "method": "POST",
-            "path": "/mcp",
-            "headers": [] if verdict == "missing" else [(b"authorization", f"Bearer {bearer}".encode())],
-        }
-    )
-    auth: Final = UserAPIKeyAuth(
-        api_key="stored-key-hash",
-        user_id="mapped-caller",
-        jwt_claims={"sub": "mapped-caller"},
-        object_permission={
-            "object_permission_id": "mapped",
-            "mcp_servers": ["guarded"],
-            "mcp_tool_search_enabled": mode == "virtual",
-        },
-    )
-    oauth, raw, _, _ = MCPRequestHandler.scrub_gateway_admission_credentials(
-        admitted=False,
-        admitted_credential=bearer,
-        oauth2_headers={"Authorization": f"Bearer {bearer}"},
-        raw_headers=dict(request.headers),
-        mcp_auth_header=None,
-        mcp_server_auth_headers=None,
-    )
-    assert "authorization" not in raw
-    provider_requests: Final[asyncio.Queue[str]] = asyncio.Queue()
-
     def provider(exchange: httpx.Request) -> httpx.Response:
         provider_requests.put_nowait(exchange.url.path)
         if exchange.url.path.endswith("/token"):

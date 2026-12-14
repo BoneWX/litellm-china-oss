@@ -232,7 +232,7 @@ def get_protected_indices(messages: Sequence[Mapping[str, object]]) -> tuple[int
 
     The last user message is what the model is being asked to act on right now,
     so compressing it replaces the live instruction with a marker. Compression
-    guardrails share this policy; see the Headroom guardrail. A cache_control
+    compression guardrails share this policy. A cache_control
     breakpoint pins the provider's prompt-cache prefix to the exact bytes of every
     row up to it, so rewriting any row inside that prefix turns the next request's
     cache read into a cache write.

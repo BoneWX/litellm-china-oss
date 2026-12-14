@@ -803,11 +803,6 @@ async def test_an_unreachable_guardrail_aborts_instead_of_quietly_dropping_the_r
         await _scan_full(_jsonl(_record("a"), _record("b", content="tripwire")), FakeProxyLogging(_hook))
 
 
-@pytest.mark.asyncio
-async def test_a_guardrail_subclass_that_blocks_content_drops_only_that_record():
-    """A subclass has to opt in too, or a real block takes the whole upload down with it."""
-    from litellm.proxy.guardrails.guardrail_hooks.ovalix.ovalix import OvalixGuardrailBlockedException
-
     def _hook(data):
         if "tripwire" in data["messages"][0]["content"]:
             raise OvalixGuardrailBlockedException(guardrail_name="ovalix", message="blocked")

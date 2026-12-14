@@ -6,12 +6,12 @@ import type { GuardrailCardInfo } from "./guardrail_garden_data";
 vi.mock("./add_guardrail_form", () => ({ default: () => null }));
 
 const makeCard = (overrides: Partial<GuardrailCardInfo> = {}): GuardrailCardInfo => ({
-  id: "bedrock",
-  name: "Bedrock Guardrail",
-  description: "AWS Bedrock Guardrails for content filtering.",
-  category: "partner",
-  logo: "/_next/static/media/bedrock.svg",
-  tags: ["AWS"],
+  id: "dm_perplexity",
+  name: "Perplexity Decision",
+  description: "Decision model guardrail.",
+  category: "decision_model",
+  logo: "/_next/static/media/litellm_monogram.svg",
+  tags: ["Decision Model"],
   ...overrides,
 });
 
@@ -21,13 +21,16 @@ const renderDetail = (card: GuardrailCardInfo) =>
 describe("GuardrailDetailView logo", () => {
   it("renders the card logo through the shared Logo component with the bundled src", () => {
     renderDetail(makeCard());
-    expect(screen.getByAltText("Bedrock Guardrail logo")).toHaveAttribute("src", "/_next/static/media/bedrock.svg");
+    expect(screen.getByAltText("Perplexity Decision logo")).toHaveAttribute(
+      "src",
+      "/_next/static/media/litellm_monogram.svg",
+    );
   });
 
   it("falls back to a letter avatar when the card has no logo", () => {
     renderDetail(makeCard({ logo: "" }));
-    expect(screen.queryByAltText("Bedrock Guardrail logo")).not.toBeInTheDocument();
-    expect(screen.getByText("B")).toBeInTheDocument();
+    expect(screen.queryByAltText("Perplexity Decision logo")).not.toBeInTheDocument();
+    expect(screen.getByText("P")).toBeInTheDocument();
   });
 });
 
@@ -39,14 +42,6 @@ describe("GuardrailDetailView decision model card", () => {
     expect(
       screen.getByRole("row", { name: "Cost Billed per call by the decision model provider" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Decision Model")).toHaveLength(2);
-  });
-
-  it("keeps the partner labels and no cost row on a partner card", () => {
-    renderDetail(makeCard());
-
-    expect(screen.getByRole("row", { name: "Provider Partner Guardrail" })).toBeInTheDocument();
-    expect(screen.queryByRole("row", { name: /^Cost/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Partner")).toBeInTheDocument();
+    expect(screen.getAllByText("Decision Model").length).toBeGreaterThanOrEqual(2);
   });
 });

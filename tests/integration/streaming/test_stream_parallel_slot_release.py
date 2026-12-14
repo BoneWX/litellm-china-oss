@@ -29,8 +29,8 @@ def test_failing_stream_logging_callback_does_not_leak_max_parallel_requests_slo
     prompt: Final = "slot release control " + identity
 
     def analyzer(request: Request) -> Reply:
-        assert request.target == "/analyze"
-        assert json.loads(request.body)["text"] == prompt
+        assert request.target == "/beta/litellm_basic_guardrail_api"
+        assert prompt in request.body.decode()
         return Reply(status=500, body=json.dumps({"error": "synthetic analyzer outage"}).encode())
 
     def provider(request: Request) -> Reply:
@@ -54,13 +54,11 @@ def test_failing_stream_logging_callback_does_not_leak_max_parallel_requests_slo
             {
                 "guardrail_name": identity,
                 "litellm_params": {
-                    "guardrail": "presidio",
+                    "guardrail": "generic_guardrail_api",
+                    "api_base": policy.url,
                     "mode": "logging_only",
                     "default_on": True,
-                    "presidio_filter_scope": "input",
-                    "pii_entities_config": {"EMAIL_ADDRESS": "MASK"},
-                    "presidio_analyzer_api_base": policy.url + "/",
-                    "presidio_anonymizer_api_base": policy.url + "/",
+                    "fail_on_error": False,
                 },
             }
         ]
@@ -75,7 +73,7 @@ def test_failing_stream_logging_callback_does_not_leak_max_parallel_requests_slo
             assert first.text.endswith("data: [DONE]\n\n"), first.text
             assert len(upstream.drain()) == 1
             eventually(lambda: policy.received.qsize(), lambda count: count >= 1)
-            assert {scan.target for scan in policy.drain()} == {"/analyze"}
+            assert {scan.target for scan in policy.drain()} == {"/beta/litellm_basic_guardrail_api"}
             second: Final = eventually(
                 lambda: candidate.request("POST", "/v1/chat/completions", body, key=key),
                 lambda response: response.status_code == 200,

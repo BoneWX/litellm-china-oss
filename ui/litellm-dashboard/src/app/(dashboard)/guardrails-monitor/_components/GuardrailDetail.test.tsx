@@ -28,20 +28,20 @@ const detail: GuardrailUsageDetail = {
   guardrail_name: "pii-detector",
   description: "Blocks personally identifiable information",
   status: "warning",
-  provider: "presidio",
-  type: "pii",
+  provider: "litellm_content_filter",
+  type: "content-filter",
   requestsEvaluated: 12345,
   failRate: 20,
   avgScore: 0.4,
   avgLatency: 180,
   trend: "stable",
   time_series: [],
-  usage_units: { sensitiveInformationPolicyUnits: 4 },
+  usage_units: { text_records: 4 },
   usage_units_daily: [],
-  usage_units_by_team: { "": { sensitiveInformationPolicyUnits: 4 } },
-  usage_units_by_key: { "hash-1": { sensitiveInformationPolicyUnits: 4 } },
+  usage_units_by_team: { "": { text_records: 4 } },
+  usage_units_by_key: { "hash-1": { text_records: 4 } },
   cost: 0.0004,
-  cost_by_unit: { sensitiveInformationPolicyUnits: 0.0004 },
+  cost_by_unit: { text_records: 0.0004 },
   cost_by_team: { "": 0.0004 },
   cost_by_key: { "hash-1": 0.0004 },
   untracked_usage_units: {},
@@ -105,7 +105,7 @@ describe("GuardrailDetail", () => {
     renderDetail();
     expect(await screen.findByRole("heading", { name: "pii-detector" })).toBeInTheDocument();
     expect(screen.getByText("Blocks personally identifiable information")).toBeInTheDocument();
-    expect(screen.getByText("presidio")).toBeInTheDocument();
+    expect(screen.getByText("litellm_content_filter")).toBeInTheDocument();
     expect(screen.getByText("Warning")).toBeInTheDocument();
   });
 
@@ -127,7 +127,7 @@ describe("GuardrailDetail", () => {
     renderDetail();
     const section = await screen.findByRole("region", { name: "Usage and cost" });
     expect(section).toHaveTextContent("￥0.0004");
-    expect(section).toHaveTextContent("Sensitive Information Policy");
+    expect(section).toHaveTextContent("Text_records");
   });
 
   it("should call onBack when 'Back to Overview' is clicked", async () => {
