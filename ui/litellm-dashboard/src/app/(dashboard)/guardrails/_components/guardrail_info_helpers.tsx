@@ -45,6 +45,14 @@ const hasProviderConfig = (
 // Dynamic guardrail providers object - populated from API response
 export let DynamicGuardrailProviders: Record<string, string> = {};
 
+const rawGuardrailProviders = (): Record<string, string> =>
+  Object.keys(DynamicGuardrailProviders).length > 0
+    ? DynamicGuardrailProviders
+    : Object.fromEntries(Object.entries(GuardrailProviders));
+
+const providerNameKey = (providerValue: string): ParseKeys =>
+  `guardrails.providerNames.${providerValue}` as ParseKeys;
+
 // Function to populate dynamic providers from API response
 export const populateGuardrailProviders = (providerParamsResponse: Record<string, unknown>) => {
   const providers: Record<string, string> = { ...GuardrailProviders };
@@ -68,10 +76,18 @@ export const populateGuardrailProviders = (providerParamsResponse: Record<string
   return providers;
 };
 
-// Function to get current guardrail providers (dynamic or fallback to legacy)
-export const getGuardrailProviders = () => {
-  return Object.keys(DynamicGuardrailProviders).length > 0 ? DynamicGuardrailProviders : GuardrailProviders;
+export const getGuardrailProviderDisplayName = (
+  providerKey: string,
+  t: TFunction = i18n.t.bind(i18n),
+): string => {
+  const rawName = rawGuardrailProviders()[providerKey] ?? providerKey;
+  const providerValue = guardrail_provider_map[providerKey];
+  return providerValue ? t(providerNameKey(providerValue), { defaultValue: rawName }) : rawName;
 };
+
+// Function to get current guardrail providers (dynamic or fallback to legacy)
+export const getGuardrailProviders = () =>
+  Object.fromEntries(Object.keys(rawGuardrailProviders()).map((key) => [key, getGuardrailProviderDisplayName(key)]));
 
 export const guardrail_provider_map: Record<string, string> = {
   LitellmContentFilter: "litellm_content_filter",
@@ -240,10 +256,7 @@ export const shouldRenderContentFilterConfigSettings = (provider: string | null)
   if (!provider) {
     return false;
   }
-  // Check both dynamic and legacy providers
-  const currentProviders = getGuardrailProviders();
-  const providerEnum = currentProviders[provider as keyof typeof currentProviders];
-  return providerEnum === "LiteLLM Content Filter";
+  return guardrail_provider_map[provider]?.toLowerCase() === "litellm_content_filter";
 };
 
 export const shouldRenderLLMJudgeFields = (provider: string | null) => {
@@ -277,10 +290,9 @@ export const getGuardrailLogoAndName = (guardrailValue: string): { logo: string;
     return { logo: "", displayName: guardrailValue };
   }
 
-  // Get the display name from current GuardrailProviders and logo from map
-  const currentProviders = getGuardrailProviders();
-  const displayName = currentProviders[enumKey as keyof typeof currentProviders];
-  const logo = getGuardrailLogo(displayName ?? "") ?? "";
+  const rawDisplayName = rawGuardrailProviders()[enumKey] ?? guardrailValue;
+  const displayName = getGuardrailProviderDisplayName(enumKey);
+  const logo = getGuardrailLogo(rawDisplayName) ?? "";
 
   return { logo, displayName: displayName || guardrailValue };
 };
