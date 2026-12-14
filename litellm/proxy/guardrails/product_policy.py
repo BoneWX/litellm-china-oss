@@ -8,7 +8,6 @@ PRODUCT_GUARDRAIL_PROVIDERS: Final[frozenset[str]] = frozenset(
         "block_code_execution",
         "code_audit",
         "custom_code",
-        "decision_model",
         "generic_guardrail_api",
         "hide-secrets",
         "litellm_content_filter",

@@ -110,7 +110,7 @@ describe("ContentFilterManager", () => {
 
   it("should return null when guardrail is not litellm_content_filter", () => {
     const guardrailData = {
-      litellm_params: { guardrail: "litellm_content_filter" },
+      litellm_params: { guardrail: "llm_as_a_judge" },
     };
 
     const { container } = render(

@@ -26989,16 +26989,6 @@ export interface components {
              */
             mask_response_content?: boolean | null;
             /**
-             * Max Concurrent Decision Calls
-             * @description Maximum decisions calls in flight at once on the guardrail in each proxy worker. Implemented by guardrail='decision_model'.
-             */
-            max_concurrent_decision_calls?: number | null;
-            /**
-             * Max Input Chars
-             * @description Character budget for each text sent to the guardrail's model. Implemented by guardrail='decision_model'.
-             */
-            max_input_chars?: number | null;
-            /**
              * Model
              * @description Optional field if guardrail requires a 'model' parameter
              */
@@ -27088,7 +27078,7 @@ export interface components {
             timeout?: number | null;
             /**
              * Unreachable Fallback
-             * @description Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api' and guardrail='decision_model'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed.
+             * @description Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed.
              * @default fail_closed
              * @enum {string}
              */
@@ -31633,27 +31623,6 @@ export interface components {
              */
             total_tokens: number;
         };
-        /**
-         * DecisionModelCheck
-         * @description One predicate the decision model scores the request or response against.
-         */
-        DecisionModelCheck: {
-            /**
-             * Action
-             * @default block
-             * @enum {string}
-             */
-            action: "block" | "log";
-            /** Instructions */
-            instructions: string;
-            /** Name */
-            name: string;
-            /**
-             * Threshold
-             * @default 0.7
-             */
-            threshold: number;
-        };
         /** DecisionsBox */
         DecisionsBox: {
             /** Bottom */
@@ -33436,8 +33405,6 @@ export interface components {
             content_filter_settings?: {
                 [key: string]: unknown;
             } | null;
-            /** Decision Model Providers */
-            decision_model_providers?: string[];
             /** Providers Without Directional Logging Only Scope */
             providers_without_directional_logging_only_scope: string[];
             /** Supported Modes */
@@ -36603,11 +36570,6 @@ export interface components {
              */
             categories?: components["schemas"]["ContentFilterCategoryConfig"][] | null;
             /**
-             * Checks
-             * @description Predicate checks a decision_model guardrail scores
-             */
-            checks?: components["schemas"]["DecisionModelCheck"][] | null;
-            /**
              * Confidence Threshold
              * @description Only block or mask when detection confidence >= this value; below threshold, allow or log_only.
              * @default 0.5
@@ -36618,11 +36580,6 @@ export interface components {
              * @description Python-like code containing the apply_guardrail function for custom guardrail logic
              */
             custom_code?: string | null;
-            /**
-             * Decision Model
-             * @description For guardrail='decision_model': the Decisions-API model that scores each check
-             */
-            decision_model?: string | null;
             /**
              * Default Action
              * @description Fallback decision when no rule matches
@@ -36706,16 +36663,6 @@ export interface components {
              * @description Will mask response content if guardrail makes any changes
              */
             mask_response_content?: boolean | null;
-            /**
-             * Max Concurrent Decision Calls
-             * @description Maximum decisions calls in flight at once on the guardrail in each proxy worker. Implemented by guardrail='decision_model'.
-             */
-            max_concurrent_decision_calls?: number | null;
-            /**
-             * Max Input Chars
-             * @description Character budget for each text sent to the guardrail's model. Implemented by guardrail='decision_model'.
-             */
-            max_input_chars?: number | null;
             /**
              * Mode
              * @description When to apply the guardrail (pre_call, post_call, during_call, logging_only)
@@ -36825,7 +36772,7 @@ export interface components {
             timeout?: number | null;
             /**
              * Unreachable Fallback
-             * @description Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api' and guardrail='decision_model'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed.
+             * @description Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed.
              * @default fail_closed
              * @enum {string}
              */

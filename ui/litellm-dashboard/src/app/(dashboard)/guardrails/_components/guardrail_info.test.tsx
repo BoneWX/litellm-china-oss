@@ -48,7 +48,7 @@ describe("Guardrail Info", () => {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
       litellm_params: {
-        guardrail: "decision_model",
+        guardrail: "llm_as_a_judge",
         mode: "pre_call",
         default_on: true,
       },
@@ -88,7 +88,7 @@ describe("Guardrail Info", () => {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
       litellm_params: {
-        guardrail: "decision_model",
+        guardrail: "llm_as_a_judge",
         mode: { tags: { "Service-Type: internal-service": "post_call" }, default: ["pre_call", "post_call"] },
         default_on: true,
       },
@@ -118,7 +118,7 @@ describe("Guardrail Info", () => {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
       litellm_params: {
-        guardrail: "decision_model",
+        guardrail: "llm_as_a_judge",
         mode: "pre_call",
         default_on: true,
       },
@@ -140,7 +140,7 @@ describe("Guardrail Info", () => {
       <GuardrailInfoView guardrailId="123" onClose={() => {}} onDeleted={() => {}} accessToken="123" isAdmin={true} />,
     );
 
-    const logo = await screen.findByAltText("Decision Model logo");
+    const logo = await screen.findByAltText("LiteLLM LLM as a Judge logo");
     expect(logo).toHaveAttribute("src", expect.stringContaining("litellm_monogram.svg"));
   });
 
@@ -150,7 +150,7 @@ describe("Guardrail Info", () => {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
       litellm_params: {
-        guardrail: "decision_model",
+        guardrail: "llm_as_a_judge",
         mode: "pre_call",
         default_on: true,
       },
@@ -293,7 +293,7 @@ describe("Guardrail Info", () => {
     vi.mocked(networking.getGuardrailInfo).mockResolvedValue({
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
-      litellm_params: { guardrail: "decision_model", mode: "pre_call", default_on: true },
+      litellm_params: { guardrail: "llm_as_a_judge", mode: "pre_call", default_on: true },
       created_at: "2024-01-01T00:00:00Z",
       updated_at: "2024-01-01T00:00:00Z",
       guardrail_definition_location: "database",
@@ -351,7 +351,7 @@ describe("Guardrail Info when the guardrail cannot be loaded", () => {
     const dbGuardrail = {
       guardrail_id: "123",
       guardrail_name: "Test Guardrail",
-      litellm_params: { guardrail: "decision_model", mode: "pre_call", default_on: true },
+      litellm_params: { guardrail: "llm_as_a_judge", mode: "pre_call", default_on: true },
       guardrail_definition_location: "db",
     };
     const uiSettings = {

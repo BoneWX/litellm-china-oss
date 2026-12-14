@@ -1,5 +1,4 @@
 import type { ParseKeys, TFunction } from "i18next";
-import { Providers, providerLogoMap } from "@/components/provider_info_helpers";
 import { guardrailLogoMap } from "./guardrail_info_helpers";
 
 export interface GuardrailCardInfo {
@@ -8,7 +7,7 @@ export interface GuardrailCardInfo {
   nameKey?: ParseKeys;
   description: string;
   descriptionKey?: ParseKeys;
-  category: "litellm" | "decision_model";
+  category: "litellm";
   subcategoryKey?: ParseKeys;
   logo: string;
   tags: string[];
@@ -19,7 +18,6 @@ export interface GuardrailCardInfo {
     testCases: number;
     latency: string;
   };
-  providerKey?: string;
 }
 
 export const GARDEN_TAG_LABEL_KEYS: Readonly<Partial<Record<string, ParseKeys>>> = {
@@ -36,7 +34,6 @@ export const GARDEN_TAG_LABEL_KEYS: Readonly<Partial<Record<string, ParseKeys>>>
   Blocklist: "guardrails.gardenCatalog.tags.blocklist",
   Code: "guardrails.gardenCatalog.tags.code",
   Competitor: "guardrails.gardenCatalog.tags.competitor",
-  "Decision Model": "guardrails.gardenCatalog.tags.decisionModel",
   "Content Safety": "guardrails.gardenCatalog.tags.contentSafety",
   Security: "guardrails.gardenCatalog.tags.security",
   "Content Moderation": "guardrails.gardenCatalog.tags.contentModeration",
@@ -365,67 +362,6 @@ export const LITELLM_CONTENT_FILTER_CARDS: GuardrailCardInfo[] = [
   },
 ];
 
-export const DECISION_MODEL_CARDS: GuardrailCardInfo[] = [
-  {
-    id: "dm_typesafe_jev",
-    name: "TypeSafe Jev",
-    description:
-      "TypeSafe's Jev decision model answers your yes/no questions about each request, such as prompt injection or policy checks.",
-    descriptionKey: "guardrails.gardenCatalog.decisionModel.typesafeJev.description",
-    category: "decision_model",
-    logo: providerLogoMap[Providers.TypeSafe] ?? "",
-    tags: ["Decision Model", "TypeSafe", "Prompt Injection"],
-    providerKey: "DecisionModel",
-  },
-  {
-    id: "dm_perplexity",
-    name: "Perplexity Decision",
-    nameKey: "guardrails.gardenCatalog.decisionModel.perplexity.name",
-    description: "Perplexity's pplx-decider model answers your yes/no questions about each request or response.",
-    descriptionKey: "guardrails.gardenCatalog.decisionModel.perplexity.description",
-    category: "decision_model",
-    logo: providerLogoMap[Providers.Perplexity] ?? "",
-    tags: ["Decision Model", "Perplexity"],
-    providerKey: "DecisionModel",
-  },
-  {
-    id: "dm_microsoft",
-    name: "Microsoft Decision Model",
-    nameKey: "guardrails.gardenCatalog.decisionModel.microsoft.name",
-    description:
-      "Microsoft Foundry decision models, such as Microsoft-Decision-1, answer your yes/no questions about each request or response.",
-    descriptionKey: "guardrails.gardenCatalog.decisionModel.microsoft.description",
-    category: "decision_model",
-    logo: providerLogoMap[Providers.Azure_AI_Studio] ?? "",
-    tags: ["Decision Model", "Microsoft"],
-    providerKey: "DecisionModel",
-  },
-  {
-    id: "dm_openai",
-    name: "OpenAI Decision Model",
-    nameKey: "guardrails.gardenCatalog.decisionModel.openai.name",
-    description:
-      "OpenAI decision models, such as gpt-6-luna, answer your yes/no questions about each request or response.",
-    descriptionKey: "guardrails.gardenCatalog.decisionModel.openai.description",
-    category: "decision_model",
-    logo: providerLogoMap[Providers.OpenAI] ?? "",
-    tags: ["Decision Model", "OpenAI"],
-    providerKey: "DecisionModel",
-  },
-  {
-    id: "dm_databricks",
-    name: "Databricks Decision Model",
-    nameKey: "guardrails.gardenCatalog.decisionModel.databricks.name",
-    description:
-      "Decision models served on Databricks, such as OpenJev, answer your yes/no questions about each request or response.",
-    descriptionKey: "guardrails.gardenCatalog.decisionModel.databricks.description",
-    category: "decision_model",
-    logo: providerLogoMap[Providers.Databricks] ?? "",
-    tags: ["Decision Model", "Databricks"],
-    providerKey: "DecisionModel",
-  },
-];
+export const ALL_CARDS = [...LITELLM_CONTENT_FILTER_CARDS];
 
-export const ALL_CARDS = [...LITELLM_CONTENT_FILTER_CARDS, ...DECISION_MODEL_CARDS];
-
-export const PRODUCT_GUARDRAIL_CARDS = [...LITELLM_CONTENT_FILTER_CARDS, ...DECISION_MODEL_CARDS];
+export const PRODUCT_GUARDRAIL_CARDS = [...LITELLM_CONTENT_FILTER_CARDS];

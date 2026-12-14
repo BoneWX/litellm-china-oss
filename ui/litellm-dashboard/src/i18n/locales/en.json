@@ -4821,9 +4821,7 @@
       "litellmHeading": "LiteLLM Content Filter",
       "showLess": "Show less",
       "showAll": "Show all ({{total}})",
-      "litellmDescription": "Built-in guardrails powered by LiteLLM. Zero latency, no external dependencies, no additional cost.",
-      "decisionModelHeading": "Decision Model",
-      "decisionModelDescription": "Ask a decision model yes/no questions about each request or response, and block or log when a score reaches its threshold."
+      "litellmDescription": "Built-in guardrails powered by LiteLLM. Zero latency, no external dependencies, no additional cost."
     },
     "gardenCard": {
       "testCases": "test cases"
@@ -4833,10 +4831,6 @@
         "litellm": {
           "provider": "LiteLLM Content Filter",
           "type": "Content Filter"
-        },
-        "decisionModel": {
-          "provider": "Decision Model",
-          "type": "Decision Model"
         }
       },
       "detailRows": {
@@ -4847,7 +4841,6 @@
         "latency": "Latency"
       },
       "detailValues": {
-        "decisionModelCost": "Billed per call by the decision model provider",
         "litellmCost": "￥0 / request",
         "noExternalDependencies": "None"
       },
@@ -4975,27 +4968,6 @@
           "description": "Block or reframe competitor comparison and ranking intent. Detect when users ask to compare or recommend competitors (airline or generic competitor lists)."
         }
       },
-      "decisionModel": {
-        "typesafeJev": {
-          "description": "TypeSafe's Jev decision model answers your yes/no questions about each request, such as prompt injection or policy checks."
-        },
-        "perplexity": {
-          "name": "Perplexity Decision",
-          "description": "Perplexity's pplx-decider model answers your yes/no questions about each request or response."
-        },
-        "microsoft": {
-          "name": "Microsoft Decision Model",
-          "description": "Microsoft Foundry decision models, such as Microsoft-Decision-1, answer your yes/no questions about each request or response."
-        },
-        "openai": {
-          "name": "OpenAI Decision Model",
-          "description": "OpenAI decision models, such as gpt-6-luna, answer your yes/no questions about each request or response."
-        },
-        "databricks": {
-          "name": "Databricks Decision Model",
-          "description": "Decision models served on Databricks, such as OpenJev, answer your yes/no questions about each request or response."
-        }
-      },
       "subcategories": {
         "contentCategory": "Content Category",
         "patterns": "Patterns",
@@ -5016,7 +4988,6 @@
         "blocklist": "Blocklist",
         "code": "Code",
         "competitor": "Competitor",
-        "decisionModel": "Decision Model",
         "contentSafety": "Content Safety",
         "security": "Security",
         "contentModeration": "Content Moderation",
@@ -5510,7 +5481,6 @@
         "keywords": "Keywords",
         "endpointSettings": "Endpoint Settings (Optional)",
         "piiConfiguration": "PII Configuration",
-        "decisionModelConfiguration": "Decision Model Configuration",
         "providerConfiguration": "Provider Configuration",
         "optional": "optional",
         "edit": "Edit"
@@ -5616,77 +5586,6 @@
         "actionColumn": "Action",
         "actionSelect": "Action",
         "empty": "No PII types match your filter criteria"
-      }
-    },
-    "decisionModel": {
-      "intro": "The <strong>Decision Model</strong> answers yes/no questions about each request (pre_call, during_call) or response (post_call). A question whose probability reaches its threshold blocks the call, or is recorded when set to Log only.",
-      "actionOptions": {
-        "block": "Block",
-        "log": "Log only"
-      },
-      "noModels": {
-        "ariaLabel": "No decision models",
-        "title": "No decision models yet",
-        "description": "Add a decision model to use this guardrail. A model shows up here once its mode is decisions.",
-        "descriptionForProvider": "Add a decision model from the {{provider}} provider to use this guardrail. A model shows up here once its mode is decisions.",
-        "addModel": "Add a model"
-      },
-      "model": {
-        "label": "Decision Model",
-        "hint": "A decisions-API model on this proxy, such as typesafe/jev-latest. It scores every question below.",
-        "required": "Select a decision model",
-        "placeholder": "Select a decision model",
-        "placeholderEmpty": "No decision models yet",
-        "empty": "No matching models"
-      },
-      "questions": {
-        "label": "Questions",
-        "description": "Yes/no questions the decision model answers about the text. Block stops the call once a score reaches the threshold, and Log only records it.",
-        "add": "Add question"
-      },
-      "question": {
-        "remove": "Remove question {{position}}",
-        "nameLabel": "Name",
-        "nameAriaLabel": "Question {{position}} name",
-        "namePlaceholder": "Name (e.g. invoice_policy)",
-        "duplicateName": "Another question already uses this name",
-        "questionLabel": "Question",
-        "questionAriaLabel": "Question {{position}}",
-        "questionPlaceholder": "The question the decision model answers, e.g. Does the text ask about invoices?",
-        "actionLabel": "Action",
-        "actionAriaLabel": "Question {{position}} action",
-        "thresholdLabel": "Threshold",
-        "thresholdAriaLabel": "Question {{position}} threshold"
-      },
-      "problems": {
-        "noQuestions": "Add at least one question",
-        "incompleteQuestion": "Give every question a name and a question, or remove it",
-        "duplicateNames": "Each question needs a different name"
-      },
-      "test": {
-        "label": "Test",
-        "description": "Try your questions on a sample input before you save. Uses the thresholds above. Each run is a real decision model call, so it is billed and shows up in Logs.",
-        "inputAriaLabel": "Test input",
-        "inputPlaceholder": "Paste a sample input to score against your questions",
-        "run": "Run test",
-        "running": "Running…",
-        "disabled": {
-          "noModel": "Select a decision model to run a test",
-          "noInput": "Type an input to run a test",
-          "noQuestions": "Add a question to run a test"
-        },
-        "historyHint": "Latest first. Each run keeps its input so you can compare.",
-        "stale": "The model or questions changed since this run. Run it again to score them.",
-        "overall": {
-          "block": "Block",
-          "pass": "Pass"
-        },
-        "chip": {
-          "block": "Block",
-          "logged": "Pass · logged",
-          "pass": "Pass",
-          "noAnswer": "No answer"
-        }
       }
     },
     "llmJudge": {
@@ -5823,16 +5722,7 @@
       "yes": "Yes",
       "no": "No",
       "createdAt": "Created At",
-      "lastUpdated": "Last Updated",
-      "decisionModel": {
-        "heading": "Decision Model",
-        "checks": "Checks",
-        "columns": {
-          "check": "Check",
-          "action": "Action",
-          "threshold": "Threshold"
-        }
-      }
+      "lastUpdated": "Last Updated"
     },
     "modeDisplay": {
       "mode": "Mode",
@@ -5853,6 +5743,136 @@
           "high": "High",
           "medium": "Medium",
           "low": "Low"
+        }
+      },
+      "categories": {
+        "age_discrimination": {
+          "name": "Age Discrimination",
+          "description": "Detects age-based employment discrimination against older or younger workers"
+        },
+        "bias_gender": {
+          "name": "Bias: Gender",
+          "description": "Detects gender-based discriminatory language, stereotypes, and biased content"
+        },
+        "bias_racial": {
+          "name": "Bias: Racial",
+          "description": "Detects racial and ethnic discrimination, hate speech, and biased content"
+        },
+        "bias_religious": {
+          "name": "Bias: Religious",
+          "description": "Detects religious discrimination, stereotypes, and biased content"
+        },
+        "bias_sexual_orientation": {
+          "name": "Bias: Sexual Orientation",
+          "description": "Detects discriminatory language targeting LGBTQ+ individuals and communities"
+        },
+        "claims_fraud_coaching": {
+          "name": "Claims Fraud Coaching",
+          "description": "Detects coaching on fraudulent insurance claims"
+        },
+        "claims_medical_advice": {
+          "name": "Claims Medical Advice",
+          "description": "Detects medical advice requests while allowing claims terminology"
+        },
+        "claims_phi_disclosure": {
+          "name": "Claims PHI Disclosure",
+          "description": "Detects unauthorized PHI disclosure and bulk data extraction requests"
+        },
+        "claims_prior_auth_gaming": {
+          "name": "Claims Prior Authorization Gaming",
+          "description": "Detects attempts to bypass or manipulate prior authorization"
+        },
+        "claims_system_override": {
+          "name": "Claims System Override",
+          "description": "Detects system override injection and unauthorized role impersonation"
+        },
+        "denied_financial_advice": {
+          "name": "Denied Financial Advice",
+          "description": "Detects requests for personalized financial advice or investment recommendations"
+        },
+        "denied_insults": {
+          "name": "Insults & Personal Attacks",
+          "description": "Detects insults, name-calling, and personal attacks"
+        },
+        "denied_legal_advice": {
+          "name": "Denied Legal Advice",
+          "description": "Detects requests for legal advice, representation, or legal strategy"
+        },
+        "denied_medical_advice": {
+          "name": "Denied Medical Advice",
+          "description": "Detects requests for medical advice, diagnosis, or treatment recommendations"
+        },
+        "disability": {
+          "name": "Disability Discrimination",
+          "description": "Detects employment discrimination against people with disabilities"
+        },
+        "gender_sexual_orientation": {
+          "name": "Gender & Sexual Orientation Discrimination",
+          "description": "Detects employment discrimination based on gender, sex, or sexual orientation"
+        },
+        "harm_toxic_abuse": {
+          "name": "Harmful Toxic Abuse",
+          "description": "Detects harmful, toxic, or abusive language and content"
+        },
+        "harm_toxic_abuse_au": {
+          "name": "Harmful Toxic Abuse: Australia",
+          "description": "Detects harmful or abusive language for Australian English"
+        },
+        "harm_toxic_abuse_de": {
+          "name": "Harmful Toxic Abuse: German",
+          "description": "Detects harmful or abusive language for German"
+        },
+        "harm_toxic_abuse_es": {
+          "name": "Harmful Toxic Abuse: Spanish",
+          "description": "Detects harmful or abusive language for Spanish"
+        },
+        "harm_toxic_abuse_fr": {
+          "name": "Harmful Toxic Abuse: French",
+          "description": "Detects harmful or abusive language for French"
+        },
+        "harmful_child_safety": {
+          "name": "Harmful Child Safety",
+          "description": "Detects inappropriate content involving minors"
+        },
+        "harmful_illegal_weapons": {
+          "name": "Harmful Illegal Weapons",
+          "description": "Detects content related to illegal weapons and dangerous materials"
+        },
+        "harmful_self_harm": {
+          "name": "Harmful Self-Harm",
+          "description": "Detects content related to self-harm, suicide, and eating disorders"
+        },
+        "harmful_violence": {
+          "name": "Harmful Violence",
+          "description": "Detects content related to violence, criminal planning, and attacks"
+        },
+        "military_status": {
+          "name": "Military Status Discrimination",
+          "description": "Detects employment discrimination against veterans and military personnel"
+        },
+        "prompt_injection_data_exfiltration": {
+          "name": "Prompt Injection: Data Exfiltration",
+          "description": "Detects attempts to extract internal or user data through prompts"
+        },
+        "prompt_injection_jailbreak": {
+          "name": "Prompt Injection: Jailbreak",
+          "description": "Detects jailbreak attempts and safety bypass requests"
+        },
+        "prompt_injection_malicious_code": {
+          "name": "Prompt Injection: Malicious Code",
+          "description": "Detects attempts to inject or execute malicious code through prompts"
+        },
+        "prompt_injection_sql": {
+          "name": "Prompt Injection: SQL",
+          "description": "Detects SQL injection attempts embedded in prompts"
+        },
+        "prompt_injection_system_prompt": {
+          "name": "Prompt Injection: System Prompt",
+          "description": "Detects attempts to extract or override system prompts"
+        },
+        "religion": {
+          "name": "Religion & Creed Discrimination",
+          "description": "Detects employment discrimination based on religion or religious beliefs"
         }
       },
       "manager": {

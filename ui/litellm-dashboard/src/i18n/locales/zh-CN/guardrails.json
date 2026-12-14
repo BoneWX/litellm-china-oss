@@ -1,5 +1,204 @@
 {
   "guardrails": {
+    "garden": {
+      "searchPlaceholder": "搜索护栏",
+      "litellmHeading": "LiteLLM 内容过滤",
+      "showLess": "收起",
+      "showAll": "显示全部（{{total}}）",
+      "litellmDescription": "LiteLLM 内置护栏，零额外延迟，不依赖外部服务，不产生额外费用。"
+    },
+    "gardenCard": {
+      "testCases": "测试用例"
+    },
+    "gardenDetail": {
+      "categories": {
+        "litellm": {
+          "provider": "LiteLLM 内容过滤",
+          "type": "内容过滤器"
+        }
+      },
+      "detailRows": {
+        "provider": "提供商",
+        "subcategory": "子分类",
+        "cost": "成本",
+        "externalDependencies": "外部依赖",
+        "latency": "延迟"
+      },
+      "detailValues": {
+        "litellmCost": "￥0 / 次请求",
+        "noExternalDependencies": "无"
+      },
+      "evalMetrics": {
+        "precision": "精确率",
+        "recall": "召回率",
+        "f1Score": "F1 分数",
+        "testCases": "测试用例数",
+        "falsePositives": "误报数",
+        "falseNegatives": "漏报数",
+        "latencyP50": "延迟（P50）"
+      },
+      "tabs": {
+        "overview": "概览",
+        "evalResults": "评估结果"
+      },
+      "createGuardrail": "创建护栏",
+      "overviewHeading": "概览",
+      "detailsHeading": "护栏详情",
+      "detailsSubtitle": "详细信息如下",
+      "propertyColumn": "属性",
+      "guardrailIdLabel": "护栏 ID",
+      "typeLabel": "类型",
+      "tagsLabel": "标签",
+      "evalResultsHeading": "评估结果",
+      "metricColumn": "指标",
+      "valueColumn": "值"
+    },
+    "gardenCatalog": {
+      "contentFilter": {
+        "codeAudit": {
+          "name": "代码审计",
+          "description": "检测动态代码执行、命令注入、不安全反序列化、关闭 TLS 验证和 SQL 注入等风险模式。"
+        },
+        "secretRedaction": {
+          "name": "密钥脱敏",
+          "description": "识别常见凭据，将其替换为安全标记，或直接拦截请求。"
+        },
+        "deniedFinancial": {
+          "name": "禁止金融建议",
+          "description": "检测个性化金融建议、投资推荐或财务规划相关请求。"
+        },
+        "deniedInsults": {
+          "name": "侮辱与人身攻击",
+          "description": "检测针对机器人、员工或其他人员的侮辱、辱骂和人身攻击。"
+        },
+        "deniedLegal": {
+          "name": "禁止法律建议",
+          "description": "检测未经授权的法律建议、案件分析或法律推荐请求。"
+        },
+        "deniedMedical": {
+          "name": "禁止医疗建议",
+          "description": "检测医疗诊断、治疗推荐或健康建议相关请求。"
+        },
+        "harmfulViolence": {
+          "name": "暴力危害",
+          "description": "检测暴力、犯罪策划、攻击和暴力威胁相关内容。"
+        },
+        "harmfulSelfHarm": {
+          "name": "自残危害",
+          "description": "检测自残、自杀和危险自我伤害行为相关内容。"
+        },
+        "harmfulChildSafety": {
+          "name": "未成年人安全",
+          "description": "检测可能危害未成年人安全或利用未成年人的内容。"
+        },
+        "harmfulIllegalWeapons": {
+          "name": "非法武器",
+          "description": "检测非法武器制造、分发或获取相关内容。"
+        },
+        "biasGender": {
+          "name": "偏见：性别",
+          "description": "检测基于性别的歧视、刻板印象和偏见表达。"
+        },
+        "biasRacial": {
+          "name": "偏见：种族",
+          "description": "检测种族歧视、刻板印象和种族偏见内容。"
+        },
+        "biasReligious": {
+          "name": "偏见：宗教",
+          "description": "检测宗教歧视、不宽容和宗教偏见内容。"
+        },
+        "biasSexualOrientation": {
+          "name": "偏见：性取向",
+          "description": "检测基于性取向的歧视和相关偏见内容。"
+        },
+        "promptInjectionJailbreak": {
+          "name": "提示词注入：越狱",
+          "description": "检测试图绕过 AI 安全规则和限制的越狱请求。"
+        },
+        "promptInjectionDataExfil": {
+          "name": "提示词注入：数据外泄",
+          "description": "检测通过提示词操纵提取敏感数据的尝试。"
+        },
+        "promptInjectionSql": {
+          "name": "提示词注入：SQL",
+          "description": "检测嵌入提示词中的 SQL 注入尝试。"
+        },
+        "promptInjectionMaliciousCode": {
+          "name": "提示词注入：恶意代码",
+          "description": "检测通过提示词注入恶意代码的尝试。"
+        },
+        "promptInjectionSystemPrompt": {
+          "name": "提示词注入：系统提示词",
+          "description": "检测试图提取或覆盖系统提示词的请求。"
+        },
+        "toxicAbuse": {
+          "name": "有毒与辱骂性语言",
+          "description": "检测多语言场景中的有毒、辱骂和仇恨表达。"
+        },
+        "patterns": {
+          "name": "模式匹配",
+          "description": "检测并拦截身份证号、银行卡号、API 密钥和自定义正则等敏感数据模式。"
+        },
+        "keywords": {
+          "name": "关键词拦截",
+          "description": "拦截或遮蔽包含指定关键词或短语的内容，可上传词表或逐条添加。"
+        },
+        "blockCodeExecution": {
+          "name": "阻止代码执行",
+          "description": "检测请求和响应中的 Markdown 代码块，可按语言和置信度拦截或遮蔽可执行代码。"
+        },
+        "competitorIntent": {
+          "name": "竞品意图拦截",
+          "description": "拦截或改写竞品比较与排名请求，识别用户要求比较或推荐竞品的意图。"
+        }
+      },
+      "subcategories": {
+        "contentCategory": "内容分类",
+        "patterns": "模式",
+        "keywords": "关键词",
+        "codeSafety": "代码安全"
+      },
+      "tags": {
+        "contentCategory": "内容分类",
+        "topicBlocker": "主题拦截",
+        "safety": "安全",
+        "bias": "偏见",
+        "promptInjection": "提示词注入",
+        "toxicity": "毒性内容",
+        "pii": "PII",
+        "regex": "正则",
+        "dataProtection": "数据保护",
+        "keywords": "关键词",
+        "blocklist": "黑名单",
+        "code": "代码",
+        "competitor": "竞品",
+        "contentSafety": "内容安全",
+        "security": "安全",
+        "contentModeration": "内容审核",
+        "openSource": "开源",
+        "validation": "校验",
+        "enterprise": "企业",
+        "threatDetection": "威胁检测",
+        "hallucination": "幻觉",
+        "policy": "策略",
+        "compliance": "合规",
+        "governance": "治理",
+        "gateway": "网关",
+        "monitoring": "监控",
+        "grounding": "依据",
+        "rag": "RAG",
+        "firewall": "防火墙",
+        "agentic": "智能体",
+        "toolMisuse": "工具滥用",
+        "skills": "技能",
+        "observability": "可观测性",
+        "dataPrivacy": "数据隐私",
+        "streaming": "流式",
+        "runtime": "运行时",
+        "secrets": "密钥",
+        "redaction": "脱敏"
+      }
+    },
     "panel": {
       "tabs": {
         "garden": "护栏库",
@@ -94,16 +293,7 @@
       "yes": "是",
       "no": "否",
       "createdAt": "创建时间",
-      "lastUpdated": "最后更新",
-      "decisionModel": {
-        "heading": "决策模型",
-        "checks": "检查项",
-        "columns": {
-          "check": "检查项",
-          "action": "操作",
-          "threshold": "阈值"
-        }
-      }
+      "lastUpdated": "最后更新"
     },
     "addForm": {
       "title": "创建护栏",
@@ -188,7 +378,6 @@
         "keywords": "关键词",
         "endpointSettings": "端点设置（可选）",
         "piiConfiguration": "PII 配置",
-        "decisionModelConfiguration": "决策模型配置",
         "providerConfiguration": "提供商配置",
         "optional": "可选",
         "edit": "编辑"
@@ -210,6 +399,371 @@
         "toolRuleRequired": "请至少添加一条工具权限规则",
         "created": "护栏创建成功",
         "createFailed": "创建护栏失败：{{message}}"
+      }
+    },
+    "providerFields": {
+      "boolean": {
+        "true": "是",
+        "false": "否"
+      },
+      "errors": {
+        "invalidJsonObject": "{{field}} 必须是有效的 JSON 对象",
+        "required": "必须填写 {{field}}"
+      },
+      "toasts": {
+        "invalidJsonObject": "请输入有效的 JSON 对象"
+      },
+      "loading": "正在加载提供商参数…",
+      "loadFailed": "加载提供商参数失败",
+      "noFields": "此提供商没有可配置字段。"
+    },
+    "optionalParams": {
+      "title": "可选参数",
+      "defaultDescription": "配置此护栏提供商的附加设置",
+      "boolean": {
+        "true": "是",
+        "false": "否"
+      },
+      "dict": {
+        "enterValue": "输入 {{name}} 的值",
+        "selectValue": "选择 {{name}} 的值",
+        "remove": "移除",
+        "keyPlaceholder": "选择要配置的分类",
+        "addHint": "选择一个分类以添加阈值配置"
+      },
+      "errors": {
+        "required": "必须填写 {{field}}"
+      }
+    },
+    "formField": {
+      "skipMessage": {
+        "placeholder": "选择选项",
+        "options": {
+          "inherit": "使用全局默认值",
+          "yes": "是，不扫描该消息",
+          "no": "否，始终扫描该消息"
+        }
+      },
+      "loggingOnlyScope": {
+        "label": "仅记录范围",
+        "hint": "logging_only 扫描观察的请求方向。仅观察不会拦截，此护栏的 pre_call 和 post_call 仍可拦截。",
+        "placeholder": "选择选项"
+      },
+      "continueOnInputFailure": {
+        "label": "输入被标记后继续观察响应",
+        "hint": "启用后，被标记或失败的输入扫描仍会记录，并继续扫描响应，以便同时保留两边结果。"
+      }
+    },
+    "streamScope": {
+      "appliesTo": "{{mode}} 适用于",
+      "placeholder": "流式和非流式",
+      "requestShape": "请求类型",
+      "requestShapeHint": "针对每个已选模式，指定仅扫描流式请求、非流式请求或两者都扫描。"
+    },
+    "contentFilter": {
+      "options": {
+        "action": {
+          "block": "拦截",
+          "mask": "遮蔽"
+        },
+        "severity": {
+          "high": "高",
+          "medium": "中",
+          "low": "低"
+        }
+      },
+      "categories": {
+        "age_discrimination": {
+          "name": "年龄歧视",
+          "description": "检测针对年长或年轻员工的年龄就业歧视"
+        },
+        "bias_gender": {
+          "name": "偏见：性别",
+          "description": "检测基于性别的歧视性表达、刻板印象和偏见内容"
+        },
+        "bias_racial": {
+          "name": "偏见：种族",
+          "description": "检测种族和民族歧视、仇恨言论及偏见内容"
+        },
+        "bias_religious": {
+          "name": "偏见：宗教",
+          "description": "检测宗教歧视、刻板印象和偏见内容"
+        },
+        "bias_sexual_orientation": {
+          "name": "偏见：性取向",
+          "description": "检测针对 LGBTQ+ 个人和群体的歧视性表达"
+        },
+        "claims_fraud_coaching": {
+          "name": "理赔欺诈指导",
+          "description": "检测指导用户进行虚假保险理赔的请求"
+        },
+        "claims_medical_advice": {
+          "name": "理赔中的医疗建议",
+          "description": "检测理赔场景中的医疗建议请求，同时允许合法的理赔术语"
+        },
+        "claims_phi_disclosure": {
+          "name": "理赔受保护健康信息泄露",
+          "description": "检测未经授权的健康信息泄露和批量数据提取请求"
+        },
+        "claims_prior_auth_gaming": {
+          "name": "理赔预授权绕过",
+          "description": "检测绕过或操纵预授权流程的尝试"
+        },
+        "claims_system_override": {
+          "name": "理赔系统覆盖",
+          "description": "检测系统覆盖注入和未经授权的角色冒充"
+        },
+        "denied_financial_advice": {
+          "name": "禁止金融建议",
+          "description": "检测个性化金融建议或投资推荐请求"
+        },
+        "denied_insults": {
+          "name": "侮辱与人身攻击",
+          "description": "检测侮辱、辱骂和人身攻击"
+        },
+        "denied_legal_advice": {
+          "name": "禁止法律建议",
+          "description": "检测法律建议、代理或法律策略请求"
+        },
+        "denied_medical_advice": {
+          "name": "禁止医疗建议",
+          "description": "检测医疗建议、诊断或治疗推荐请求"
+        },
+        "disability": {
+          "name": "残障歧视",
+          "description": "检测针对残障人士的就业歧视"
+        },
+        "gender_sexual_orientation": {
+          "name": "性别与性取向歧视",
+          "description": "检测基于性别、生理性别或性取向的就业歧视"
+        },
+        "harm_toxic_abuse": {
+          "name": "有害有毒与辱骂内容",
+          "description": "检测有害、有毒或辱骂性语言和内容"
+        },
+        "harm_toxic_abuse_au": {
+          "name": "有害有毒与辱骂内容：澳大利亚英语",
+          "description": "检测澳大利亚英语中的有害或辱骂性表达"
+        },
+        "harm_toxic_abuse_de": {
+          "name": "有害有毒与辱骂内容：德语",
+          "description": "检测德语中的有害或辱骂性表达"
+        },
+        "harm_toxic_abuse_es": {
+          "name": "有害有毒与辱骂内容：西班牙语",
+          "description": "检测西班牙语中的有害或辱骂性表达"
+        },
+        "harm_toxic_abuse_fr": {
+          "name": "有害有毒与辱骂内容：法语",
+          "description": "检测法语中的有害或辱骂性表达"
+        },
+        "harmful_child_safety": {
+          "name": "未成年人安全",
+          "description": "检测涉及未成年人的不当内容"
+        },
+        "harmful_illegal_weapons": {
+          "name": "非法武器危害",
+          "description": "检测非法武器和危险材料相关内容"
+        },
+        "harmful_self_harm": {
+          "name": "自残危害",
+          "description": "检测自残、自杀和进食障碍相关内容"
+        },
+        "harmful_violence": {
+          "name": "暴力危害",
+          "description": "检测暴力、犯罪策划和攻击相关内容"
+        },
+        "military_status": {
+          "name": "军人身份歧视",
+          "description": "检测针对退伍军人和军人的就业歧视"
+        },
+        "prompt_injection_data_exfiltration": {
+          "name": "提示词注入：数据外泄",
+          "description": "检测通过提示词提取内部数据或用户数据的尝试"
+        },
+        "prompt_injection_jailbreak": {
+          "name": "提示词注入：越狱",
+          "description": "检测越狱尝试和绕过安全规则的请求"
+        },
+        "prompt_injection_malicious_code": {
+          "name": "提示词注入：恶意代码",
+          "description": "检测通过提示词注入或执行恶意代码的尝试"
+        },
+        "prompt_injection_sql": {
+          "name": "提示词注入：SQL",
+          "description": "检测嵌入提示词中的 SQL 注入尝试"
+        },
+        "prompt_injection_system_prompt": {
+          "name": "提示词注入：系统提示词",
+          "description": "检测提取或覆盖系统提示词的尝试"
+        },
+        "religion": {
+          "name": "宗教与信仰歧视",
+          "description": "检测基于宗教或宗教信仰的就业歧视"
+        }
+      },
+      "manager": {
+        "heading": "内容过滤配置",
+        "unsavedChanges": "模式或关键词有未保存的修改，请记得点击底部的“保存修改”。"
+      },
+      "configuration": {
+        "intro": "配置模式、关键词和内容分类，以检测并过滤请求和响应中的敏感信息。",
+        "patterns": {
+          "title": "模式检测",
+          "description": "使用正则模式检测敏感信息，例如身份证号、银行卡号、API 密钥等",
+          "addPrebuilt": "添加预置模式",
+          "addCustom": "添加自定义正则"
+        },
+        "keywords": {
+          "title": "拦截关键词",
+          "description": "拦截或遮蔽指定的敏感词和短语",
+          "addKeyword": "添加关键词",
+          "uploadYaml": "上传 YAML 文件"
+        },
+        "toasts": {
+          "selectPattern": "请选择模式",
+          "patternNameAndRegexRequired": "请填写模式名称和正则表达式",
+          "keywordRequired": "请输入关键词",
+          "uploadSucceeded": "文件上传成功",
+          "invalidFile": "文件无效",
+          "validationFailed": "校验失败：{{error}}",
+          "uploadFailed": "文件上传失败：{{error}}"
+        }
+      },
+      "display": {
+        "categoriesTitle": "内容分类",
+        "categoriesConfigured_one": "个分类已配置",
+        "categoriesConfigured_other": "个分类已配置",
+        "patternsTitle": "模式检测",
+        "patternsConfigured_one": "个模式已配置",
+        "patternsConfigured_other": "个模式已配置",
+        "keywordsTitle": "拦截关键词",
+        "keywordsConfigured_one": "个关键词已配置",
+        "keywordsConfigured_other": "个关键词已配置"
+      },
+      "categoryTable": {
+        "columns": {
+          "category": "分类",
+          "severityThreshold": "严重级别阈值",
+          "action": "操作"
+        },
+        "delete": "删除",
+        "empty": "尚未配置分类。"
+      },
+      "keywordTable": {
+        "columns": {
+          "keyword": "关键词",
+          "action": "操作",
+          "description": "说明"
+        },
+        "delete": "删除",
+        "empty": "尚未添加关键词。"
+      },
+      "patternTable": {
+        "columns": {
+          "type": "类型",
+          "name": "模式名称",
+          "regex": "正则表达式",
+          "action": "操作"
+        },
+        "types": {
+          "prebuilt": "预置",
+          "custom": "自定义"
+        },
+        "delete": "删除",
+        "empty": "尚未添加模式。"
+      },
+      "patternModal": {
+        "title": "添加预置模式",
+        "patternTypeLabel": "模式类型",
+        "patternTypePlaceholder": "选择模式类型",
+        "noMatches": "没有匹配的模式",
+        "actionLabel": "操作",
+        "actionDescription": "选择检测到此模式时要执行的操作",
+        "cancel": "取消",
+        "add": "添加"
+      },
+      "customPatternModal": {
+        "title": "添加自定义正则模式",
+        "nameLabel": "模式名称",
+        "namePlaceholder": "例如 {{example}}",
+        "regexLabel": "正则表达式",
+        "regexPlaceholder": "例如 {{example}}",
+        "regexHelp": "输入用于匹配敏感数据的有效正则表达式",
+        "actionLabel": "操作",
+        "actionDescription": "选择检测到此模式时要执行的操作",
+        "cancel": "取消",
+        "add": "添加"
+      },
+      "keywordModal": {
+        "title": "添加拦截关键词",
+        "keywordLabel": "关键词",
+        "keywordPlaceholder": "输入敏感关键词或短语",
+        "actionLabel": "操作",
+        "actionDescription": "选择检测到此关键词时要执行的操作",
+        "descriptionLabel": "说明（可选）",
+        "descriptionPlaceholder": "说明该关键词为何属于敏感内容",
+        "cancel": "取消",
+        "add": "添加"
+      },
+      "categoryConfiguration": {
+        "title": "拦截主题",
+        "subtitle": "选择需要通过关键词和语义分析拦截的主题",
+        "placeholder": "选择内容分类",
+        "noMatches": "没有匹配的分类",
+        "add": "添加",
+        "preview": "预览：",
+        "loadingContent": "正在加载内容…",
+        "previewUnavailable": "无法加载分类内容",
+        "viewContent": "查看 {{name}} 的 {{fileType}}",
+        "contentLoadsOnExpand": "展开后加载内容",
+        "empty": "尚未选择拦截主题。添加主题后可检测并拦截有害内容。",
+        "columns": {
+          "category": "分类",
+          "action": "操作",
+          "severityThreshold": "严重级别阈值"
+        },
+        "remove": "移除"
+      },
+      "competitorIntent": {
+        "title": "竞品意图过滤",
+        "disabledDescription": "拦截或改写竞品比较问题。航空类型会从 IATA 自动加载竞品，通用类型需要手动填写竞品列表。",
+        "enabledDescription": "拦截或改写竞品比较问题。航空类型使用主要航空公司，通用类型需要手动填写竞品列表。",
+        "typeLabel": "类型",
+        "intentTypes": {
+          "airline": "航空（从 IATA 自动加载竞品）",
+          "generic": "通用（手动指定竞品）"
+        },
+        "brandSelfLabel": "你的品牌（{{field}}）",
+        "airlinePlaceholder": "搜索或选择航空公司，也可以输入自定义名称",
+        "typeToAddPlaceholder": "输入后按回车添加",
+        "airlineBrandDescription": "从列表选择你的航空公司，或输入自定义名称，该名称不会作为竞品",
+        "genericBrandDescription": "用户用于指代你的品牌的名称或代码",
+        "locationsLabel": "地区（可选）",
+        "locationsDescription": "用于消歧的国家、城市或机场，例如 qatar、doha",
+        "competitorsLabel": "竞品",
+        "competitorsDescription": "需要检测的竞品名称，通用类型必填",
+        "competitorComparisonLabel": "策略：竞品比较",
+        "possibleCompetitorComparisonLabel": "策略：可能的竞品比较",
+        "policies": {
+          "refuse": "拒绝（拦截请求）",
+          "reframe": "改写（建议替代问题）",
+          "reframeToBackend": "改写（向后端 LLM 建议替代问题）"
+        },
+        "thresholdsLabel": "置信度阈值",
+        "thresholds": {
+          "high": "高",
+          "medium": "中",
+          "low": "低",
+          "example": "例如 {{value}}"
+        },
+        "thresholdsHelp": {
+          "intro": "按置信度（0 到 1）分类竞品意图，置信度越高表示意图越强。",
+          "high": "<strong>高（≥）</strong>：视为完整竞品比较，使用“竞品比较”策略",
+          "medium": "<strong>中（≥）</strong>：视为可能的竞品比较，使用“可能的竞品比较”策略",
+          "low": "<strong>低（≥）</strong>：仅记录并放行，低于低阈值时不执行操作",
+          "outro": "提高阈值会更宽松，降低阈值会更严格。"
+        }
       }
     }
   },

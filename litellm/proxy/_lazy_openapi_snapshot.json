@@ -16174,32 +16174,6 @@
               "description": "Will mask response content if guardrail makes any changes",
               "title": "Mask Response Content"
             },
-            "max_concurrent_decision_calls": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0.0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Maximum decisions calls in flight at once on the guardrail in each proxy worker. Implemented by guardrail='decision_model'.",
-              "title": "Max Concurrent Decision Calls"
-            },
-            "max_input_chars": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0.0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Character budget for each text sent to the guardrail's model. Implemented by guardrail='decision_model'.",
-              "title": "Max Input Chars"
-            },
             "model": {
               "anyOf": [
                 {
@@ -16438,7 +16412,7 @@
             },
             "unreachable_fallback": {
               "default": "fail_closed",
-              "description": "Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api' and guardrail='decision_model'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed. ",
+              "description": "Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed. ",
               "enum": [
                 "fail_closed",
                 "fail_open"
@@ -17121,43 +17095,6 @@
           "title": "CreateGuardrailRequest",
           "type": "object"
         },
-        "DecisionModelCheck": {
-          "description": "One predicate the decision model scores the request or response against.",
-          "properties": {
-            "action": {
-              "default": "block",
-              "enum": [
-                "block",
-                "log"
-              ],
-              "title": "Action",
-              "type": "string"
-            },
-            "instructions": {
-              "minLength": 1,
-              "title": "Instructions",
-              "type": "string"
-            },
-            "name": {
-              "minLength": 1,
-              "title": "Name",
-              "type": "string"
-            },
-            "threshold": {
-              "default": 0.7,
-              "maximum": 1.0,
-              "minimum": 0.0,
-              "title": "Threshold",
-              "type": "number"
-            }
-          },
-          "required": [
-            "name",
-            "instructions"
-          ],
-          "title": "DecisionModelCheck",
-          "type": "object"
-        },
         "GUARDRAIL_DEFINITION_LOCATION": {
           "enum": [
             "db",
@@ -17498,13 +17435,6 @@
               ],
               "title": "Content Filter Settings"
             },
-            "decision_model_providers": {
-              "items": {
-                "type": "string"
-              },
-              "title": "Decision Model Providers",
-              "type": "array"
-            },
             "providers_without_directional_logging_only_scope": {
               "items": {
                 "type": "string"
@@ -17711,21 +17641,6 @@
               "description": "List of prebuilt categories to enable (harmful_*, bias_*)",
               "title": "Categories"
             },
-            "checks": {
-              "anyOf": [
-                {
-                  "items": {
-                    "$ref": "#/components/schemas/DecisionModelCheck"
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Predicate checks a decision_model guardrail scores",
-              "title": "Checks"
-            },
             "confidence_threshold": {
               "default": 0.5,
               "default_value": 0.5,
@@ -17750,18 +17665,6 @@
               ],
               "description": "Python-like code containing the apply_guardrail function for custom guardrail logic",
               "title": "Custom Code"
-            },
-            "decision_model": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "For guardrail='decision_model': the Decisions-API model that scores each check",
-              "title": "Decision Model"
             },
             "default_action": {
               "default": "deny",
@@ -17938,32 +17841,6 @@
               ],
               "description": "Will mask response content if guardrail makes any changes",
               "title": "Mask Response Content"
-            },
-            "max_concurrent_decision_calls": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0.0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Maximum decisions calls in flight at once on the guardrail in each proxy worker. Implemented by guardrail='decision_model'.",
-              "title": "Max Concurrent Decision Calls"
-            },
-            "max_input_chars": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0.0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Character budget for each text sent to the guardrail's model. Implemented by guardrail='decision_model'.",
-              "title": "Max Input Chars"
             },
             "mode": {
               "anyOf": [
@@ -18257,7 +18134,7 @@
             },
             "unreachable_fallback": {
               "default": "fail_closed",
-              "description": "Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api' and guardrail='decision_model'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed. ",
+              "description": "Behavior when a guardrail endpoint is unreachable due to network errors. Implemented by guardrail='generic_guardrail_api'. 'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed. ",
               "enum": [
                 "fail_closed",
                 "fail_open"

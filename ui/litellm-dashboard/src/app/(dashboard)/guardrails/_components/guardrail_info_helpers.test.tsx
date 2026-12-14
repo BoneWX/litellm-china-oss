@@ -37,7 +37,6 @@ describe("guardrail_info_helpers", () => {
     // Remove any dynamically added keys from guardrail_provider_map
     const staticKeys = new Set([
       "LitellmContentFilter",
-      "DecisionModel",
       "ToolPermission",
       "BlockCodeExecution",
       "CodeAudit",
@@ -53,8 +52,8 @@ describe("guardrail_info_helpers", () => {
   describe("populateGuardrailProviders", () => {
     it("should keep product providers and reject partner providers from the API response", () => {
       const apiResponse = {
-        decision_model: {
-          ui_friendly_name: "Decision Model",
+        llm_as_a_judge: {
+          ui_friendly_name: "LiteLLM LLM as a Judge",
           some_param: { required: true },
         },
         zscaler_ai_guard: {
@@ -68,7 +67,7 @@ describe("guardrail_info_helpers", () => {
 
       const result = populateGuardrailProviders(apiResponse);
 
-      expect(result.DecisionModel).toBe("Decision Model");
+      expect(result.LlmAsAJudge).toBe("LiteLLM LLM as a Judge");
       expect(result.PresidioPII).toBeUndefined();
       expect(result.Bedrock).toBeUndefined();
       expect(result.Lakera).toBeUndefined();
@@ -79,14 +78,14 @@ describe("guardrail_info_helpers", () => {
 
     it("should skip entries without ui_friendly_name", () => {
       const apiResponse = {
-        decision_model: { ui_friendly_name: "Decision Model" },
+        llm_as_a_judge: { ui_friendly_name: "LiteLLM LLM as a Judge" },
         invalid_provider: { some_field: "no ui_friendly_name" },
         string_value: "not an object",
       };
 
       const result = populateGuardrailProviders(apiResponse);
 
-      expect(result.DecisionModel).toBe("Decision Model");
+      expect(result.LlmAsAJudge).toBe("LiteLLM LLM as a Judge");
       expect(result.InvalidProvider).toBeUndefined();
       expect(result.StringValue).toBeUndefined();
     });
@@ -97,7 +96,7 @@ describe("guardrail_info_helpers", () => {
       const result = getGuardrailProviders();
 
       expect(result).toEqual(GuardrailProviders);
-      expect(result).toHaveProperty("DecisionModel", "Decision Model");
+      expect(result).toHaveProperty("LlmAsAJudge", "LiteLLM LLM as a Judge");
       expect(result).not.toHaveProperty("PresidioPII");
     });
 
@@ -109,7 +108,7 @@ describe("guardrail_info_helpers", () => {
       const result = getGuardrailProviders();
 
       expect(result.BlockCodeExecution).toBe("Block Code Execution");
-      expect(result.DecisionModel).toBe("Decision Model");
+      expect(result.LlmAsAJudge).toBe("LiteLLM LLM as a Judge");
       expect(result.PresidioPII).toBeUndefined();
     });
   });
@@ -136,9 +135,9 @@ describe("guardrail_info_helpers", () => {
 
   describe("getGuardrailLogoAndName", () => {
     it("should return correct logo and display name for a known provider value", () => {
-      const result = getGuardrailLogoAndName("decision_model");
+      const result = getGuardrailLogoAndName("llm_as_a_judge");
 
-      expect(result.displayName).toBe("Decision Model");
+      expect(result.displayName).toBe("LiteLLM LLM as a Judge");
       expect(result.logo).toContain("litellm_monogram.svg");
     });
 
@@ -157,13 +156,13 @@ describe("guardrail_info_helpers", () => {
     });
 
     it("should handle case-insensitive matching of provider values", () => {
-      const lower = getGuardrailLogoAndName("decision_model");
-      const upper = getGuardrailLogoAndName("DECISION_MODEL");
-      const mixed = getGuardrailLogoAndName("Decision_Model");
+      const lower = getGuardrailLogoAndName("llm_as_a_judge");
+      const upper = getGuardrailLogoAndName("LLM_AS_A_JUDGE");
+      const mixed = getGuardrailLogoAndName("Llm_As_A_Judge");
 
-      expect(lower.displayName).toBe("Decision Model");
-      expect(upper.displayName).toBe("Decision Model");
-      expect(mixed.displayName).toBe("Decision Model");
+      expect(lower.displayName).toBe("LiteLLM LLM as a Judge");
+      expect(upper.displayName).toBe("LiteLLM LLM as a Judge");
+      expect(mixed.displayName).toBe("LiteLLM LLM as a Judge");
     });
 
     it("should work with dynamically populated product providers", () => {
@@ -321,7 +320,7 @@ describe("guardrail_info_helpers", () => {
       expect(
         supportsDirectionalLoggingOnlyScope(
           { providers_without_directional_logging_only_scope: ["tool_permission"] },
-          "DecisionModel",
+          "LlmAsAJudge",
         ),
       ).toBe(true);
       expect(

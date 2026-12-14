@@ -49,15 +49,6 @@ class TestLitellmParamsCaseNormalization:
         assert params.default_action == "deny"
         assert params.on_disallowed_action == "block"
 
-    def test_decision_model_with_capitalized_default_action(self):
-        """Test decision model with capitalized default_action"""
-        params = LitellmParams(
-            guardrail="decision_model",
-            mode="pre_call",
-            default_action="Deny",  # Capitalized
-        )
-        assert params.default_action == "deny"
-
     def test_generic_guardrail_with_uppercase_default_action(self):
         """Test the generic guardrail API with uppercase default_action"""
         params = LitellmParams(
@@ -72,7 +63,7 @@ class TestLitellmParamsCaseNormalization:
         test_cases = [
             ("tool_permission", "DENY"),
             ("generic_guardrail_api", "Allow"),
-            ("decision_model", "allow"),
+            ("llm_as_a_judge", "allow"),
             ("custom_code", "Deny"),
             ("litellm_content_filter", "Allow"),
         ]

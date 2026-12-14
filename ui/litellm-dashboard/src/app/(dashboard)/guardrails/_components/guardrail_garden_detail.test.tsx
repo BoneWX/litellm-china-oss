@@ -6,12 +6,12 @@ import type { GuardrailCardInfo } from "./guardrail_garden_data";
 vi.mock("./add_guardrail_form", () => ({ default: () => null }));
 
 const makeCard = (overrides: Partial<GuardrailCardInfo> = {}): GuardrailCardInfo => ({
-  id: "dm_perplexity",
-  name: "Perplexity Decision",
-  description: "Decision model guardrail.",
-  category: "decision_model",
+  id: "cf_denied_financial",
+  name: "Denied Financial Advice",
+  description: "Content filter guardrail.",
+  category: "litellm",
   logo: "/_next/static/media/litellm_monogram.svg",
-  tags: ["Decision Model"],
+  tags: ["Content Category"],
   ...overrides,
 });
 
@@ -21,7 +21,7 @@ const renderDetail = (card: GuardrailCardInfo) =>
 describe("GuardrailDetailView logo", () => {
   it("renders the card logo through the shared Logo component with the bundled src", () => {
     renderDetail(makeCard());
-    expect(screen.getByAltText("Perplexity Decision logo")).toHaveAttribute(
+    expect(screen.getByAltText("Denied Financial Advice logo")).toHaveAttribute(
       "src",
       "/_next/static/media/litellm_monogram.svg",
     );
@@ -29,19 +29,17 @@ describe("GuardrailDetailView logo", () => {
 
   it("falls back to a letter avatar when the card has no logo", () => {
     renderDetail(makeCard({ logo: "" }));
-    expect(screen.queryByAltText("Perplexity Decision logo")).not.toBeInTheDocument();
-    expect(screen.getByText("P")).toBeInTheDocument();
+    expect(screen.queryByAltText("Denied Financial Advice logo")).not.toBeInTheDocument();
+    expect(screen.getByText("D")).toBeInTheDocument();
   });
 });
 
-describe("GuardrailDetailView decision model card", () => {
-  it("labels a decision model card as a billed Decision Model guardrail", () => {
-    renderDetail(makeCard({ id: "dm_perplexity", name: "Perplexity Decision", category: "decision_model" }));
+describe("GuardrailDetailView content filter card", () => {
+  it("labels a content filter card as a built-in LiteLLM guardrail", () => {
+    renderDetail(makeCard());
 
-    expect(screen.getByRole("row", { name: "Provider Decision Model" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("row", { name: "Cost Billed per call by the decision model provider" }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText("Decision Model").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("row", { name: "Provider LiteLLM Content Filter" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Cost ￥0 / request" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "External Dependencies None" })).toBeInTheDocument();
   });
 });

@@ -8,7 +8,6 @@ import {
   getGuardrailProviderSpecificParams,
   getGuardrailUISettings,
   modelAvailableCall,
-  modelHubCall,
 } from "@/components/networking";
 import ContentFilterConfiguration from "./content_filter/ContentFilterConfiguration";
 import { type CompetitorIntentConfig } from "./content_filter/CompetitorIntentConfiguration";
@@ -26,7 +25,6 @@ import {
   populateGuardrailProviderMap,
   populateGuardrailProviders,
   shouldRenderContentFilterConfigSettings,
-  shouldRenderDecisionModelFields,
   shouldRenderLLMJudgeFields,
   streamScopePayload,
   toModeArray,
@@ -69,17 +67,6 @@ import {
 import GuardrailOptionalParams from "./guardrail_optional_params";
 import GuardrailProviderFields from "./guardrail_provider_fields";
 import LLMJudgeFields from "./llm_judge/LLMJudgeFields";
-import DecisionModelFields from "./decision_model/DecisionModelFields";
-import {
-  buildDecisionModelParams,
-  decisionChecksProblem,
-  type DecisionModelCheckDraft,
-} from "./decision_model/buildDecisionModelParams";
-import {
-  decisionModelOptions,
-  parseDecisionModelGroups,
-  type DecisionModelGroup,
-} from "./decision_model/decisionModelQuestion";
 import ToolPermissionRulesEditor, { ToolPermissionConfig } from "./tool_permission/ToolPermissionRulesEditor";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -102,7 +89,6 @@ interface GuardrailPreset {
   // modes seeded, not one; the form already normalises either shape.
   mode: string | string[];
   defaultOn: boolean;
-  decisionProvider?: string;
 }
 
 interface AddGuardrailFormProps {
@@ -117,7 +103,6 @@ interface GuardrailSettings {
   supported_modes: string[];
   supported_modes_by_provider?: Record<string, string[]>;
   providers_without_directional_logging_only_scope?: string[];
-  decision_model_providers?: string[];
   content_filter_settings?: {
     prebuilt_patterns: Array<{
       name: string;
@@ -255,10 +240,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
     createEmptyToolPermissionConfig,
   );
 
-  const [decisionModelGroups, setDecisionModelGroups] = useState<DecisionModelGroup[]>([]);
-  const [decisionProvider, setDecisionProvider] = useState<string | null>(null);
-  const [decisionChecks, setDecisionChecks] = useState<DecisionModelCheckDraft[]>([]);
-
   const isToolPermissionProvider = useMemo(() => {
     if (!selectedProvider) {
       return false;
@@ -266,17 +247,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
     const providerValue = guardrail_provider_map[selectedProvider];
     return (providerValue || "").toLowerCase() === "tool_permission";
   }, [selectedProvider]);
-  const isDecisionModelProvider = useMemo(() => shouldRenderDecisionModelFields(selectedProvider), [selectedProvider]);
-  const decisionModels = useMemo(
-    () =>
-      decisionModelOptions(guardrailSettings?.decision_model_providers ?? [], decisionModelGroups, decisionProvider),
-    [guardrailSettings, decisionModelGroups, decisionProvider],
-  );
-  const revalidateDecisionModel = () => {
-    if (form.getFieldState("decision_model").error) {
-      void form.trigger("decision_model");
-    }
-  };
   const directionalScopeSupported = supportsDirectionalLoggingOnlyScope(guardrailSettings, selectedProvider);
 
   // Fetch guardrail UI settings + provider params on mount / accessToken change
@@ -286,11 +256,10 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
     const fetchData = async () => {
       try {
         // Parallel requests for speed
-        const [uiSettings, providerParamsResp, modelsResp, modelGroupsResp] = await Promise.all([
+        const [uiSettings, providerParamsResp, modelsResp] = await Promise.all([
           getGuardrailUISettings(accessToken),
           getGuardrailProviderSpecificParams(accessToken),
           modelAvailableCall(accessToken, "", "").catch(() => null),
-          modelHubCall(accessToken).catch(() => null),
         ]);
 
         setGuardrailSettings(uiSettings);
@@ -302,8 +271,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
         // Populate dynamic providers from API response
         populateGuardrailProviders(providerParamsResp);
         populateGuardrailProviderMap(providerParamsResp);
-
-        setDecisionModelGroups(parseDecisionModelGroups(modelGroupsResp?.data));
       } catch (error) {
         console.error("Error fetching guardrail data:", error);
         toast.fromError(t("guardrails.addForm.toasts.loadFailed"));
@@ -319,7 +286,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
 
     // Set provider
     setSelectedProvider(preset.provider);
-    setDecisionProvider(preset.decisionProvider ?? null);
     const baseValues: Record<string, unknown> = {
       provider: preset.provider,
       guardrail_name: preset.guardrailNameSuggestion,
@@ -353,12 +319,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
       }
     }
   }, [preset, visible, guardrailSettings, form]);
-
-  useEffect(() => {
-    if (!visible || !decisionProvider || form.getValues("decision_model")) return;
-    const firstModel = decisionModels[0]?.model;
-    if (firstModel) form.setValue("decision_model", firstModel);
-  }, [visible, decisionProvider, decisionModels, form]);
 
   const handleProviderChange = (value: string) => {
     setSelectedProvider(value);
@@ -401,8 +361,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
       form.setValue("mode", "post_call");
     }
 
-    setDecisionChecks([]);
-    setDecisionProvider(null);
   };
 
   const nextStep = async () => {
@@ -411,20 +369,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
       const isValid = await form.trigger(["guardrail_name", "provider", "mode", "default_on"]);
       if (!isValid) {
         return;
-      }
-    }
-
-    // Validate configuration steps
-    if (currentStep === 1) {
-      if (isDecisionModelProvider) {
-        if (!(await form.trigger(["decision_model"]))) {
-          return;
-        }
-        const questionsProblem = decisionChecksProblem(decisionChecks, t);
-        if (questionsProblem) {
-          toast.fromError(questionsProblem);
-          return;
-        }
       }
     }
 
@@ -443,7 +387,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
     setSelectedContentCategories([]);
     setPendingCategorySelection("");
     setToolPermissionConfig(createEmptyToolPermissionConfig());
-    setDecisionChecks([]);
     setSelectedEndpointType("");
     setEndSessionAfterNFails(undefined);
     setOnViolation("warn");
@@ -616,18 +559,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
         }));
       }
 
-      if (guardrailProvider === "decision_model") {
-        const questionsProblem = decisionChecksProblem(decisionChecks, t);
-        if (questionsProblem) {
-          toast.fromError(questionsProblem);
-          setLoading(false);
-          return;
-        }
-        const decisionParams = buildDecisionModelParams(asText(values.decision_model), decisionChecks);
-        guardrailData.litellm_params.decision_model = decisionParams.decision_model;
-        guardrailData.litellm_params.checks = decisionParams.checks;
-      }
-
       if (guardrailProvider === "tool_permission") {
         if (toolPermissionConfig.rules.length === 0) {
           toast.fromError(t("guardrails.addForm.toasts.toolRuleRequired"));
@@ -666,7 +597,7 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
 
       // Use pre-fetched provider params to copy recognised params
       // Skip for providers that handle their own litellm_params
-      const providerOwnsLitellmParams = ["llm_as_a_judge", "decision_model"].includes(guardrailProvider);
+      const providerOwnsLitellmParams = guardrailProvider === "llm_as_a_judge";
       if (providerParams && selectedProvider && !providerOwnsLitellmParams) {
         const providerKey = guardrail_provider_map[selectedProvider]?.toLowerCase();
         const providerSpecificParams = providerParams[providerKey] || {};
@@ -730,7 +661,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
       isToolPermissionProvider,
       shouldRenderContentFilterConfigSettings(selectedProvider),
       shouldRenderLLMJudgeFields(selectedProvider),
-      isDecisionModelProvider,
     ].some(Boolean);
     const showProviderFields = !usesOwnConfigurationFields;
     const providerLabels: Record<string, string> = getGuardrailProviders();
@@ -978,19 +908,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
         if (shouldRenderLLMJudgeFields(selectedProvider)) {
           return <LLMJudgeFields availableModels={availableModels} control={form.control} />;
         }
-        if (isDecisionModelProvider) {
-          return (
-            <DecisionModelFields
-              accessToken={accessToken}
-              providerFilter={decisionProvider}
-              onModelChange={revalidateDecisionModel}
-              decisionModels={decisionModels}
-              checks={decisionChecks}
-              onChecksChange={setDecisionChecks}
-              control={form.control}
-            />
-          );
-        }
         return renderOptionalParams();
       case 2:
         if (shouldRenderContentFilterConfigSettings(selectedProvider)) {
@@ -1155,12 +1072,6 @@ const AddGuardrailForm: React.FC<AddGuardrailFormProps> = ({ visible, onClose, a
         { title: t("guardrails.addForm.steps.patterns"), optional: false },
         { title: t("guardrails.addForm.steps.keywords"), optional: false },
         { title: t("guardrails.addForm.steps.endpointSettings"), optional: true },
-      ];
-    }
-    if (isDecisionModelProvider) {
-      return [
-        { title: t("guardrails.addForm.steps.basicInfo"), optional: false },
-        { title: t("guardrails.addForm.steps.decisionModelConfiguration"), optional: false },
       ];
     }
     return [

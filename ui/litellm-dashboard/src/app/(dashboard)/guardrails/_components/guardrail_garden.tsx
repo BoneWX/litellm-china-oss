@@ -38,7 +38,6 @@ const GuardrailGarden: React.FC<GuardrailGardenProps> = ({ accessToken, onGuardr
   });
 
   const litellmCards = filteredCards.filter((card) => card.category === "litellm");
-  const decisionModelCards = filteredCards.filter((card) => card.category === "decision_model");
 
   if (selectedCard) {
     return (
@@ -93,17 +92,6 @@ const GuardrailGarden: React.FC<GuardrailGardenProps> = ({ accessToken, onGuardr
         </div>
       </section>
 
-      <section className="mb-10" aria-labelledby="guardrail-garden-decision-model">
-        <h2 id="guardrail-garden-decision-model" className="mt-0 mb-1 text-xl font-semibold text-foreground">
-          {t("guardrails.garden.decisionModelHeading")}
-        </h2>
-        <p className="mt-1 mb-5 text-[13px] text-muted-foreground">{t("guardrails.garden.decisionModelDescription")}</p>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-          {decisionModelCards.map((card) => (
-            <GuardrailCard key={card.id} card={card} onClick={() => setSelectedCard(card)} />
-          ))}
-        </div>
-      </section>
     </div>
   );
 };

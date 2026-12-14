@@ -89,6 +89,19 @@ describe("zh-CN locale", () => {
     expect(zhCN.workflows.header.title).toBe(zhCN.navigation.items.workflows);
     expect(zhCN.memory.page.title).toBe(zhCN.navigation.items.memory);
   });
+
+  it("localizes LiteLLM content filter copy without changing fixed configuration keys", () => {
+    expect(zhCN.guardrails.garden.litellmHeading).toBe("LiteLLM 内容过滤");
+    expect(zhCN.guardrails.gardenCatalog.contentFilter.promptInjectionSql.name).toBe("提示词注入：SQL");
+    expect(zhCN.guardrails.contentFilter.categories.prompt_injection_sql.name).toBe("提示词注入：SQL");
+    expect(zhCN.guardrails.gardenCatalog.tags.pii).toBe("PII");
+    expect(zhCN.guardrails.contentFilter.categoryConfiguration.empty).toContain("内容");
+  });
+
+  it("does not expose Decision Model as a guardrail integration", () => {
+    expect("decisionModel" in zhCN.guardrails).toBe(false);
+    expect("decisionModel" in en.guardrails).toBe(false);
+  });
 });
 
 describe("preferredLanguageFor", () => {

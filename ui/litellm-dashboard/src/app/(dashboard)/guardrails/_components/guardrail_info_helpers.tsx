@@ -4,7 +4,6 @@ import litellmLogo from "../../../../../public/assets/logos/litellm_monogram.svg
 
 export enum GuardrailProviders {
   LitellmContentFilter = "LiteLLM Content Filter",
-  DecisionModel = "Decision Model",
   ToolPermission = "Tool Permission Guardrail",
   BlockCodeExecution = "Block Code Execution",
   CodeAudit = "Code Audit",
@@ -17,7 +16,6 @@ export const PRODUCT_GUARDRAIL_PROVIDER_KEYS = new Set([
   "block_code_execution",
   "code_audit",
   "custom_code",
-  "decision_model",
   "generic_guardrail_api",
   "hide-secrets",
   "litellm_content_filter",
@@ -82,14 +80,11 @@ export const guardrail_provider_map: Record<string, string> = {
   CodeAudit: "code_audit",
   SecretRedaction: "secret_redaction",
   LlmAsAJudge: "llm_as_a_judge",
-  DecisionModel: "decision_model",
   GenericGuardrailApi: "generic_guardrail_api",
 };
 
 // Search aliases matched alongside the provider label in the add-guardrail provider combobox
-export const guardrail_provider_search_aliases: Record<string, string[]> = {
-  decision_model: ["jev", "typesafe", "prompt injection", "jailbreak", "decision"],
-};
+export const guardrail_provider_search_aliases: Record<string, string[]> = {};
 
 // Function to populate provider map from API response - updates the original map
 export const populateGuardrailProviderMap = (providerParamsResponse: Record<string, unknown>) => {
@@ -256,16 +251,10 @@ export const shouldRenderLLMJudgeFields = (provider: string | null) => {
   return guardrail_provider_map[provider] === "llm_as_a_judge";
 };
 
-export const shouldRenderDecisionModelFields = (provider: string | null) => {
-  if (!provider) return false;
-  return guardrail_provider_map[provider] === "decision_model";
-};
-
 export const guardrailLogoMap = {
   "LiteLLM Content Filter": litellmLogo.src,
   "LiteLLM LLM as a Judge": litellmLogo.src,
   "Hide Secrets": litellmLogo.src,
-  "Decision Model": litellmLogo.src,
   "Generic Guardrail API": litellmLogo.src,
 } satisfies Record<string, string>;
 
