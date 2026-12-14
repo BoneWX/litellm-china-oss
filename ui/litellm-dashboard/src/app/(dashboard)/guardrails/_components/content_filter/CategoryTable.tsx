@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ACTION_ITEMS, SEVERITY_ITEMS, translateOptions } from "./action_options";
+import { localizeContentCategoryName } from "./localization";
 
 interface ContentCategory {
   id: string;
@@ -40,10 +41,11 @@ const CategoryTable: React.FC<CategoryTableProps> = ({
       accessorKey: "display_name",
       cell: ({ row }) => {
         const { category, display_name: displayName } = row.original;
+        const localizedName = localizeContentCategoryName(category, displayName, t);
         return (
           <div>
-            <span className="font-semibold">{displayName}</span>
-            {displayName !== category && <div className="text-xs text-muted-foreground">{category}</div>}
+            <span className="font-semibold">{localizedName}</span>
+            {localizedName !== category && <div className="text-xs text-muted-foreground">{category}</div>}
           </div>
         );
       },

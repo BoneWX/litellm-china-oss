@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/combobox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ACTION_ITEMS, SEVERITY_ITEMS, translateOptions } from "./action_options";
+import { localizeContentCategory } from "./localization";
 
 interface ContentCategory {
   name: string;
@@ -56,6 +57,7 @@ const ContentCategoryConfiguration: React.FC<ContentCategoryConfigurationProps> 
   onPendingSelectionChange,
 }) => {
   const { t } = useTranslation();
+  const localizedCategories = availableCategories.map((category) => localizeContentCategory(category, t));
   const actionItems = translateOptions(ACTION_ITEMS, t);
   const severityItems = translateOptions(SEVERITY_ITEMS, t);
   // Use controlled state if parent provides it, otherwise use local state
@@ -74,7 +76,7 @@ const ContentCategoryConfiguration: React.FC<ContentCategoryConfigurationProps> 
       return;
     }
 
-    const category = availableCategories.find((c) => c.name === selectedCategoryName);
+    const category = localizedCategories.find((c) => c.name === selectedCategoryName);
     if (!category) {
       return;
     }
@@ -85,7 +87,7 @@ const ContentCategoryConfiguration: React.FC<ContentCategoryConfigurationProps> 
     }
 
     onCategoryAdd({
-      id: `category-${Date.now()}`,
+      id: `category-${category.name}`,
       category: category.name,
       display_name: category.display_name,
       action: category.default_action as "BLOCK" | "MASK",
@@ -181,10 +183,10 @@ const ContentCategoryConfiguration: React.FC<ContentCategoryConfigurationProps> 
       header: t("guardrails.contentFilter.categoryConfiguration.columns.category"),
       accessorKey: "display_name",
       cell: ({ row }) => {
-        const category = availableCategories.find((c) => c.name === row.original.category);
+        const category = localizedCategories.find((c) => c.name === row.original.category);
         return (
           <div>
-            <div className="font-medium">{row.original.display_name}</div>
+            <div className="font-medium">{category?.display_name ?? row.original.display_name}</div>
             {category?.description && <div className="mt-1 text-xs text-muted-foreground">{category.description}</div>}
           </div>
         );
@@ -259,10 +261,10 @@ const ContentCategoryConfiguration: React.FC<ContentCategoryConfigurationProps> 
     },
   ];
 
-  const unselectedCategories = availableCategories.filter(
+  const unselectedCategories = localizedCategories.filter(
     (cat) => !selectedCategories.some((sel) => sel.category === cat.name),
   );
-  const pendingCategory = availableCategories.find((c) => c.name === selectedCategoryName) ?? null;
+  const pendingCategory = localizedCategories.find((c) => c.name === selectedCategoryName) ?? null;
 
   return (
     <Card>
@@ -311,7 +313,7 @@ const ContentCategoryConfiguration: React.FC<ContentCategoryConfigurationProps> 
           <div className="mb-4 rounded-md border border-border bg-muted/40 p-3">
             <div className="mb-2 text-sm font-medium">
               {t("guardrails.contentFilter.categoryConfiguration.preview")}{" "}
-              {availableCategories.find((c) => c.name === selectedCategoryName)?.display_name}
+              {localizedCategories.find((c) => c.name === selectedCategoryName)?.display_name}
               {categoryFileTypes[selectedCategoryName] && (
                 <span className="ml-2 text-xs font-normal text-muted-foreground">
                   ({categoryFileTypes[selectedCategoryName]?.toUpperCase()})

@@ -51,7 +51,7 @@ describe("AddGuardrailForm provider options", () => {
     renderForm();
     fireEvent.mouseDown(screen.getByLabelText("Guardrail Provider"));
 
-    const logo = await screen.findByAltText("Decision Model logo");
+    const logo = await screen.findByAltText("LiteLLM Content Filter logo");
     expect(logo).toHaveAttribute("src", expect.stringContaining("litellm_monogram.svg"));
   });
 });

@@ -15,7 +15,6 @@ vi.mock("./guardrail_garden_detail", () => ({
 }));
 
 const LITELLM_CARDS = PRODUCT_GUARDRAIL_CARDS.filter((card) => card.category === "litellm");
-const DECISION_MODEL_CARDS = PRODUCT_GUARDRAIL_CARDS.filter((card) => card.category === "decision_model");
 
 describe("GuardrailGarden", () => {
   beforeEach(() => {
@@ -24,7 +23,7 @@ describe("GuardrailGarden", () => {
 
   const renderGarden = () => render(<GuardrailGarden accessToken="test-token" onGuardrailCreated={vi.fn()} />);
 
-  it("should render built-in and decision model guardrails without partner guardrails", () => {
+  it("should render built-in guardrails without partner or decision model guardrails", () => {
     renderGarden();
 
     expect(screen.getByText("LiteLLM Content Filter")).toBeInTheDocument();
@@ -33,16 +32,8 @@ describe("GuardrailGarden", () => {
         "Built-in guardrails powered by LiteLLM. Zero latency, no external dependencies, no additional cost.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("Decision Model")).toBeInTheDocument();
     expect(screen.queryByText("Partner Guardrails")).not.toBeInTheDocument();
-  });
-
-  it("should render every decision model card", () => {
-    renderGarden();
-
-    DECISION_MODEL_CARDS.forEach((card) => {
-      expect(screen.getByText(card.name)).toBeInTheDocument();
-    });
+    expect(screen.queryByText("Decision Model")).not.toBeInTheDocument();
   });
 
   it("should show a capped set of litellm cards behind a show all toggle", async () => {

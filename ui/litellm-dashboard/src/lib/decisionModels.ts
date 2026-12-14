@@ -82,6 +82,12 @@ export interface DecisionGardenModel {
   readonly route: DecisionRoute;
 }
 
+export interface DecisionTestBody {
+  model: string;
+  input: string;
+  questions: Array<{ type: "predicate"; name: string; instructions: string }>;
+}
+
 const decisionRoute = (entry: CostMapEntry, proxyProviders: ReadonlySet<string> | null): DecisionRoute => {
   if (proxyProviders?.has(entry.litellm_provider)) {
     return "decisions";

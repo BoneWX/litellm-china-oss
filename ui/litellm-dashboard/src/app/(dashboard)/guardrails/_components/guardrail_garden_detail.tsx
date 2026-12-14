@@ -15,10 +15,6 @@ const CATEGORY_LABEL_KEYS: Record<GuardrailCardInfo["category"], { provider: Par
     provider: "guardrails.gardenDetail.categories.litellm.provider",
     type: "guardrails.gardenDetail.categories.litellm.type",
   },
-  decision_model: {
-    provider: "guardrails.gardenDetail.categories.decisionModel.provider",
-    type: "guardrails.gardenDetail.categories.decisionModel.type",
-  },
 };
 
 interface GuardrailDetailViewProps {
@@ -43,14 +39,6 @@ const GuardrailDetailView: React.FC<GuardrailDetailViewProps> = ({ card, onBack,
     },
     ...(card.subcategoryKey
       ? [{ property: t("guardrails.gardenDetail.detailRows.subcategory"), value: t(card.subcategoryKey) }]
-      : []),
-    ...(card.category === "decision_model"
-      ? [
-          {
-            property: t("guardrails.gardenDetail.detailRows.cost"),
-            value: t("guardrails.gardenDetail.detailValues.decisionModelCost"),
-          },
-        ]
       : []),
     ...(card.category === "litellm"
       ? [
@@ -241,7 +229,7 @@ const GuardrailDetailView: React.FC<GuardrailDetailViewProps> = ({ card, onBack,
           setIsAddFormVisible(false);
           onGuardrailCreated();
         }}
-        preset={GUARDRAIL_PRESETS[card.id]}
+        preset={{ ...GUARDRAIL_PRESETS[card.id], guardrailNameSuggestion: name }}
       />
     </div>
   );

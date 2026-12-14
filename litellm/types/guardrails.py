@@ -13,9 +13,6 @@ from litellm.types.llms.base import LiteLLMBaseModel
 from litellm.types.proxy.guardrails.guardrail_hooks.block_code_execution import (
     BlockCodeExecutionGuardrailConfigModel,
 )
-from litellm.types.proxy.guardrails.guardrail_hooks.decision_model import (
-    DecisionModelCheck,
-)
 from litellm.types.proxy.guardrails.guardrail_hooks.litellm_content_filter import (
     ContentFilterCategoryConfig,
 )
@@ -50,7 +47,6 @@ class SupportedGuardrailIntegrations(Enum):
     BLOCK_CODE_EXECUTION = "block_code_execution"
     MCP_JWT_SIGNER = "mcp_jwt_signer"
     LLM_AS_A_JUDGE = "llm_as_a_judge"
-    DECISION_MODEL = "decision_model"
 
 
 class Role(Enum):
@@ -398,21 +394,9 @@ class BaseLitellmParams(ContentFilterConfigModel):  # works for new and patch up
         default="fail_closed",
         description=(
             "Behavior when a guardrail endpoint is unreachable due to network errors. "
-            "Implemented by guardrail='generic_guardrail_api' and guardrail='decision_model'. "
+            "Implemented by guardrail='generic_guardrail_api'. "
             "'fail_closed' raises an error (default). 'fail_open' logs a critical error and allows the request to proceed. "
         ),
-    )
-
-    max_input_chars: int | None = Field(
-        default=None,
-        gt=0,
-        description="Character budget for each text sent to the guardrail's model. Implemented by guardrail='decision_model'.",
-    )
-
-    max_concurrent_decision_calls: int | None = Field(
-        default=None,
-        gt=0,
-        description="Maximum decisions calls in flight at once on the guardrail in each proxy worker. Implemented by guardrail='decision_model'.",
     )
 
     forward_messages_as_sent: bool | None = Field(
@@ -578,14 +562,6 @@ class LitellmParams(  # pyright: ignore[reportIncompatibleVariableOverride]  # o
     BlockCodeExecutionGuardrailConfigModel,
 ):
     guardrail: str = Field(description="The type of guardrail integration to use")
-    decision_model: str | None = Field(
-        default=None,
-        description="For guardrail='decision_model': the Decisions-API model that scores each check",
-    )
-    checks: tuple[DecisionModelCheck, ...] | None = Field(
-        default=None,
-        description="Predicate checks a decision_model guardrail scores",
-    )
     mode: str | list[str] | Mode = Field(
         description="When to apply the guardrail (pre_call, post_call, during_call, logging_only)"
     )
@@ -609,14 +585,6 @@ class LitellmParams(  # pyright: ignore[reportIncompatibleVariableOverride]  # o
             and self.guardrail != SupportedGuardrailIntegrations.MCP_SECURITY.value
         ):
             raise ValueError(f"on_violation={self.on_violation!r} is only supported by guardrail='mcp_security'")
-        return self
-
-    @model_validator(mode="after")
-    def validate_checks_list_for_guardrail(self) -> "LitellmParams":
-        if isinstance(self.checks, tuple) and self.guardrail != SupportedGuardrailIntegrations.DECISION_MODEL.value:
-            raise ValueError(
-                f"checks as a list is only supported by guardrail='decision_model', got guardrail={self.guardrail!r}"
-            )
         return self
 
     def __init__(self, **kwargs: object) -> None:
@@ -686,7 +654,6 @@ class GuardrailUIAddGuardrailSettings(LiteLLMBaseModel):
     supported_modes_by_provider: dict[str, list[str]]
     providers_without_directional_logging_only_scope: tuple[str, ...]
     content_filter_settings: dict[str, object] | None = None
-    decision_model_providers: tuple[str, ...] = Field(default_factory=tuple)
 
 
 NativeGuardrailResponse: TypeAlias = Mapping[str, JsonValue] | Sequence[JsonValue]

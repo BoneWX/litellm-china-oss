@@ -293,7 +293,7 @@ logging.<integration>.<event>.<assertion>
   e.g.  logging.langfuse.success.logs_spend                        exercised_on=[chat_completions]
 
 guardrail.<provider>.<hook_point>.<assertion>
-  provider   : litellm_content_filter | generic_guardrail_api | custom_code | decision_model | ...
+  provider   : litellm_content_filter | generic_guardrail_api | custom_code | ...
   hook_point : pre_call | post_call | during | logging_only
   assertion  : blocks | masks | allows
   e.g.  guardrail.litellm_content_filter.pre_call.blocks           exercised_on=[chat_completions]
