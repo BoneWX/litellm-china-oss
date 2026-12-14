@@ -140,3 +140,13 @@ Before implementing:
 Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify
 
 Before requesting maintainer review, verify the current PR tip passes required CI and code coverage and has acceptable reviews from the review bots on the PR, such as Veria and Bugbot. Inspect warnings and findings, fix actionable issues, and rerun the affected checks and reviewers after changes. Record evidence for any false positive or unavailable review. Never treat a pending or missing bot result as a pass. Do not lower coverage thresholds or raise `ANY_CAPS` to satisfy a check
+
+## Documentation updates
+
+Every user-facing feature, configuration option, API, or workflow change must update the relevant documentation in the same commit or PR.
+
+Before declaring the work complete, check `README.md`. If the capability is not documented or an existing description is outdated, update `README.md`. Detailed documentation can live under `docs/`, but it must be discoverable through a short summary or link in `README.md`.
+
+Internal refactors, tests, formatting changes, and dependency updates do not require README changes unless they alter user-visible behavior or supported workflows.
+
+Do not report the task as complete while user-facing documentation is stale.
