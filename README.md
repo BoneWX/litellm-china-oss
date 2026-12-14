@@ -14,6 +14,7 @@
 
 | 日期 | 模块 | 更新内容 |
 | --- | --- | --- |
+| 2026-12-14 | 护栏 / 管理后台 | 移除第三方合作护栏和 Decision Model 护栏入口，保留 LiteLLM Content Filter、LLM-as-a-Judge、通用护栏 API、MCP 安全和工具权限等内置能力；Content Filter 使用“中文（English）”显示名称，新建实例默认使用英文短标识 |
 | 2026-12-14 | 用量导出 / 官方账单 | 支持同时上传 DeepSeek CSV 和智谱 XLSX，生成一份官方账单对齐的合并 XLSX；模型映射从 Router 自动读取，零网关费用时按 Token 或请求数分摊 |
 | 2026-12-03 | 日志清理 / 归档 | 增加可配置清理计划、删除前 CSV.GZIP 归档、代码审计归档、后台立即执行，以及按实际数据日期范围生成的扁平归档目录 |
 | 2026-11-27 | 管理后台 / 开发工具 | 移除“学习资源”外部链接入口及其中英文文案、页面元数据；该功能没有对应的后端 API |
@@ -66,6 +67,18 @@ litellm:v1.109.0-holiday-cny-20261117-coldseedfix
 ```text
 ui/litellm-dashboard/src/i18n/locales/zh-CN/
 ```
+
+### 护栏能力与命名
+
+本发行版保留适合企业网关直接使用的内置护栏能力，包括 LiteLLM Content Filter、LLM-as-a-Judge、Generic Guardrail API、MCP Security、Tool Permission、Secret Redaction 和 Code Audit。第三方合作护栏适配器及其前端目录不再随仓库发布。
+
+从本版本开始，Decision Model 不再作为护栏 Provider 提供。通用 `/v1/decisions` 接口和 Auto Router 的决策模型分类能力保持可用，已有 Decisions API 模型不会因为移除护栏入口而失效。
+
+Content Filter 的卡片和 Provider 使用“中文（English）”显示名称，例如 `代码审计（Code Audit）` 和 `密钥脱敏（Secret Redaction）`。API 枚举、配置键和 Provider 值继续使用 `code_audit`、`secret_redaction` 等固定英文标识。
+
+新建护栏默认使用稳定的英文短标识，例如 `code-audit` 和 `secret-redaction`。已有护栏的 `guardrail_name` 不会被自动修改，以免影响 Key、Team、Policy 或其他配置中的引用。
+
+“已提交护栏”用于团队提交外部 Generic Guardrail API。提交后状态为 `pending_review`，管理员批准后变为 `active` 并初始化护栏，拒绝后变为 `rejected` 且不会执行。
 
 ### 移除 LiteLLM Blog 集成
 
