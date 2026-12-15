@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -63,46 +63,50 @@ describe("CodeAuditPage", () => {
       blocked_runs: 0,
       passed_runs: 1,
     });
-    getCodeAuditRunsMock.mockResolvedValue({
-      runs: [
-        {
-          request_id: "req-1",
-          guardrail_name: "code-audit",
-          timestamp: "2026-11-30T08:00:00Z",
-          action: "flag",
-          audit_status: "flagged",
-          latency_ms: 4,
-          model: "deepseek-flash",
-          user_id: "user-1",
-          user_email: "audit@example.com",
-          team_id: "team-1",
-          key_alias: "ci-key",
-          team_alias: "security-team",
-          primary_rule_id: "dynamic_code_execution",
-          primary_severity: "high",
-          finding_count: 1,
-        },
-        {
-          request_id: "req-2",
-          guardrail_name: "code-audit",
-          timestamp: "2026-11-30T08:01:00Z",
-          action: "allow",
-          audit_status: "passed",
-          latency_ms: 3,
-          model: "deepseek-flash",
-          user_id: "user-1",
-          user_email: "audit@example.com",
-          team_id: "team-1",
-          key_alias: "ci-key",
-          team_alias: "security-team",
-          primary_rule_id: null,
-          primary_severity: null,
-          finding_count: 0,
-        },
-      ],
-      total: 2,
-      page: 1,
-      page_size: 100,
+    const allRuns = [
+      {
+        request_id: "req-1",
+        guardrail_name: "code-audit",
+        timestamp: "2026-11-30T08:00:00Z",
+        action: "flag",
+        audit_status: "flagged",
+        latency_ms: 4,
+        model: "deepseek-flash",
+        user_id: "user-1",
+        user_email: "audit@example.com",
+        team_id: "team-1",
+        key_alias: "ci-key",
+        team_alias: "security-team",
+        primary_rule_id: "dynamic_code_execution",
+        primary_severity: "high",
+        finding_count: 1,
+      },
+      {
+        request_id: "req-2",
+        guardrail_name: "code-audit",
+        timestamp: "2026-11-30T08:01:00Z",
+        action: "allow",
+        audit_status: "passed",
+        latency_ms: 3,
+        model: "deepseek-flash",
+        user_id: "user-1",
+        user_email: "audit@example.com",
+        team_id: "team-1",
+        key_alias: "ci-key",
+        team_alias: "security-team",
+        primary_rule_id: null,
+        primary_severity: null,
+        finding_count: 0,
+      },
+    ];
+    getCodeAuditRunsMock.mockImplementation((_accessToken: string, options: { auditStatus?: string } = {}) => {
+      const runs = options.auditStatus ? allRuns.filter((run) => run.audit_status === options.auditStatus) : allRuns;
+      return Promise.resolve({
+        runs,
+        total: runs.length,
+        page: 1,
+        page_size: 100,
+      });
     });
   });
 
@@ -122,6 +126,14 @@ describe("CodeAuditPage", () => {
     await screen.findByText("dynamic_code_execution");
     await user.click(screen.getByRole("button", { name: "Passed" }));
 
+    await waitFor(() => {
+      expect(getCodeAuditRunsMock).toHaveBeenCalledWith(
+        "sk-test",
+        expect.objectContaining({
+          auditStatus: "passed",
+        }),
+      );
+    });
     expect(screen.queryByText("dynamic_code_execution")).not.toBeInTheDocument();
     expect(await screen.findByText(/req-2/)).toBeInTheDocument();
   });
