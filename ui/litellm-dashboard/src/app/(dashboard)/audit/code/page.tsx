@@ -125,10 +125,11 @@ export default function CodeAuditPage() {
   });
 
   const runsQuery = useQuery({
-    queryKey: ["codeAuditRuns", activeGuardrail?.guardrail_name, startDate, endDate],
+    queryKey: ["codeAuditRuns", activeGuardrail?.guardrail_name, startDate, endDate, activeAction],
     queryFn: async () =>
       getCodeAuditRuns(accessToken as string, {
         guardrailName: activeGuardrail?.guardrail_name,
+        auditStatus: activeAction === "all" ? undefined : activeAction,
         page: 1,
         pageSize: 100,
         startDate,
@@ -144,10 +145,7 @@ export default function CodeAuditPage() {
     blocked_runs: 0,
     passed_runs: 0,
   };
-  const visibleLogs = useMemo(
-    () => (activeAction === "all" ? runs : runs.filter((run) => run.audit_status === activeAction)),
-    [activeAction, runs],
-  );
+  const visibleLogs = runs;
 
   const openOriginalLog = (log: LogEntry) => {
     setAuditDrawerOpen(false);
@@ -159,7 +157,7 @@ export default function CodeAuditPage() {
     return <AdminOnlyNotice pageTitle={t("codeAudit.title")} />;
   }
 
-  const isLoading = guardrailsQuery.isLoading || overviewQuery.isLoading || runsQuery.isLoading;
+  const isLoading = guardrailsQuery.isLoading || overviewQuery.isLoading;
   const hasGuardrails = codeAuditGuardrails.length > 0;
 
   return (
@@ -266,7 +264,11 @@ export default function CodeAuditPage() {
                 </div>
               </div>
 
-              {runsQuery.isError ? (
+              {runsQuery.isLoading ? (
+                <div className="flex min-h-32 items-center justify-center" role="status" aria-busy="true">
+                  <UiLoadingSpinner className="size-6" />
+                </div>
+              ) : runsQuery.isError ? (
                 <p className="p-6 text-sm text-destructive">{t("codeAudit.loadFailed")}</p>
               ) : visibleLogs.length === 0 ? (
                 <p className="p-8 text-center text-sm text-muted-foreground">{t("codeAudit.noFindings")}</p>
