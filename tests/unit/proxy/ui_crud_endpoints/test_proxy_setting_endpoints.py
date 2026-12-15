@@ -4614,6 +4614,58 @@ def test_usage_default_range_reports_config_precedence(mock_auth, monkeypatch: p
     assert response.json()["source"]["usage_default_time_range"] == "config"
 
 
+def test_policy_template_sync_reports_config_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from litellm.proxy import proxy_server
+    from litellm.proxy.config_resolvers import SettingsStore
+
+    monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
+    monkeypatch.delenv("LITELLM_LOCAL_POLICY_TEMPLATES", raising=False)
+    prisma: Final = MagicMock()
+    prisma.db.litellm_uisettings.find_unique = AsyncMock(
+        return_value=SimpleNamespace(ui_settings={"sync_online_policy_templates": False})
+    )
+    monkeypatch.setattr(proxy_server, "prisma_client", prisma)
+    settings: Final = SettingsStore("general_settings")
+    settings.load_yaml({"sync_online_policy_templates": True})
+    monkeypatch.setattr(proxy_server.proxy_config, "settings", settings)
+
+    response: Final = client.get("/get/ui_settings")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["values"]["sync_online_policy_templates"] is True
+    assert response.json()["source"]["sync_online_policy_templates"] == "config"
+    assert response.json()["values"]["policy_templates_online_sync_available"] is True
+
+
+def test_policy_template_online_sync_is_disabled_when_local_catalog_is_forced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from litellm.proxy import proxy_server
+    from litellm.proxy.config_resolvers import SettingsStore
+
+    monkeypatch.setenv("LITELLM_LOCAL_POLICY_TEMPLATES", "true")
+    prisma: Final = MagicMock()
+    prisma.db.litellm_uisettings.find_unique = AsyncMock(
+        return_value=SimpleNamespace(ui_settings={"sync_online_policy_templates": True})
+    )
+    monkeypatch.setattr(proxy_server, "prisma_client", prisma)
+    settings: Final = SettingsStore("general_settings")
+    settings.load_yaml({"sync_online_policy_templates": True})
+    monkeypatch.setattr(proxy_server.proxy_config, "settings", settings)
+
+    response: Final = client.get("/get/ui_settings")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["values"]["sync_online_policy_templates"] is False
+    assert response.json()["values"]["policy_templates_online_sync_available"] is False
+
+
 @pytest.fixture
 def background_chat_config(monkeypatch: pytest.MonkeyPatch):
     from copy import deepcopy

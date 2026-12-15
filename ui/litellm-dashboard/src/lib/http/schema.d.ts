@@ -12667,13 +12667,48 @@ export interface paths {
          * Get Policy Templates
          * @description Get policy templates for the UI (pre-configured guardrail combinations).
          *
-         *     Fetches from GitHub with automatic fallback to local backup on failure.
-         *     Set LITELLM_LOCAL_POLICY_TEMPLATES=true to skip GitHub and use local backup only.
+         *     Uses the UI-controlled sync setting unless offline mode or LITELLM_LOCAL_POLICY_TEMPLATES
+         *     forces the bundled curated catalog. Online failures fall back to the bundled catalog.
          */
         get: operations["get_policy_templates_policy_templates_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policy/templates/custom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Policy Template */
+        post: operations["create_policy_template_policy_templates_custom_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policy/templates/custom/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Policy Template */
+        put: operations["update_policy_template_policy_templates_custom__template_id__put"];
+        post?: never;
+        /** Delete Policy Template */
+        delete: operations["delete_policy_template_policy_templates_custom__template_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -33322,6 +33357,25 @@ export interface components {
             metrics: components["schemas"]["GuardrailSpendMetrics"];
         };
         /**
+         * GuardrailPipeline
+         * @description Defines ordered execution of guardrails with conditional actions.
+         *
+         *     When present on a policy, the guardrails in `steps` are executed
+         *     sequentially instead of independently.
+         */
+        GuardrailPipeline: {
+            /**
+             * Mode
+             * @description Event hook: pre_call | post_call
+             */
+            mode: string;
+            /**
+             * Steps
+             * @description Ordered list of pipeline steps. Must have at least 1 step.
+             */
+            steps: components["schemas"]["PipelineStep"][];
+        };
+        /**
          * GuardrailResponseFormat
          * @enum {string}
          */
@@ -39963,6 +40017,48 @@ export interface components {
             };
         };
         /**
+         * PipelineStep
+         * @description A single step in a guardrail pipeline.
+         *
+         *     Each step runs a guardrail and takes an action based on pass, policy fail,
+         *     or technical/API error (see pipeline executor outcome types).
+         */
+        PipelineStep: {
+            /**
+             * Guardrail
+             * @description Name of the guardrail to run.
+             */
+            guardrail: string;
+            /**
+             * Modify Response Message
+             * @description Custom message for modify_response action.
+             */
+            modify_response_message?: string | null;
+            /**
+             * On Error
+             * @description Action when the guardrail raises a technical error (timeouts, unreachable provider, non-intervention HTTP errors). If omitted, uses on_fail.
+             */
+            on_error?: string | null;
+            /**
+             * On Fail
+             * @description Action when guardrail rejects content (policy intervention): next | block | allow | modify_response
+             * @default block
+             */
+            on_fail: string;
+            /**
+             * On Pass
+             * @description Action when guardrail passes: next | block | allow | modify_response
+             * @default allow
+             */
+            on_pass: string;
+            /**
+             * Pass Data
+             * @description Forward modified request data (e.g., PII-masked) to next step.
+             * @default false
+             */
+            pass_data: boolean;
+        };
+        /**
          * PipelineTestRequest
          * @description Request body for testing a guardrail pipeline with sample messages.
          */
@@ -40246,6 +40342,27 @@ export interface components {
              * @default 0
              */
             total_count: number;
+        };
+        /**
+         * PolicyCondition
+         * @description Condition for when a policy's guardrails apply.
+         *
+         *     Currently supports model-based conditions with exact match or regex.
+         *
+         *     Example YAML:
+         *     ```yaml
+         *     condition:
+         *       model: "gpt-4"           # exact match
+         *       model: "gpt-4.*"         # regex pattern
+         *       model: ["gpt-4", "gpt-4-turbo"]  # list of exact matches
+         *     ```
+         */
+        PolicyCondition: {
+            /**
+             * Model
+             * @description Model name(s) to match. Can be exact string, regex pattern, or list.
+             */
+            model?: string | string[] | null;
         };
         /**
          * PolicyConditionRequest
@@ -40581,6 +40698,95 @@ export interface components {
             /** Resolved Guardrails */
             resolved_guardrails: string[];
             scope: components["schemas"]["PolicyScopeResponse"];
+        };
+        /** PolicyTemplate */
+        PolicyTemplate: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            definition: components["schemas"]["PolicyTemplateDefinition"];
+            /** Description */
+            description?: string | null;
+            /**
+             * Example Sentences
+             * @default []
+             */
+            example_sentences: string[];
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /** Template Id */
+            template_id: string;
+            /** Template Name */
+            template_name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by?: string | null;
+        };
+        /** PolicyTemplateDefinition */
+        PolicyTemplateDefinition: {
+            condition?: components["schemas"]["PolicyCondition"] | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Guardrails Add
+             * @default []
+             */
+            guardrails_add: string[];
+            /**
+             * Guardrails Remove
+             * @default []
+             */
+            guardrails_remove: string[];
+            /** Inherit */
+            inherit?: string | null;
+            pipeline?: components["schemas"]["GuardrailPipeline"] | null;
+        };
+        /** PolicyTemplateWriteRequest */
+        PolicyTemplateWriteRequest: {
+            condition?: components["schemas"]["PolicyCondition"] | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Example Sentences
+             * @default []
+             */
+            example_sentences: string[];
+            /**
+             * Guardrails Add
+             * @default []
+             */
+            guardrails_add: string[];
+            /**
+             * Guardrails Remove
+             * @default []
+             */
+            guardrails_remove: string[];
+            /** Inherit */
+            inherit?: string | null;
+            pipeline?: components["schemas"]["GuardrailPipeline"] | null;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /** Template Name */
+            template_name: string;
         };
         /**
          * PolicyTestResponse
@@ -67988,7 +68194,110 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown[];
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    create_policy_template_policy_templates_custom_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyTemplateWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_policy_template_policy_templates_custom__template_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyTemplateWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_policy_template_policy_templates_custom__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

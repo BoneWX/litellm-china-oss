@@ -2,7 +2,12 @@ import React, { useState, useEffect, useMemo } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { Policy, PolicyCreateRequest, PolicyUpdateRequest } from "@/components/policies/types";
+import {
+  Policy,
+  PolicyCreateRequest,
+  PolicyTemplateDefinition,
+  PolicyUpdateRequest,
+} from "@/components/policies/types";
 import { Guardrail } from "@/components/guardrails/types";
 import { getResolvedGuardrails, modelAvailableCall } from "@/components/networking";
 import { toast } from "@/lib/toast";
@@ -24,6 +29,8 @@ import { useZodForm } from "@/lib/forms/useZodForm";
 import { CircleHelp, Info } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/shared/Alert";
+import { isProxyAdminRole } from "@/utils/roles";
+import SavePolicyTemplateModal from "./SavePolicyTemplateModal";
 
 interface AddPolicyFormProps {
   visible: boolean;
@@ -34,6 +41,8 @@ interface AddPolicyFormProps {
   editingPolicy?: Policy | null;
   existingPolicies: Policy[];
   availableGuardrails: Guardrail[];
+  knownTemplateTags?: string[];
+  onTemplateCreated?: () => void;
   createPolicy: (accessToken: string, policyData: any) => Promise<any>;
   updatePolicy: (accessToken: string, policyId: string, policyData: any) => Promise<any>;
 }
@@ -81,6 +90,15 @@ const buildPolicyRequest = (values: PolicyFormValues): PolicyCreateRequest | Pol
   guardrails_add: values.guardrails_add,
   guardrails_remove: values.guardrails_remove,
   condition: values.model_condition ? { model: values.model_condition } : undefined,
+});
+
+const buildTemplateDefinition = (values: PolicyFormValues): PolicyTemplateDefinition => ({
+  inherit: values.inherit || undefined,
+  description: values.description || undefined,
+  guardrails_add: values.guardrails_add,
+  guardrails_remove: values.guardrails_remove,
+  condition: values.model_condition ? { model: values.model_condition } : undefined,
+  pipeline: null,
 });
 
 const parentGuardrails = (policy: Policy, existingPolicies: Policy[]): string[] => {
@@ -207,6 +225,8 @@ const AddPolicyForm: React.FC<AddPolicyFormProps> = ({
   editingPolicy,
   existingPolicies,
   availableGuardrails,
+  knownTemplateTags = [],
+  onTemplateCreated,
   createPolicy,
   updatePolicy,
 }) => {
@@ -219,7 +239,9 @@ const AddPolicyForm: React.FC<AddPolicyFormProps> = ({
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [step, setStep] = useState<"pick_mode" | "simple_form">("pick_mode");
   const [selectedMode, setSelectedMode] = useState<"simple" | "flow_builder">("simple");
+  const [isSaveTemplateModalOpen, setIsSaveTemplateModalOpen] = useState(false);
   const { userId, userRole } = useAuthorized();
+  const canSaveTemplate = isProxyAdminRole(userRole ?? "");
 
   // Only consider it "editing" if editingPolicy has a policy_id (real existing policy)
   const isEditing = !!editingPolicy?.policy_id;
@@ -238,7 +260,6 @@ const AddPolicyForm: React.FC<AddPolicyFormProps> = ({
 
       // If editing a pipeline policy, go directly to flow builder
       if (editingPolicy.pipeline) {
-        onClose();
         onOpenFlowBuilder();
         return;
       }
@@ -289,6 +310,7 @@ const AddPolicyForm: React.FC<AddPolicyFormProps> = ({
   };
 
   const handleClose = () => {
+    setIsSaveTemplateModalOpen(false);
     form.reset(EMPTY_VALUES);
     setStep("pick_mode");
     setSelectedMode("simple");
@@ -579,6 +601,11 @@ const AddPolicyForm: React.FC<AddPolicyFormProps> = ({
               <Button type="button" variant="outline" onClick={handleClose}>
                 {t("policies.addPolicyForm.buttons.cancel")}
               </Button>
+              {!isEditing && canSaveTemplate && (
+                <Button type="button" variant="secondary" onClick={() => setIsSaveTemplateModalOpen(true)}>
+                  {t("policies.addPolicyForm.buttons.saveAsTemplate")}
+                </Button>
+              )}
               <Button
                 type="button"
                 onClick={form.handleSubmit(handleSubmit)}
@@ -591,6 +618,18 @@ const AddPolicyForm: React.FC<AddPolicyFormProps> = ({
             </div>
           </form>
         </TooltipProvider>
+        {isSaveTemplateModalOpen && (
+          <SavePolicyTemplateModal
+            visible
+            accessToken={accessToken}
+            knownTags={knownTemplateTags}
+            defaultName={form.getValues("policy_name") || ""}
+            defaultDescription={form.getValues("description") || ""}
+            definition={buildTemplateDefinition(form.getValues())}
+            onClose={() => setIsSaveTemplateModalOpen(false)}
+            onSuccess={onTemplateCreated}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

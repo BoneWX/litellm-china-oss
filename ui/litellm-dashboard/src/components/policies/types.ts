@@ -100,6 +100,57 @@ export interface PolicyAttachmentListResponse {
   total_count: number;
 }
 
+export interface PolicyTemplateDefinition {
+  inherit?: string | null;
+  description?: string | null;
+  guardrails_add: string[];
+  guardrails_remove: string[];
+  condition?: PolicyCondition | null;
+  pipeline?: GuardrailPipeline | null;
+}
+
+export interface PolicyTemplateWriteRequest extends PolicyTemplateDefinition {
+  template_name: string;
+  tags: string[];
+  example_sentences: string[];
+}
+
+export interface PolicyTemplateRecord {
+  template_id: string;
+  template_name: string;
+  description?: string | null;
+  tags: string[];
+  example_sentences: string[];
+  definition: PolicyTemplateDefinition;
+  schema_version: number;
+  created_by?: string | null;
+  updated_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PolicyTemplateCatalogItem {
+  id: string;
+  title: string;
+  description: string;
+  icon?: string;
+  iconColor?: string;
+  iconBg?: string;
+  guardrails: string[];
+  tags?: string[];
+  inherits?: string | null;
+  complexity?: "Low" | "Medium" | "High" | string;
+  example_sentences?: string[];
+  source?: "builtin" | "custom";
+  editable?: boolean;
+  usable?: boolean;
+  validation_errors?: string[];
+  templateData?: Partial<Policy>;
+  guardrailDefinitions?: unknown[];
+  parameters?: unknown[];
+  llm_enrichment?: unknown;
+}
+
 export interface PipelineStepResult {
   guardrail_name: string;
   outcome: "pass" | "fail" | "error" | "skip";

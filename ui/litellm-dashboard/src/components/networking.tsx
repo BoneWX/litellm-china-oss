@@ -3948,6 +3948,48 @@ export const getPolicyTemplates = async (accessToken: string) => {
   }
 };
 
+export const createPolicyTemplate = async (
+  accessToken: string,
+  templateData: object,
+) => {
+  try {
+    return await apiClient.post(`/policy/templates/custom`, {
+      accessToken,
+      body: templateData,
+    });
+  } catch (error) {
+    console.error("Failed to create policy template:", error);
+    throw error;
+  }
+};
+
+export const updatePolicyTemplate = async (
+  accessToken: string,
+  templateId: string,
+  templateData: object,
+) => {
+  try {
+    return await apiClient.put(`/policy/templates/custom/${encodeURIComponent(templateId)}`, {
+      accessToken,
+      body: templateData,
+    });
+  } catch (error) {
+    console.error("Failed to update policy template:", error);
+    throw error;
+  }
+};
+
+export const deletePolicyTemplate = async (accessToken: string, templateId: string) => {
+  try {
+    return await apiClient.delete(`/policy/templates/custom/${encodeURIComponent(templateId)}`, {
+      accessToken,
+    });
+  } catch (error) {
+    console.error("Failed to delete policy template:", error);
+    throw error;
+  }
+};
+
 export const enrichPolicyTemplate = async (
   accessToken: string,
   templateId: string,

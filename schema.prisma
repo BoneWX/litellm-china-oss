@@ -1610,6 +1610,20 @@ model LiteLLM_PolicyAttachmentTable {
   updated_by       String?
 }
 
+model LiteLLM_PolicyTemplateTable {
+  template_id       String    @id @default(uuid())
+  template_name     String    @unique
+  description       String?
+  tags              String[]  @default([])
+  example_sentences String[]  @default([])
+  definition        Json
+  schema_version    Int       @default(1)
+  created_by        String?
+  updated_by        String?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @default(now()) @updatedAt
+}
+
 // Global tool registry - auto-discovered from LLM responses; admins set input/output policies here
 model LiteLLM_ToolTable {
   tool_id        String   @id @default(uuid())

@@ -7,7 +7,8 @@ without needing a running proxy.
 
 import json
 from pathlib import Path
-from unittest.mock import patch
+from typing import Final
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import Request
@@ -15,13 +16,23 @@ from fastapi import Request
 import litellm
 from litellm.proxy._types import UserAPIKeyAuth
 from litellm.proxy.management_endpoints.policy_endpoints.endpoints import (
+    POLICY_TEMPLATES_GITHUB_URL,
+    EnrichTemplateRequest,
     GuardrailTestResultEntry,
+    SuggestTemplatesRequest,
     _compute_overall_action,
     _test_guardrail_definitions,
+    _validate_enrichment_request,
     get_policy_templates,
     list_policies,
+    suggest_policy_templates,
 )
 from litellm.proxy.policy_engine.policy_registry import get_policy_registry
+from litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints import (
+    ALLOWED_UI_SETTINGS_FIELDS,
+    SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING,
+    UISettings,
+)
 from litellm.types.proxy.policy_engine import (
     PolicyGuardrailsResponse,
     PolicyListResponse,
@@ -382,11 +393,220 @@ async def test_policy_templates_serve_the_bundled_copy_without_fetching(monkeypa
     monkeypatch.setenv(flag, "true")
     bundled = json.loads((Path(litellm.__file__).parent / "policy_templates_backup.json").read_text(encoding="utf-8"))
 
-    with patch(
-        "litellm.llms.custom_httpx.http_handler.get_async_httpx_client",
-        side_effect=AssertionError("policy templates were fetched"),
-    ) as get_client:
-        response = await get_policy_templates(request=_policy_list_request(), user_api_key_dict=UserAPIKeyAuth())
+    with (
+        patch(
+            "litellm.llms.custom_httpx.http_handler.get_async_httpx_client",
+            side_effect=AssertionError("policy templates were fetched"),
+        ) as get_client,
+        patch(
+            "litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints.resolve_effective_ui_settings",
+            side_effect=AssertionError("UI settings were read for a hard-local template catalog"),
+        ),
+    ):
+        response = await get_policy_templates(
+            request=_policy_list_request(),
+            policy_templates=None,
+            user_api_key_dict=UserAPIKeyAuth(),
+        )
 
     get_client.assert_not_called()
-    assert response == bundled
+    assert response == [{**template, "source": "builtin", "editable": False} for template in bundled]
+
+
+def test_bundled_policy_templates_are_the_curated_domestic_catalog():
+    bundled = json.loads((Path(litellm.__file__).parent / "policy_templates_backup.json").read_text(encoding="utf-8"))
+
+    assert [template["id"] for template in bundled] == [
+        "baseline-pii-protection",
+        "nsfw-content-filter-basic",
+        "nsfw-content-filter-all-regions",
+        "mcp-security-unregistered-server-block",
+        "competitor-mention-detection",
+    ]
+
+
+def test_sync_online_policy_templates_is_an_admin_ui_setting():
+    assert UISettings().sync_online_policy_templates is False
+    assert UISettings(sync_online_policy_templates=True).sync_online_policy_templates is True
+    assert SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING in ALLOWED_UI_SETTINGS_FIELDS
+
+
+def _effective_ui_settings(values: dict[str, object]) -> MagicMock:
+    response = MagicMock()
+    response.values = values
+    return response
+
+
+@pytest.mark.asyncio
+async def test_policy_templates_stay_local_when_online_sync_is_disabled(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
+    monkeypatch.delenv("LITELLM_LOCAL_POLICY_TEMPLATES", raising=False)
+
+    with (
+        patch(
+            "litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints.resolve_effective_ui_settings",
+            AsyncMock(return_value=_effective_ui_settings({})),
+        ),
+        patch(
+            "litellm.llms.custom_httpx.http_handler.get_async_httpx_client",
+            side_effect=AssertionError("online templates fetched while the UI setting was disabled"),
+        ),
+    ):
+        response = await get_policy_templates(
+            request=_policy_list_request(),
+            policy_templates=None,
+            user_api_key_dict=UserAPIKeyAuth(),
+        )
+
+    assert {template["id"] for template in response} == {
+        "baseline-pii-protection",
+        "nsfw-content-filter-basic",
+        "nsfw-content-filter-all-regions",
+        "mcp-security-unregistered-server-block",
+        "competitor-mention-detection",
+    }
+
+
+@pytest.mark.asyncio
+async def test_policy_templates_fetch_online_catalog_when_ui_setting_is_enabled(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
+    monkeypatch.delenv("LITELLM_LOCAL_POLICY_TEMPLATES", raising=False)
+    online_templates = [{"id": "online-policy", "title": "Online Policy"}]
+    response = MagicMock(status_code=200)
+    response.json.return_value = online_templates
+    client = MagicMock()
+    client.get = AsyncMock(return_value=response)
+
+    with (
+        patch(
+            "litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints.resolve_effective_ui_settings",
+            AsyncMock(return_value=_effective_ui_settings({SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING: True})),
+        ),
+        patch(
+            "litellm.llms.custom_httpx.http_handler.get_async_httpx_client",
+            return_value=client,
+        ),
+    ):
+        templates = await get_policy_templates(
+            request=_policy_list_request(),
+            policy_templates=None,
+            user_api_key_dict=UserAPIKeyAuth(),
+        )
+
+    client.get.assert_awaited_once_with(POLICY_TEMPLATES_GITHUB_URL)
+    assert templates == [{**template, "source": "builtin", "editable": False} for template in online_templates]
+
+
+@pytest.mark.asyncio
+async def test_policy_templates_use_config_override_without_database(monkeypatch: pytest.MonkeyPatch):
+    from litellm.proxy import proxy_server
+    from litellm.proxy.config_resolvers import SettingsStore
+
+    monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
+    monkeypatch.delenv("LITELLM_LOCAL_POLICY_TEMPLATES", raising=False)
+    monkeypatch.setattr(proxy_server, "prisma_client", None)
+    settings: Final = SettingsStore("general_settings")
+    settings.load_yaml({SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING: True})
+    monkeypatch.setattr(proxy_server.proxy_config, "settings", settings)
+    online_templates = [{"id": "online-policy", "title": "Online Policy"}]
+    response = MagicMock(status_code=200)
+    response.json.return_value = online_templates
+    client = MagicMock()
+    client.get = AsyncMock(return_value=response)
+
+    with patch(
+        "litellm.llms.custom_httpx.http_handler.get_async_httpx_client",
+        return_value=client,
+    ):
+        templates = await get_policy_templates(
+            request=_policy_list_request(),
+            policy_templates=None,
+            user_api_key_dict=UserAPIKeyAuth(),
+        )
+
+    assert templates == [{**template, "source": "builtin", "editable": False} for template in online_templates]
+
+
+@pytest.mark.asyncio
+async def test_policy_templates_fall_back_to_curated_catalog_when_online_fetch_fails(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
+    monkeypatch.delenv("LITELLM_LOCAL_POLICY_TEMPLATES", raising=False)
+    client = MagicMock()
+    client.get = AsyncMock(side_effect=RuntimeError("network unavailable"))
+
+    with (
+        patch(
+            "litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints.resolve_effective_ui_settings",
+            AsyncMock(return_value=_effective_ui_settings({SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING: True})),
+        ),
+        patch(
+            "litellm.llms.custom_httpx.http_handler.get_async_httpx_client",
+            return_value=client,
+        ),
+    ):
+        templates = await get_policy_templates(
+            request=_policy_list_request(),
+            policy_templates=None,
+            user_api_key_dict=UserAPIKeyAuth(),
+        )
+
+    assert len(templates) == 5
+    assert all(template["id"] != "online-policy" for template in templates)
+
+
+@pytest.mark.asyncio
+async def test_ai_template_suggestions_use_the_same_effective_catalog():
+    effective_templates = [{"id": "custom-template", "title": "Custom Template"}]
+    suggestion = {"selected_templates": [{"template_id": "custom-template", "reason": "matches"}], "explanation": "ok"}
+
+    with (
+        patch(
+            "litellm.proxy.management_endpoints.policy_endpoints.endpoints._load_effective_policy_templates",
+            AsyncMock(return_value=effective_templates),
+        ),
+        patch(
+            "litellm.proxy.management_endpoints.policy_endpoints.ai_policy_suggester.AiPolicySuggester.suggest",
+            AsyncMock(return_value=suggestion),
+        ) as suggest,
+    ):
+        result = await suggest_policy_templates(
+            data=SuggestTemplatesRequest(description="block personal identifiers"),
+            request=_policy_list_request(),
+            policy_templates=None,
+            user_api_key_dict=UserAPIKeyAuth(),
+        )
+
+    assert result == suggestion
+    assert suggest.await_args is not None
+    assert suggest.await_args.kwargs["templates"] == [
+        {**effective_templates[0], "source": "builtin", "editable": False}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_template_enrichment_uses_the_same_effective_catalog():
+    online_template = {
+        "id": "online-brand-template",
+        "llm_enrichment": {
+            "parameter": "brand_name",
+            "prompt": "Find competitors of {{brand_name}}",
+            "result_key": "competitors",
+        },
+    }
+
+    with patch(
+        "litellm.proxy.management_endpoints.policy_endpoints.endpoints._load_effective_policy_templates",
+        AsyncMock(return_value=[online_template]),
+    ):
+        template, enrichment, brand_name = await _validate_enrichment_request(
+            EnrichTemplateRequest(
+                template_id="online-brand-template",
+                parameters={"brand_name": "Example Air"},
+            )
+        )
+
+    assert template == online_template
+    assert enrichment == online_template["llm_enrichment"]
+    assert brand_name == "Example Air"

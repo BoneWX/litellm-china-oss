@@ -6,14 +6,30 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "@/lib/toast";
-import { ShieldCheck, ShieldAlert, FlaskConical, CircleDollarSign, CheckCircle2 } from "lucide-react";
-import { getPolicyTemplates } from "@/components/networking";
+import {
+  ShieldCheck,
+  ShieldAlert,
+  FlaskConical,
+  CircleDollarSign,
+  CheckCircle2,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { deletePolicyTemplate, getPolicyTemplates } from "@/components/networking";
+import { useUISettings } from "@/app/(dashboard)/hooks/uiSettings/useUISettings";
+import { useUpdateUISettings } from "@/app/(dashboard)/hooks/uiSettings/useUpdateUISettings";
+import { Policy, PolicyTemplateCatalogItem } from "@/components/policies/types";
+import { Guardrail } from "@/components/guardrails/types";
+import DeleteResourceModal from "@/components/common_components/DeleteResourceModal";
 import {
   localizePolicyTemplate,
   localizePolicyTemplateComplexity,
   localizePolicyTemplateTag,
 } from "@/i18n/policyTemplateLocalization";
+import PolicyTemplateFormModal from "./PolicyTemplateFormModal";
 
 interface PolicyTemplateCardProps {
   title: string;
@@ -23,9 +39,15 @@ interface PolicyTemplateCardProps {
   iconBg: string;
   guardrails: string[];
   tags: string[];
-  inherits?: string;
-  complexity: "Low" | "Medium" | "High";
+  inherits?: string | null;
+  complexity?: "Low" | "Medium" | "High" | string;
+  source?: "builtin" | "custom";
+  editable?: boolean;
+  usable?: boolean;
+  validationErrors?: string[];
   onUseTemplate: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }
 
 const PolicyTemplateCard: React.FC<PolicyTemplateCardProps> = ({
@@ -38,22 +60,59 @@ const PolicyTemplateCard: React.FC<PolicyTemplateCardProps> = ({
   tags,
   inherits,
   complexity,
+  source,
+  editable,
+  usable = true,
+  validationErrors = [],
   onUseTemplate,
+  onEdit,
+  onDelete,
 }) => {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
   return (
     <Card className="h-full transition-shadow hover:shadow-md">
       <CardContent className="flex h-full flex-col">
-        <div className="mb-4 flex items-start justify-between">
+        <div className="mb-4 flex items-start justify-between gap-2">
           <div className={`rounded-lg p-2 ${iconBg}`}>
             <Icon className={`size-6 ${iconColor}`} />
           </div>
-          <Badge variant="outline">
-            {t("policies.templates.complexity", {
-              level: localizePolicyTemplateComplexity(complexity, language),
-            })}
-          </Badge>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {source && (
+              <Badge variant={source === "custom" ? "default" : "secondary"}>
+                {source === "custom" ? t("policies.templates.sourceCustom") : t("policies.templates.sourceBuiltin")}
+              </Badge>
+            )}
+            {complexity && (
+              <Badge variant="outline">
+                {t("policies.templates.complexity", {
+                  level: localizePolicyTemplateComplexity(complexity, language),
+                })}
+              </Badge>
+            )}
+            {editable && onEdit && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("policies.templates.actions.edit")}
+                title={t("policies.templates.actions.edit")}
+                onClick={onEdit}
+              >
+                <Pencil />
+              </Button>
+            )}
+            {editable && onDelete && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("policies.templates.actions.delete")}
+                title={t("policies.templates.actions.delete")}
+                onClick={onDelete}
+              >
+                <Trash2 />
+              </Button>
+            )}
+          </div>
         </div>
 
         <h3 className="mb-2 text-base font-semibold">{title}</h3>
@@ -89,8 +148,11 @@ const PolicyTemplateCard: React.FC<PolicyTemplateCardProps> = ({
           </div>
         </div>
 
-        <Button className="mt-auto w-full" onClick={onUseTemplate}>
-          {t("policies.templates.useTemplate")}
+        {validationErrors.length > 0 && (
+          <p className="mb-3 text-xs text-destructive">{validationErrors.join(" ")}</p>
+        )}
+        <Button className="mt-auto w-full" onClick={onUseTemplate} disabled={!usable}>
+          {usable ? t("policies.templates.useTemplate") : t("policies.templates.unavailable")}
         </Button>
       </CardContent>
     </Card>
@@ -98,10 +160,14 @@ const PolicyTemplateCard: React.FC<PolicyTemplateCardProps> = ({
 };
 
 interface PolicyTemplatesProps {
-  onUseTemplate: (templateData: any) => void;
+  onUseTemplate: (templateData: PolicyTemplateCatalogItem) => void;
   onOpenAiSuggestion: () => void;
   onTemplatesLoaded?: (templates: any[]) => void;
   accessToken: string | null;
+  canManageTemplates?: boolean;
+  existingPolicies?: Policy[];
+  availableGuardrails?: Guardrail[];
+  refreshSignal?: number;
 }
 
 // Map icon names from JSON to actual icon components
@@ -113,18 +179,82 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   CheckCircleIcon: CheckCircle2,
 };
 
+interface PolicyTemplateSyncState {
+  checked: boolean;
+  disabled: boolean;
+  hintKey: PolicyTemplateSyncHintKey;
+}
+
+type PolicyTemplateSyncHintKey =
+  | "policies.templates.syncOnlineUnavailable"
+  | "policies.templates.syncOnlineManagedByConfig"
+  | "policies.templates.syncOnlineHint";
+
+interface PolicyTemplateUiSettings {
+  values?: Record<string, unknown>;
+  source?: Record<string, unknown>;
+}
+
+const policyTemplateSyncHintKey = (
+  hasSettings: boolean,
+  available: boolean,
+  managedByConfig: boolean,
+): PolicyTemplateSyncHintKey => {
+  if (!hasSettings || !available) {
+    return "policies.templates.syncOnlineUnavailable";
+  }
+  if (managedByConfig) {
+    return "policies.templates.syncOnlineManagedByConfig";
+  }
+  return "policies.templates.syncOnlineHint";
+};
+
+const derivePolicyTemplateSyncState = (
+  uiSettings: PolicyTemplateUiSettings | undefined,
+  canManage: boolean,
+  pending: boolean,
+): PolicyTemplateSyncState => {
+  const values = uiSettings?.values;
+  const source = uiSettings?.source;
+  const available = values?.policy_templates_online_sync_available !== false;
+  const managedByConfig = source?.sync_online_policy_templates === "config";
+  const checked = available && values?.sync_online_policy_templates === true;
+  const permissionDenied = !canManage || pending;
+  const settingUnavailable = !uiSettings || !available || managedByConfig;
+  const disabled = permissionDenied || settingUnavailable;
+  const hintKey = policyTemplateSyncHintKey(Boolean(uiSettings), available, managedByConfig);
+
+  return { checked, disabled, hintKey };
+};
+
 const PolicyTemplates: React.FC<PolicyTemplatesProps> = ({
   onUseTemplate,
   onOpenAiSuggestion,
   onTemplatesLoaded,
   accessToken,
+  canManageTemplates = false,
+  existingPolicies = [],
+  availableGuardrails = [],
+  refreshSignal = 0,
 }) => {
   const term = useTerminology();
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
-  const [templates, setTemplates] = useState<any[]>([]);
+  const [templates, setTemplates] = useState<PolicyTemplateCatalogItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<PolicyTemplateCatalogItem | null>(null);
+  const [templateToDelete, setTemplateToDelete] = useState<PolicyTemplateCatalogItem | null>(null);
+  const [isDeletingTemplate, setIsDeletingTemplate] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const { data: uiSettings, isLoading: isSettingsLoading } = useUISettings();
+  const updateUiSettingsMutation = useUpdateUISettings(accessToken ?? "");
+  const syncState = derivePolicyTemplateSyncState(
+    uiSettings,
+    canManageTemplates,
+    updateUiSettingsMutation.isPending,
+  );
 
   // Compute all unique tags with counts
   const tagCounts = useMemo(() => {
@@ -138,6 +268,7 @@ const PolicyTemplates: React.FC<PolicyTemplatesProps> = ({
     // Sort alphabetically
     return Object.entries(counts).sort(([a], [b]) => a.localeCompare(b));
   }, [templates]);
+  const knownTags = useMemo(() => tagCounts.map(([tag]) => tag), [tagCounts]);
 
   // Filter templates: show templates that have ALL selected tags (AND logic)
   const filteredTemplates = useMemo(() => {
@@ -165,9 +296,9 @@ const PolicyTemplates: React.FC<PolicyTemplatesProps> = ({
   };
 
   useEffect(() => {
-    const fetchTemplates = async () => {
-      if (!accessToken) return;
+    if (isSettingsLoading || !accessToken) return;
 
+    const fetchTemplates = async () => {
       setIsLoading(true);
       try {
         const data = await getPolicyTemplates(accessToken);
@@ -182,9 +313,50 @@ const PolicyTemplates: React.FC<PolicyTemplatesProps> = ({
     };
 
     fetchTemplates();
-  }, [accessToken]);
+  }, [accessToken, isSettingsLoading, onTemplatesLoaded, refreshKey, refreshSignal, syncState.checked, t]);
 
-  if (isLoading) {
+  const handleSyncOnlineChange = (checked: boolean) => {
+    updateUiSettingsMutation.mutate(
+      { sync_online_policy_templates: checked },
+      {
+        onSuccess: () => {
+          toast.success(
+            checked ? t("policies.templates.syncOnlineEnabled") : t("policies.templates.syncOnlineDisabled"),
+          );
+        },
+        onError: (error) => {
+          toast.error(error instanceof Error ? error.message : t("policies.templates.syncOnlineFailed"));
+        },
+      },
+    );
+  };
+
+  const handleCreateTemplate = () => {
+    setEditingTemplate(null);
+    setIsTemplateModalOpen(true);
+  };
+
+  const handleEditTemplate = (template: PolicyTemplateCatalogItem) => {
+    setEditingTemplate(template);
+    setIsTemplateModalOpen(true);
+  };
+
+  const handleDeleteTemplate = async () => {
+    if (!accessToken || !templateToDelete?.id.startsWith("custom:")) return;
+    setIsDeletingTemplate(true);
+    try {
+      await deletePolicyTemplate(accessToken, templateToDelete.id.slice("custom:".length));
+      toast.success(t("policies.templates.actions.deleted"));
+      setTemplateToDelete(null);
+      setRefreshKey((key) => key + 1);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("policies.templates.actions.deleteFailed"));
+    } finally {
+      setIsDeletingTemplate(false);
+    }
+  };
+
+  if ((isLoading || isSettingsLoading) && templates.length === 0) {
     return (
       <div className="grid grid-cols-1 gap-6 py-20 md:grid-cols-2 xl:grid-cols-3">
         <Skeleton className="h-72 w-full" />
@@ -201,12 +373,31 @@ const PolicyTemplates: React.FC<PolicyTemplatesProps> = ({
           <h2 className="text-lg font-medium">{t("policies.templates.title")}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t("policies.templates.description")}</p>
         </div>
-        <Button variant="outline" onClick={onOpenAiSuggestion}>
-          <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 1l1.5 3.5L13 6l-3.5 1.5L8 11 6.5 7.5 3 6l3.5-1.5L8 1zm4 7l.75 1.75L14.5 10.5l-1.75.75L12 13l-.75-1.75L9.5 10.5l1.75-.75L12 8zM4 9l.75 1.75L6.5 11.5l-1.75.75L4 14l-.75-1.75L1.5 11.5l1.75-.75L4 9z" />
-          </svg>
-          {term(t("policies.templates.aiButton"))}
-        </Button>
+        <div className="flex items-center gap-4">
+          {canManageTemplates && (
+            <Button onClick={handleCreateTemplate}>
+              <Plus />
+              {t("policies.templates.createTemplate")}
+            </Button>
+          )}
+          <div className="flex items-center gap-2" title={t(syncState.hintKey)}>
+            <Switch
+              id="sync-online-policy-templates"
+              checked={syncState.checked}
+              disabled={syncState.disabled}
+              onCheckedChange={handleSyncOnlineChange}
+            />
+            <label htmlFor="sync-online-policy-templates" className="text-sm font-medium">
+              {t("policies.templates.syncOnline")}
+            </label>
+          </div>
+          <Button variant="outline" onClick={onOpenAiSuggestion}>
+            <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M8 1l1.5 3.5L13 6l-3.5 1.5L8 11 6.5 7.5 3 6l3.5-1.5L8 1zm4 7l.75 1.75L14.5 10.5l-1.75.75L12 13l-.75-1.75L9.5 10.5l1.75-.75L12 8zM4 9l.75 1.75L6.5 11.5l-1.75.75L4 14l-.75-1.75L1.5 11.5l1.75-.75L4 9z" />
+            </svg>
+            {term(t("policies.templates.aiButton"))}
+          </Button>
+        </div>
       </div>
 
       <div className="flex gap-6">
@@ -257,14 +448,20 @@ const PolicyTemplates: React.FC<PolicyTemplatesProps> = ({
                   key={template.id || index}
                   title={localizedTemplate.title}
                   description={localizedTemplate.description}
-                  icon={iconMap[template.icon] || ShieldCheck}
-                  iconColor={template.iconColor}
-                  iconBg={template.iconBg}
+                  icon={iconMap[template.icon ?? ""] || ShieldCheck}
+                  iconColor={template.iconColor || "text-primary"}
+                  iconBg={template.iconBg || "bg-primary/10"}
                   guardrails={template.guardrails}
                   tags={(template.tags || []).map((tag: string) => localizePolicyTemplateTag(tag, language))}
                   inherits={template.inherits}
                   complexity={template.complexity}
+                  source={template.source}
+                  editable={canManageTemplates && template.editable === true}
+                  usable={template.usable !== false}
+                  validationErrors={template.validation_errors}
                   onUseTemplate={() => onUseTemplate(template)}
+                  onEdit={() => handleEditTemplate(template)}
+                  onDelete={() => setTemplateToDelete(template)}
                 />
               );
             })}
@@ -280,6 +477,37 @@ const PolicyTemplates: React.FC<PolicyTemplatesProps> = ({
           )}
         </div>
       </div>
+
+      {isTemplateModalOpen && (
+        <PolicyTemplateFormModal
+          visible
+          template={editingTemplate}
+          existingPolicies={existingPolicies}
+          availableGuardrails={availableGuardrails}
+          knownTags={knownTags}
+          accessToken={accessToken}
+          onClose={() => {
+            setIsTemplateModalOpen(false);
+            setEditingTemplate(null);
+          }}
+          onSuccess={() => setRefreshKey((key) => key + 1)}
+        />
+      )}
+
+      <DeleteResourceModal
+        isOpen={templateToDelete !== null}
+        title={t("policies.templates.actions.deleteTitle")}
+        message={t("policies.templates.actions.deleteMessage")}
+        resourceInformation={[
+          {
+            label: t("policies.templateForm.fields.name"),
+            value: templateToDelete?.title,
+          },
+        ]}
+        onCancel={() => setTemplateToDelete(null)}
+        onOk={handleDeleteTemplate}
+        confirmLoading={isDeletingTemplate}
+      />
     </div>
   );
 };

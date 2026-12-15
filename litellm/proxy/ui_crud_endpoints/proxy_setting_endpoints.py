@@ -24,6 +24,7 @@ from typing_extensions import NotRequired, ReadOnly, TypedDict
 import litellm
 from litellm._internal_context import with_service_target
 from litellm._logging import verbose_proxy_logger
+from litellm.litellm_core_utils.offline_mode import is_offline_mode
 from litellm.litellm_core_utils.sensitive_data_masker import mask_sensitive_keys
 from litellm.proxy._types import *
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
@@ -258,6 +259,20 @@ class UIThemeSettingsResponse(SettingsResponse):
 
 
 _TEAM_ADMIN_FIELD_ENUM: Final = tuple(sorted(SUPPORTED_TEAM_ADMIN_PERMISSIONS))
+SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING: Final = "sync_online_policy_templates"
+POLICY_TEMPLATES_ONLINE_SYNC_AVAILABLE_UI_SETTING: Final = "policy_templates_online_sync_available"
+
+
+def policy_templates_online_sync_available() -> bool:
+    return not (
+        is_offline_mode()
+        or os.getenv("LITELLM_LOCAL_POLICY_TEMPLATES", "").strip().lower()
+        in {
+            "true",
+            "1",
+            "yes",
+        }
+    )
 
 
 class UISettings(LiteLLMBaseModel):
@@ -361,6 +376,14 @@ class UISettings(LiteLLMBaseModel):
         description="If true, shows the Chat page in the UI sidebar, letting users chat with an LLM and connect their own MCP server credentials via OAuth.",
     )
 
+    sync_online_policy_templates: bool = Field(
+        default=False,
+        description=(
+            "If true, the policy templates page and AI template lookup use the online policy template catalog. "
+            "When false, they use the bundled curated catalog."
+        ),
+    )
+
     team_admin_editable_team_fields: Sequence[str] = Field(
         default=(),
         description=(
@@ -406,6 +429,7 @@ ALLOWED_UI_SETTINGS_FIELDS: Final = {
     "disable_custom_api_keys",
     "disable_key_generate_for_org_admin",
     "enable_chat_ui",
+    SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING,
     TEAM_ADMIN_EDITABLE_TEAM_FIELDS_SETTING,
 }
 
@@ -1932,41 +1956,41 @@ async def update_background_chat_settings(
     return _background_chat_settings_response(config)
 
 
-@router.get(
-    "/get/ui_settings",
-    tags=["UI Settings"],
-    response_model=UISettingsResponse,
-)
-@with_service_target(CONFIG_PARAMS_TARGET)
-async def get_ui_settings():
-    """
-    Get UI-specific configuration flags.
-    All authenticated users can fetch these settings for client-side behavior.
-    """
-    from litellm.proxy.proxy_server import prisma_client, proxy_config
+async def _read_stored_ui_settings(*, require_database: bool) -> dict[str, JsonValue]:
+    from litellm.proxy.proxy_server import prisma_client
 
     if prisma_client is None:
-        raise HTTPException(
-            status_code=500,
-            detail={"error": "Database not connected. Please connect a database."},
-        )
+        if require_database:
+            raise HTTPException(
+                status_code=500,
+                detail={"error": "Database not connected. Please connect a database."},
+            )
+        return {}
 
     db_record: Final = await _ui_settings_db(UISettingsRepository(prisma_client)).find_unique(
         where={"id": "ui_settings"}
     )
-
     stored: Final = (db_record.ui_settings if db_record else None) or "{}"
     parsed: Final = json.loads(stored) if isinstance(stored, str) else stored
-
-    # Sanitize any unexpected keys from persisted config before returning
     ui_settings: Final = {k: v for k, v in parsed.items() if k in ALLOWED_UI_SETTINGS_FIELDS}
-
     apply_runtime_general_settings_flags(ui_settings)
 
-    # Refresh DualCache so other code paths (e.g. /user/filter/ui) see fresh values
     from litellm.proxy.proxy_server import user_api_key_cache
 
-    await user_api_key_cache.async_set_cache(key=UI_SETTINGS_CACHE_KEY, value=ui_settings, ttl=UI_SETTINGS_CACHE_TTL)
+    await user_api_key_cache.async_set_cache(
+        key=UI_SETTINGS_CACHE_KEY,
+        value=ui_settings,
+        ttl=UI_SETTINGS_CACHE_TTL,
+    )
+    return ui_settings
+
+
+@with_service_target(CONFIG_PARAMS_TARGET)
+async def resolve_effective_ui_settings(*, require_database: bool = True) -> UISettingsResponse:
+    from litellm.proxy.proxy_server import proxy_config
+
+    ui_settings: Final = await _read_stored_ui_settings(require_database=require_database)
+    online_template_sync_available: Final = policy_templates_online_sync_available()
 
     effective_ui_settings: Final[Mapping[str, object]] = MappingProxyType(
         {
@@ -1988,6 +2012,12 @@ async def get_ui_settings():
     values: Final[Mapping[str, object]] = MappingProxyType(
         {
             **resolved_settings.values,
+            SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING: (
+                resolved_settings.values.get(SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING, False)
+                if online_template_sync_available
+                else False
+            ),
+            POLICY_TEMPLATES_ONLINE_SYNC_AVAILABLE_UI_SETTING: online_template_sync_available,
             ENABLE_PTU_COST_ATTRIBUTION_UI_SETTING: is_ptu_cost_attribution_enabled(),
             APPLY_USER_BUDGET_TO_TEAM_KEYS_UI_SETTING: _derived_ui_setting_value(
                 APPLY_USER_BUDGET_TO_TEAM_KEYS_UI_SETTING
@@ -2009,6 +2039,19 @@ async def get_ui_settings():
         field_schema=resolved_settings.field_schema,
         source=source,
     )
+
+
+@router.get(
+    "/get/ui_settings",
+    tags=["UI Settings"],
+    response_model=UISettingsResponse,
+)
+async def get_ui_settings() -> UISettingsResponse:
+    """
+    Get UI-specific configuration flags.
+    All authenticated users can fetch these settings for client-side behavior.
+    """
+    return await resolve_effective_ui_settings(require_database=True)
 
 
 @router.patch(

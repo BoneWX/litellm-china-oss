@@ -51,20 +51,44 @@
         "createGuardrailsFailed": "创建护栏失败，请重试。"
       }
     },
+    "addPolicyForm": {
+      "buttons": {
+        "saveAsTemplate": "保存为模板"
+      }
+    },
     "templates": {
       "complexity": "{{level}}复杂度",
       "inheritsFrom": "继承自：",
       "includedGuardrails": "包含的护栏",
       "useTemplate": "使用模板",
+      "unavailable": "模板不可用",
       "fetchFailed": "获取策略模板失败",
       "title": "策略模板",
       "description": "从预配置模板开始，快速为组织设置护栏。",
       "aiButton": "使用 AI 查找模板",
+      "syncOnline": "同步在线模板",
+      "syncOnlineEnabled": "已开启在线模板同步",
+      "syncOnlineDisabled": "已关闭在线模板同步",
+      "syncOnlineFailed": "更新在线模板同步失败",
+      "syncOnlineHint": "关闭时使用本地精选模板，开启后从上游获取完整官方模板。",
+      "syncOnlineManagedByConfig": "此设置由代理配置管理。",
+      "syncOnlineUnavailable": "当前部署不可用在线模板同步。",
       "categories": "分类",
       "clearAll": "全部清除",
       "showing": "显示 {{shown}} / {{total}} 个模板",
       "noMatch": "没有符合所选筛选条件的模板。",
-      "clearFilters": "清除所有筛选条件"
+      "clearFilters": "清除所有筛选条件",
+      "createTemplate": "新建模板",
+      "sourceBuiltin": "官方",
+      "sourceCustom": "自定义",
+      "actions": {
+        "edit": "编辑模板",
+        "delete": "删除模板",
+        "deleted": "模板已删除",
+        "deleteFailed": "删除模板失败",
+        "deleteTitle": "删除模板",
+        "deleteMessage": "确定删除这个自定义模板吗？由它创建的现有策略不会改变。"
+      }
     },
     "guardrailSelection": {
       "progress": "模板 {{current}} / {{total}}",
@@ -120,6 +144,45 @@
       "cancel": "取消",
       "creating": "正在创建护栏...",
       "continue": "继续"
+    },
+    "templateForm": {
+      "titles": {
+        "create": "新建自定义模板",
+        "edit": "编辑自定义模板"
+      },
+      "fields": {
+        "name": "模板名称",
+        "namePlaceholder": "例如：国内 PII 防护",
+        "description": "模板描述",
+        "descriptionPlaceholder": "说明这个模板适合什么场景",
+        "categories": "分类",
+        "categoriesPlaceholder": "选择或输入分类",
+        "examples": "示例语句",
+        "examplesPlaceholder": "每行输入一条示例",
+        "mode": "策略模式"
+      },
+      "errors": {
+        "nameRequired": "请输入模板名称",
+        "guardrailRequired": "请为每个流水线步骤选择护栏"
+      },
+      "flowNotice": {
+        "title": "流水线模板",
+        "description": "模板会保存流水线的步骤顺序和动作。使用模板时仍需填写新的策略名称。"
+      },
+      "toasts": {
+        "created": "模板已创建",
+        "updated": "模板已更新",
+        "saveFailed": "保存模板失败"
+      },
+      "buttons": {
+        "cancel": "取消",
+        "create": "创建模板",
+        "update": "更新模板"
+      }
+    },
+    "saveTemplateModal": {
+      "title": "将策略保存为模板",
+      "save": "保存模板"
     },
     "aiSuggestionModal": {
       "title": "AI 策略推荐",

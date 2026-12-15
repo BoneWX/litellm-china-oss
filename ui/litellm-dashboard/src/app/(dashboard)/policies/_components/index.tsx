@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Alert, AlertDescription, AlertTitle, AlertAction } from "@/components/shared/Alert";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { toast } from "@/lib/toast";
 import { Info, TriangleAlert, X } from "lucide-react";
-import { isAdminRole } from "@/utils/roles";
+import { isAdminRole, isProxyAdminRole } from "@/utils/roles";
 import PolicyTable from "./PolicyTable";
 import PolicyInfoView from "./policy_info";
 import AddPolicyForm from "./add_policy_form";
@@ -25,13 +25,14 @@ import {
   getPolicyAttachmentsList,
   getGuardrailsList,
   getPolicyInfo,
+  getPolicyTemplates,
   createPolicyCall,
   updatePolicyCall,
   createPolicyAttachmentCall,
   createGuardrailCall,
   enrichPolicyTemplate,
 } from "@/components/networking";
-import { Policy, PolicyAttachment } from "@/components/policies/types";
+import { Policy, PolicyAttachment, PolicyTemplateCatalogItem } from "@/components/policies/types";
 import { Guardrail } from "@/components/guardrails/types";
 import DeleteResourceModal from "@/components/common_components/DeleteResourceModal";
 
@@ -121,10 +122,18 @@ const PoliciesPanel: React.FC<PoliciesPanelProps> = ({ accessToken, userRole }) 
   const [pendingTemplate, setPendingTemplate] = useState<any>(null);
   const [isAiSuggestionModalOpen, setIsAiSuggestionModalOpen] = useState(false);
   const [loadedTemplates, setLoadedTemplates] = useState<any[]>([]);
+  const [templateRefreshSignal, setTemplateRefreshSignal] = useState(0);
   const [templateQueue, setTemplateQueue] = useState<any[]>([]);
   const [templateQueueProgress, setTemplateQueueProgress] = useState<{ current: number; total: number } | null>(null);
 
   const isAdmin = userRole ? isAdminRole(userRole) : false;
+  const knownTemplateTags = useMemo(
+    () =>
+      Array.from(
+        new Set(loadedTemplates.flatMap((template) => (Array.isArray(template.tags) ? template.tags : []))),
+      ),
+    [loadedTemplates],
+  );
 
   const fetchPolicies = useCallback(async () => {
     if (!accessToken) return;
@@ -250,9 +259,49 @@ const PoliciesPanel: React.FC<PoliciesPanelProps> = ({ accessToken, userRole }) 
     fetchAttachments();
   };
 
-  const handleUseTemplate = async (template: any) => {
+  const handleTemplateCatalogChanged = () => {
+    setTemplateRefreshSignal((signal) => signal + 1);
+  };
+
+  const handleUseTemplate = async (template: PolicyTemplateCatalogItem) => {
     if (!accessToken) {
       toast.error(t("policies.panel.toasts.authRequired"));
+      return;
+    }
+
+    if (template.source === "custom") {
+      let freshTemplates: PolicyTemplateCatalogItem[];
+      try {
+        freshTemplates = (await getPolicyTemplates(accessToken)) as PolicyTemplateCatalogItem[];
+      } catch (error) {
+        console.error("Error validating custom policy template:", error);
+        toast.error(t("policies.templates.fetchFailed"));
+        return;
+      }
+      const freshTemplate = freshTemplates.find((candidate) => candidate.id === template.id);
+      if (!freshTemplate) {
+        toast.error(t("policies.templates.unavailable"));
+        return;
+      }
+      if (freshTemplate.usable === false) {
+        toast.error(freshTemplate.validation_errors?.join(" ") || t("policies.templates.unavailable"));
+        return;
+      }
+      setLoadedTemplates(freshTemplates);
+      const templateData = freshTemplate.templateData;
+      const templatePolicy: Policy = {
+        policy_id: "",
+        policy_name: "",
+        inherit: templateData?.inherit ?? null,
+        description: templateData?.description ?? freshTemplate.description ?? null,
+        guardrails_add: templateData?.guardrails_add ?? [],
+        guardrails_remove: templateData?.guardrails_remove ?? [],
+        condition: templateData?.condition ?? null,
+        pipeline: templateData?.pipeline ?? null,
+      };
+      setEditingPolicy(templatePolicy);
+      setIsAddPolicyModalVisible(true);
+      setActiveTab("policies");
       return;
     }
 
@@ -430,6 +479,9 @@ const PoliciesPanel: React.FC<PoliciesPanelProps> = ({ accessToken, userRole }) 
         accessToken={accessToken}
         editingPolicy={editingPolicy}
         availableGuardrails={guardrailsList}
+        canSaveTemplate={isProxyAdminRole(userRole ?? "")}
+        knownTemplateTags={knownTemplateTags}
+        onTemplateCreated={handleTemplateCatalogChanged}
         createPolicy={createPolicyCall}
         updatePolicy={updatePolicyCall}
         onVersionCreated={(newPolicy) => {
@@ -472,6 +524,10 @@ const PoliciesPanel: React.FC<PoliciesPanelProps> = ({ accessToken, userRole }) 
             onOpenAiSuggestion={() => setIsAiSuggestionModalOpen(true)}
             onTemplatesLoaded={setLoadedTemplates}
             accessToken={accessToken}
+            canManageTemplates={isProxyAdminRole(userRole ?? "")}
+            existingPolicies={policiesList}
+            availableGuardrails={guardrailsList}
+            refreshSignal={templateRefreshSignal}
           />
         </TabsContent>
 
@@ -523,6 +579,8 @@ const PoliciesPanel: React.FC<PoliciesPanelProps> = ({ accessToken, userRole }) 
             editingPolicy={editingPolicy}
             existingPolicies={policiesList}
             availableGuardrails={guardrailsList}
+            knownTemplateTags={knownTemplateTags}
+            onTemplateCreated={handleTemplateCatalogChanged}
             createPolicy={createPolicyCall}
             updatePolicy={updatePolicyCall}
           />
