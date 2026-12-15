@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../../tests/test-utils";
 import type { Policy } from "@/components/policies/types";
+import * as networking from "@/components/networking";
 import AddPolicyForm from "./add_policy_form";
 
 vi.mock("@/components/networking", () => ({
   getResolvedGuardrails: vi.fn().mockResolvedValue({ resolved_guardrails: [] }),
   modelAvailableCall: vi.fn().mockResolvedValue({ data: [{ id: "gpt-4" }] }),
+  createPolicyTemplate: vi.fn().mockResolvedValue({}),
 }));
 
 vi.mock("@/components/molecules/notifications_manager", () => ({
@@ -209,5 +211,55 @@ describe("AddPolicyForm", () => {
     expect(onOpenFlowBuilder).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(createPolicy).not.toHaveBeenCalled();
+  });
+
+  it("should offer saving a new simple policy configuration as a template without creating the policy", async () => {
+    const user = userEvent.setup();
+    const onTemplateCreated = vi.fn();
+    vi.mocked(networking.createPolicyTemplate).mockResolvedValue({});
+    renderWithProviders(<AddPolicyForm {...defaultProps} onTemplateCreated={onTemplateCreated} />);
+    await enterSimpleForm(user);
+
+    fireEvent.change(await screen.findByLabelText("Policy Name"), { target: { value: "template-source" } });
+    await user.click(screen.getByRole("button", { name: "Save as Template" }));
+
+    expect(await screen.findByText("Save Policy as Template")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save Template" }));
+
+    await waitFor(() => {
+      expect(onTemplateCreated).toHaveBeenCalledTimes(1);
+    });
+    expect(createPolicy).not.toHaveBeenCalled();
+  });
+
+  it("should hand a seeded flow template to the flow builder without clearing it", async () => {
+    const onClose = vi.fn();
+    const onOpenFlowBuilder = vi.fn();
+    const flowTemplatePolicy: Policy = {
+      policy_id: "",
+      policy_name: "",
+      inherit: null,
+      description: "Flow template",
+      guardrails_add: ["guard-a"],
+      guardrails_remove: [],
+      condition: null,
+      pipeline: {
+        mode: "pre_call",
+        steps: [{ guardrail: "guard-a", on_pass: "next", on_fail: "block" }],
+      },
+    };
+    renderWithProviders(
+      <AddPolicyForm
+        {...defaultProps}
+        editingPolicy={flowTemplatePolicy}
+        onClose={onClose}
+        onOpenFlowBuilder={onOpenFlowBuilder}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(onOpenFlowBuilder).toHaveBeenCalledTimes(1);
+    });
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

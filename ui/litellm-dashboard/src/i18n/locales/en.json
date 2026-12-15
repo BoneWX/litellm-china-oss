@@ -2278,6 +2278,7 @@
         "cancel": "Cancel",
         "continueToBuilder": "Continue to Builder",
         "create": "Create Policy",
+        "saveAsTemplate": "Save as Template",
         "update": "Update Policy"
       },
       "toasts": {
@@ -2454,15 +2455,34 @@
       "inheritsFrom": "Inherits from: ",
       "includedGuardrails": "Included Guardrails",
       "useTemplate": "Use Template",
+      "unavailable": "Template Unavailable",
       "fetchFailed": "Failed to fetch policy templates",
       "title": "Policy Templates",
       "description": "Start with a pre-configured policy template to quickly set up guardrails for your organization.",
       "aiButton": "Use AI to find templates",
+      "syncOnline": "Sync online templates",
+      "syncOnlineEnabled": "Online template sync enabled",
+      "syncOnlineDisabled": "Online template sync disabled",
+      "syncOnlineFailed": "Failed to update online template sync",
+      "syncOnlineHint": "Off uses the curated local templates. On fetches the full upstream catalog.",
+      "syncOnlineManagedByConfig": "This setting is managed by the proxy configuration.",
+      "syncOnlineUnavailable": "Online template sync is unavailable in this deployment.",
       "categories": "Categories",
       "clearAll": "Clear all",
       "showing": "Showing {{shown}} of {{total}} templates",
       "noMatch": "No templates match the selected filters.",
-      "clearFilters": "Clear all filters"
+      "clearFilters": "Clear all filters",
+      "createTemplate": "Create Template",
+      "sourceBuiltin": "Official",
+      "sourceCustom": "Custom",
+      "actions": {
+        "edit": "Edit template",
+        "delete": "Delete template",
+        "deleted": "Template deleted",
+        "deleteFailed": "Failed to delete template",
+        "deleteTitle": "Delete Template",
+        "deleteMessage": "Delete this custom template? Existing policies created from it will not be changed."
+      }
     },
     "guardrailSelection": {
       "progress": "Template {{current}} of {{total}}",
@@ -2518,6 +2538,65 @@
       "cancel": "Cancel",
       "creating": "Creating guardrails...",
       "continue": "Continue"
+    },
+    "templateForm": {
+      "titles": {
+        "create": "Create Custom Template",
+        "edit": "Edit Custom Template"
+      },
+      "fields": {
+        "name": "Template Name",
+        "namePlaceholder": "e.g. Domestic PII Protection",
+        "description": "Description",
+        "descriptionPlaceholder": "Explain when this template should be used",
+        "categories": "Categories",
+        "categoriesPlaceholder": "Select or add categories",
+        "examples": "Example Prompts",
+        "examplesPlaceholder": "Enter one example per line",
+        "mode": "Policy Mode"
+      },
+      "aiCategories": {
+        "button": "AI Suggest Categories",
+        "title": "AI Category Recommendation",
+        "modelLabel": "Model",
+        "modelLoading": "Loading models...",
+        "modelPlaceholder": "Select a model",
+        "noModels": "No models available. Add a model in Model Hub first.",
+        "loadModelsFailed": "Failed to load models",
+        "generate": "Suggest Categories",
+        "regenerate": "Regenerate",
+        "contextRequired": "Enter a template name first",
+        "generateFailed": "Failed to suggest categories",
+        "noSuggestion": "No category suggestions were returned. Try again or add categories manually.",
+        "existingBadge": "Existing",
+        "newBadge": "New",
+        "reasonTitle": "Reason",
+        "apply": "Apply Suggestion",
+        "close": "Close",
+        "hint": "AI only recommends categories. Review or edit them before saving."
+      },
+      "errors": {
+        "nameRequired": "Please enter a template name",
+        "guardrailRequired": "Select a guardrail for every pipeline step"
+      },
+      "flowNotice": {
+        "title": "Flow template",
+        "description": "The template stores the pipeline step order and actions. Users can still choose a new policy name when using it."
+      },
+      "toasts": {
+        "created": "Template created",
+        "updated": "Template updated",
+        "saveFailed": "Failed to save template"
+      },
+      "buttons": {
+        "cancel": "Cancel",
+        "create": "Create Template",
+        "update": "Update Template"
+      }
+    },
+    "saveTemplateModal": {
+      "title": "Save Policy as Template",
+      "save": "Save Template"
     },
     "flowBuilder": {
       "actions": {

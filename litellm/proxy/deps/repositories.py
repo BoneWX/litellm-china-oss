@@ -4,10 +4,12 @@ from fastapi import Depends
 
 from litellm.models.deployment_warning import DeploymentWarningIgnoreStore
 from litellm.models.gateway_activity import GatewayActivityStore
+from litellm.models.policy_template import PolicyTemplateStore
 from litellm.models.user_banner import UserBannerStore
 from litellm.proxy.deps.database import DatabaseDep
 from litellm.repositories.deployment_warning_ignore_repository import DeploymentWarningIgnoreRepository
 from litellm.repositories.gateway_activity_repository import GatewayActivityRepository
+from litellm.repositories.policy_template_repository import PolicyTemplateRepository
 from litellm.repositories.user_banner_repository import UserBannerRepository
 
 
@@ -34,3 +36,10 @@ async def get_gateway_activity_repository(database: DatabaseDep) -> GatewayActiv
 GatewayActivityRepositoryDep: TypeAlias = Annotated[
     GatewayActivityStore | None, Depends(get_gateway_activity_repository)
 ]
+
+
+async def get_policy_template_repository(database: DatabaseDep) -> PolicyTemplateStore | None:
+    return None if database is None else PolicyTemplateRepository(database.prisma, use_writer=True)
+
+
+PolicyTemplateRepositoryDep: TypeAlias = Annotated[PolicyTemplateStore | None, Depends(get_policy_template_repository)]

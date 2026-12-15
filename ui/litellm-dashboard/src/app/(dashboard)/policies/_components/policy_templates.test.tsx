@@ -1,7 +1,7 @@
 import React from "react";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/../tests/test-utils";
+import { renderWithProviders, testQueryClient } from "@/../tests/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as networking from "@/components/networking";
 import i18n from "@/i18n/i18n";
@@ -44,11 +44,26 @@ const defaultProps = {
   onUseTemplate: vi.fn(),
   onOpenAiSuggestion: vi.fn(),
   accessToken: "test-token",
+  canManageTemplates: true,
 };
 
 describe("PolicyTemplates", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    testQueryClient.clear();
+    vi.mocked(networking.getUiSettings).mockResolvedValue({
+      values: {
+        sync_online_policy_templates: false,
+        policy_templates_online_sync_available: true,
+      },
+      source: {},
+    });
+    vi.mocked(networking.updateUiSettings).mockResolvedValue({
+      message: "UI settings updated successfully",
+      status: "success",
+      settings: { sync_online_policy_templates: false },
+    });
+    vi.mocked(networking.deletePolicyTemplate).mockResolvedValue({ message: "deleted" });
     await i18n.changeLanguage("en");
   });
 
@@ -97,6 +112,130 @@ describe("PolicyTemplates", () => {
     await screen.findByText("Policy Templates");
     await user.click(screen.getByRole("button", { name: /use ai to find templates/i }));
     expect(defaultProps.onOpenAiSuggestion).toHaveBeenCalled();
+  });
+
+  it("should update the persisted online template sync setting from the switch", async () => {
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderWithProviders(<PolicyTemplates {...defaultProps} />);
+
+    const syncSwitch = await screen.findByRole("switch", { name: /sync online templates/i });
+    await waitFor(() => {
+      expect(syncSwitch).not.toBeChecked();
+    });
+    await user.click(syncSwitch);
+
+    await waitFor(() => {
+      expect(networking.updateUiSettings).toHaveBeenCalledWith("test-token", {
+        sync_online_policy_templates: true,
+      });
+    });
+  });
+
+  it("should disable the online template sync switch for non-admin viewers", async () => {
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([]);
+    renderWithProviders(<PolicyTemplates {...defaultProps} canManageTemplates={false} />);
+
+    const syncSwitch = await screen.findByRole("switch", { name: /sync online templates/i });
+    await waitFor(() => {
+      expect(syncSwitch).toHaveAttribute("aria-disabled", "true");
+    });
+    await waitFor(() => {
+      expect(networking.getPolicyTemplates).toHaveBeenCalled();
+    });
+  });
+
+  it("should disable the switch when the proxy config manages online template sync", async () => {
+    vi.mocked(networking.getUiSettings).mockResolvedValue({
+      values: {
+        sync_online_policy_templates: true,
+        policy_templates_online_sync_available: true,
+      },
+      source: { sync_online_policy_templates: "config" },
+    });
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([]);
+    renderWithProviders(<PolicyTemplates {...defaultProps} />);
+
+    const syncSwitch = await screen.findByRole("switch", { name: /sync online templates/i });
+    await waitFor(() => {
+      expect(syncSwitch).toBeChecked();
+    });
+    await waitFor(() => {
+      expect(syncSwitch).toHaveAttribute("aria-disabled", "true");
+    });
+    await waitFor(() => {
+      expect(networking.getPolicyTemplates).toHaveBeenCalled();
+    });
+  });
+
+  it("should disable the switch when local-only template mode is forced", async () => {
+    vi.mocked(networking.getUiSettings).mockResolvedValue({
+      values: {
+        sync_online_policy_templates: true,
+        policy_templates_online_sync_available: false,
+      },
+      source: {},
+    });
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([]);
+    renderWithProviders(<PolicyTemplates {...defaultProps} />);
+
+    const syncSwitch = await screen.findByRole("switch", { name: /sync online templates/i });
+    await waitFor(() => {
+      expect(syncSwitch).not.toBeChecked();
+    });
+    await waitFor(() => {
+      expect(syncSwitch).toHaveAttribute("aria-disabled", "true");
+    });
+    await waitFor(() => {
+      expect(networking.getPolicyTemplates).toHaveBeenCalled();
+    });
+  });
+
+  it("should hide template write actions from non-admin viewers", async () => {
+    const customTemplate = makeTemplate({
+      id: "custom:tpl-viewer",
+      title: "Read-only Template",
+      source: "custom",
+      editable: true,
+    });
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([customTemplate]);
+    renderWithProviders(<PolicyTemplates {...defaultProps} canManageTemplates={false} />);
+
+    expect(await screen.findByText("Read-only Template")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create Template" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit template" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete template" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use Template" })).toBeEnabled();
+  });
+
+  it("should disable use when a custom template has invalid references", async () => {
+    const invalidTemplate = makeTemplate({
+      id: "custom:tpl-invalid",
+      title: "Invalid Template",
+      source: "custom",
+      editable: true,
+      usable: false,
+      validation_errors: ["guardrails.add: Guardrail 'missing-guardrail' not found"],
+    });
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([invalidTemplate]);
+    renderWithProviders(<PolicyTemplates {...defaultProps} />);
+
+    expect(await screen.findByText(/missing-guardrail/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Template Unavailable" })).toBeDisabled();
+  });
+
+  it("should refetch when the parent signals that the catalog changed", async () => {
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([]);
+    const { rerender } = renderWithProviders(<PolicyTemplates {...defaultProps} refreshSignal={0} />);
+    await waitFor(() => {
+      expect(networking.getPolicyTemplates).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(<PolicyTemplates {...defaultProps} refreshSignal={1} />);
+
+    await waitFor(() => {
+      expect(networking.getPolicyTemplates).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("should render tag filter checkboxes for unique tags across all templates", async () => {
@@ -151,6 +290,64 @@ describe("PolicyTemplates", () => {
     expect(screen.queryByText("Beta Template")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /clear all/i }));
     expect(screen.getByText("Beta Template")).toBeInTheDocument();
+  });
+
+  it("should open the custom template editor from an editable card", async () => {
+    const customTemplate = makeTemplate({
+      id: "custom:tpl-1",
+      title: "My Custom Template",
+      source: "custom",
+      editable: true,
+      templateData: {
+        inherit: null,
+        description: "Custom description",
+        guardrails_add: ["guardrail-a"],
+        guardrails_remove: [],
+        condition: null,
+      },
+    });
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([customTemplate]);
+    const user = userEvent.setup();
+    renderWithProviders(<PolicyTemplates {...defaultProps} />);
+
+    expect(await screen.findByText("Custom")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit template" }));
+
+    expect(await screen.findByText("Edit Custom Template")).toBeInTheDocument();
+    expect(screen.getByLabelText("Template Name")).toHaveValue("My Custom Template");
+  });
+
+  it("should delete a custom template and refresh the catalog", async () => {
+    const customTemplate = makeTemplate({
+      id: "custom:tpl-9",
+      title: "Delete Me",
+      source: "custom",
+      editable: true,
+    });
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([customTemplate]);
+    const user = userEvent.setup();
+    renderWithProviders(<PolicyTemplates {...defaultProps} />);
+
+    await user.click(await screen.findByRole("button", { name: "Delete template" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(networking.deletePolicyTemplate).toHaveBeenCalledWith("test-token", "tpl-9");
+    });
+    await waitFor(() => {
+      expect(networking.getPolicyTemplates).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("should open the create template dialog for proxy admins", async () => {
+    vi.mocked(networking.getPolicyTemplates).mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderWithProviders(<PolicyTemplates {...defaultProps} />);
+
+    await user.click(await screen.findByRole("button", { name: "Create Template" }));
+
+    expect(await screen.findByText("Create Custom Template")).toBeInTheDocument();
   });
 
   it("should localize catalog content while keeping raw template data for creation", async () => {

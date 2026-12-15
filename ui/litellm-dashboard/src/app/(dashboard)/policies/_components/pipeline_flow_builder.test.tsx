@@ -1,10 +1,10 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/../tests/test-utils";
 import PipelineFlowBuilder, { FlowBuilderPage, PipelineInfoDisplay } from "./pipeline_flow_builder";
-import { GuardrailPipeline, PipelineStep } from "@/components/policies/types";
+import { GuardrailPipeline, PipelineStep, Policy } from "@/components/policies/types";
 import { Guardrail } from "@/components/guardrails/types";
 
 vi.mock("@/components/networking");
@@ -189,5 +189,42 @@ describe("FlowBuilderPage", () => {
     expect(shellClasses).not.toContain("fixed");
     expect(window.getComputedStyle(shell).zIndex).not.toMatch(/\d/);
     expect(shellClasses.filter((cls) => /^-?z-/.test(cls))).toEqual([]);
+  });
+
+  it("offers saving a new flow configuration as a template", async () => {
+    const user = userEvent.setup();
+    const onTemplateCreated = vi.fn();
+    const templateSource: Policy = {
+      policy_id: "",
+      policy_name: "",
+      inherit: null,
+      description: "Flow template source",
+      guardrails_add: ["pii-masker"],
+      guardrails_remove: [],
+      condition: null,
+      pipeline: pipeline([step()]),
+    };
+    renderWithProviders(
+      <FlowBuilderPage
+        onBack={vi.fn()}
+        onSuccess={vi.fn()}
+        accessToken="sk-test"
+        editingPolicy={templateSource}
+        availableGuardrails={guardrails}
+        canSaveTemplate
+        onTemplateCreated={onTemplateCreated}
+        createPolicy={vi.fn()}
+        updatePolicy={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Save as Template" }));
+
+    expect(await screen.findByText("Save Policy as Template")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Template Name"), { target: { value: "Flow Template" } });
+    await user.click(screen.getByRole("button", { name: "Save Template" }));
+    await waitFor(() => {
+      expect(onTemplateCreated).toHaveBeenCalledTimes(1);
+    });
   });
 });

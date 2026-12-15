@@ -14,6 +14,7 @@ from litellm.proxy.deps.database import get_database
 from litellm.proxy.deps.repositories import (
     DeploymentWarningIgnoreRepositoryDep,
     GatewayActivityRepositoryDep,
+    PolicyTemplateRepositoryDep,
     UserBannerRepositoryDep,
 )
 from litellm.repositories import database as database_runtime
@@ -40,6 +41,10 @@ def _app(database: database_runtime.Database | None) -> FastAPI:
     @app.get("/activity")
     async def activity(activity: GatewayActivityRepositoryDep) -> tuple[GatewayActivity, ...] | None:
         return None if activity is None else await activity.get_activity("2026-01-01", "2026-01-31")
+
+    @app.get("/policy-templates")
+    async def policy_templates(templates: PolicyTemplateRepositoryDep) -> tuple[str, ...] | None:
+        return None if templates is None else tuple(t.template_id for t in await templates.list_templates())
 
     return app
 
@@ -108,5 +113,21 @@ def test_gateway_activity_reads_the_lifespan_reader_not_the_writer() -> None:
 def test_gateway_activity_without_database_is_unavailable() -> None:
     with TestClient(_app(None)) as client:
         response: Final = client.get("/activity")
+        assert response.status_code == 200
+        assert response.json() is None
+
+
+def test_policy_template_repository_uses_the_lifespan_writer_and_optional_database() -> None:
+    prisma: Final = MagicMock()
+    prisma.writer_db.litellm_policytemplatetable.find_many = AsyncMock(return_value=[])
+    with TestClient(_app(database_runtime.Database(prisma=prisma, native=NATIVE))) as client:
+        response: Final = client.get("/policy-templates")
+        assert response.status_code == 200
+        assert response.json() == []
+    prisma.writer_db.litellm_policytemplatetable.find_many.assert_awaited_once_with(order=[{"created_at": "asc"}])
+    prisma.db.litellm_policytemplatetable.find_many.assert_not_called()
+
+    with TestClient(_app(None)) as client:
+        response: Final = client.get("/policy-templates")
         assert response.status_code == 200
         assert response.json() is None

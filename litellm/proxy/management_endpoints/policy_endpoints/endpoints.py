@@ -9,15 +9,17 @@ All /policy management endpoints
 /policy/templates - Get policy templates (GitHub with local fallback)
 """
 
+import asyncio
 import copy
 import json
 import os
-from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
+from itertools import chain
 from typing import TYPE_CHECKING, Final, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from typing_extensions import TypedDict
 
 import litellm
@@ -28,16 +30,22 @@ from litellm.constants import (
     MAX_COMPETITOR_NAMES,
 )
 from litellm.integrations.custom_guardrail import CustomGuardrail
-from litellm.litellm_core_utils.offline_mode import is_offline_mode
 from litellm.llms.openai.chat.guardrail_translation.handler import (
     OpenAIChatCompletionsHandler,
 )
-from litellm.proxy._types import UserAPIKeyAuth
+from litellm.models.policy_template import (
+    PolicyTemplate,
+    PolicyTemplateDraft,
+    PolicyTemplateNameConflict,
+    PolicyTemplateStore,
+)
+from litellm.proxy._types import LitellmUserRoles, UserAPIKeyAuth
 from litellm.proxy.auth.user_api_key_auth import user_api_key_auth
 from litellm.proxy.common_utils.sse_keepalive import (
     SSE_COMMENT_PING,
     wrap_sse_stream_with_keepalive_pings,
 )
+from litellm.proxy.deps.repositories import PolicyTemplateRepositoryDep
 from litellm.proxy.guardrails.guardrail_hooks.custom_code import (
     RESPONSE_REJECTION_GUARDRAIL_CODE,
     CustomCodeGuardrail,
@@ -48,6 +56,8 @@ from litellm.proxy.policy_engine.policy_registry import get_policy_registry
 from litellm.proxy.policy_engine.policy_resolver import PolicyResolver
 from litellm.types.llms.base import LiteLLMBaseModel
 from litellm.types.proxy.policy_engine import (
+    Policy,
+    PolicyGuardrails,
     PolicyGuardrailsResponse,
     PolicyInfoResponse,
     PolicyListResponse,
@@ -57,6 +67,11 @@ from litellm.types.proxy.policy_engine import (
     PolicyTestResponse,
     PolicyValidateRequest,
     PolicyValidationResponse,
+)
+from litellm.types.proxy.policy_engine.template_types import (
+    PolicyTemplateCategorySuggestion,
+    PolicyTemplateWriteRequest,
+    SuggestTemplateCategoriesRequest,
 )
 from litellm.types.utils import GenericGuardrailAPIInputs, ModelResponse
 
@@ -624,9 +639,17 @@ async def test_policy_matching(
 
 
 POLICY_TEMPLATES_GITHUB_URL: Final = "https://raw.githubusercontent.com/BerriAI/litellm/main/policy_templates.json"
+_POLICY_TEMPLATES_ADAPTER: Final = TypeAdapter(list[dict[str, object]])
+_TEMPLATE_TAGS_ADAPTER: Final = TypeAdapter(tuple[str, ...])
 
 
-def _load_policy_templates_from_local_backup() -> list:
+def _policy_templates_must_use_local_catalog() -> bool:
+    from litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints import policy_templates_online_sync_available
+
+    return not policy_templates_online_sync_available()
+
+
+def _load_policy_templates_from_local_backup() -> list[dict[str, object]]:
     """Load policy templates from local backup file (litellm/policy_templates_backup.json)."""
     backup_path: Final = os.path.join(
         os.path.dirname(__file__),
@@ -638,34 +661,11 @@ def _load_policy_templates_from_local_backup() -> list:
     path: Final = os.path.abspath(backup_path)
     if not os.path.exists(path):
         return []
-    with open(path, "r") as f:
-        return json.load(f)
+    with open(path, "r", encoding="utf-8") as f:
+        return _POLICY_TEMPLATES_ADAPTER.validate_python(json.load(f))
 
 
-@router.get(
-    "/policy/templates",
-    tags=["policy management"],
-    dependencies=[Depends(user_api_key_auth)],
-)
-@management_endpoint_wrapper
-async def get_policy_templates(
-    request: Request,
-    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
-) -> list:
-    """
-    Get policy templates for the UI (pre-configured guardrail combinations).
-
-    Fetches from GitHub with automatic fallback to local backup on failure.
-    Set LITELLM_LOCAL_POLICY_TEMPLATES=true to skip GitHub and use local backup only.
-    """
-    use_local: Final = is_offline_mode() or os.getenv("LITELLM_LOCAL_POLICY_TEMPLATES", "").strip().lower() in (
-        "true",
-        "1",
-        "yes",
-    )
-    if use_local:
-        return _load_policy_templates_from_local_backup()
-
+async def _load_online_policy_templates() -> list[dict[str, object]] | None:
     try:
         from litellm.llms.custom_httpx.http_handler import get_async_httpx_client
         from litellm.types.llms.custom_http import httpxSpecialProvider
@@ -676,11 +676,300 @@ async def get_policy_templates(
         )
         response: Final = await async_client.get(POLICY_TEMPLATES_GITHUB_URL)
         if response.status_code == 200:
-            return response.json()
+            payload: Final = cast(object, response.json())
+            return _POLICY_TEMPLATES_ADAPTER.validate_python(payload)
     except Exception as e:
-        verbose_proxy_logger.debug("Failed to fetch policy templates from GitHub, using local backup: %s", e)
+        verbose_proxy_logger.debug("Failed to fetch online policy templates, using local backup: %s", e)
+    return None
 
+
+async def _load_effective_policy_templates() -> list[dict[str, object]]:
+    if _policy_templates_must_use_local_catalog():
+        return _load_policy_templates_from_local_backup()
+
+    from litellm.proxy.ui_crud_endpoints.proxy_setting_endpoints import (
+        SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING,
+        resolve_effective_ui_settings,
+    )
+
+    ui_settings: Final = await resolve_effective_ui_settings(require_database=False)
+    if ui_settings.values.get(SYNC_ONLINE_POLICY_TEMPLATES_UI_SETTING) is not True:
+        return _load_policy_templates_from_local_backup()
+
+    online_templates: Final = await _load_online_policy_templates()
+    if online_templates is not None:
+        return online_templates
     return _load_policy_templates_from_local_backup()
+
+
+def _custom_policy_template_to_catalog_item(
+    template: PolicyTemplate,
+    validation_errors: tuple[str, ...] = (),
+) -> dict[str, object]:
+    definition: Final = template.definition
+    description: Final = template.description or definition.description or ""
+    condition: Final = definition.condition.model_dump(mode="json") if definition.condition is not None else None
+    pipeline: Final = definition.pipeline.model_dump(mode="json") if definition.pipeline is not None else None
+    template_data: Final[dict[str, object]] = {
+        "policy_name": "",
+        "description": description,
+        "inherit": definition.inherit,
+        "guardrails_add": list(definition.guardrails_add),
+        "guardrails_remove": list(definition.guardrails_remove),
+        "condition": condition,
+        "pipeline": pipeline,
+    }
+    return {
+        "id": f"custom:{template.template_id}",
+        "title": template.template_name,
+        "description": description,
+        "icon": "ShieldCheckIcon",
+        "iconColor": "text-primary",
+        "iconBg": "bg-primary/10",
+        "guardrails": list(definition.guardrails_add),
+        "tags": list(template.tags),
+        "inherits": definition.inherit,
+        "example_sentences": list(template.example_sentences),
+        "source": "custom",
+        "editable": True,
+        "usable": not validation_errors,
+        "validation_errors": list(validation_errors),
+        "templateData": template_data,
+    }
+
+
+async def _custom_policy_template_catalog_item(template: PolicyTemplate) -> dict[str, object]:
+    validation_errors: Final = await _policy_template_validation_errors(template)
+    return _custom_policy_template_to_catalog_item(template, validation_errors)
+
+
+async def _load_policy_template_catalog(
+    policy_templates: PolicyTemplateStore | None,
+) -> list[dict[str, object]]:
+    builtin_templates: Final = await _load_effective_policy_templates()
+    custom_templates: Final = () if policy_templates is None else await policy_templates.list_templates()
+    custom_items: Final = await asyncio.gather(
+        *(_custom_policy_template_catalog_item(template) for template in custom_templates)
+    )
+    return [
+        *({**template, "source": "builtin", "editable": False} for template in builtin_templates),
+        *custom_items,
+    ]
+
+
+def _template_catalog_tags(template: Mapping[str, object]) -> tuple[str, ...]:
+    try:
+        parsed: Final = _TEMPLATE_TAGS_ADAPTER.validate_python(template.get("tags", ()))
+    except ValidationError:
+        return ()
+    return tuple(tag.strip() for tag in parsed if tag.strip())
+
+
+def _policy_template_catalog_categories(catalog: Sequence[Mapping[str, object]]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(chain.from_iterable(map(_template_catalog_tags, catalog))))
+
+
+def _template_parent_names(
+    policy_name: str | None,
+    policies: Mapping[str, Policy],
+    seen: frozenset[str] = frozenset(),
+) -> frozenset[str]:
+    if policy_name is None or policy_name in seen:
+        return seen
+    parent: Final = policies.get(policy_name)
+    return _template_parent_names(
+        parent.inherit if parent is not None else None,
+        policies,
+        seen | {policy_name},
+    )
+
+
+def _policy_from_template_draft(draft: PolicyTemplateDraft) -> Policy:
+    definition: Final = draft.definition
+    return Policy(
+        inherit=definition.inherit,
+        description=definition.description,
+        guardrails=PolicyGuardrails(
+            add=list(definition.guardrails_add),
+            remove=list(definition.guardrails_remove),
+        ),
+        condition=definition.condition,
+        pipeline=definition.pipeline,
+    )
+
+
+async def _policy_template_validation_errors(draft: PolicyTemplateDraft) -> tuple[str, ...]:
+    from litellm.proxy.policy_engine.policy_validator import PolicyValidator
+
+    registry: Final = get_policy_registry()
+    existing_policies: Final = registry.get_all_policies() if registry.is_initialized() else {}
+    parent_names: Final = _template_parent_names(draft.definition.inherit, existing_policies)
+    candidate_name: Final = f"__policy_template__{draft.template_name}"
+    validation_policies: Final[dict[str, Policy]] = {
+        **{name: existing_policies[name] for name in parent_names if name in existing_policies},
+        candidate_name: _policy_from_template_draft(draft),
+    }
+    validation: Final = await PolicyValidator(prisma_client=None).validate_policies(
+        validation_policies,
+        validate_db=False,
+    )
+    return tuple(f"{error.field or 'template'}: {error.message}" for error in validation.errors)
+
+
+async def _validate_policy_template_draft(draft: PolicyTemplateDraft) -> None:
+    errors: Final = await _policy_template_validation_errors(draft)
+    if errors:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "Invalid policy template", "errors": errors},
+        )
+
+
+async def _ensure_policy_template_name_available(
+    template_name: str,
+    policy_templates: PolicyTemplateStore,
+    *,
+    exclude_template_id: str | None = None,
+) -> None:
+    normalized: Final = template_name.strip().casefold()
+    custom_templates: Final = await policy_templates.list_templates()
+    custom_conflict: Final = any(
+        template.template_id != exclude_template_id and template.template_name.strip().casefold() == normalized
+        for template in custom_templates
+    )
+    builtin_templates: Final = await _load_effective_policy_templates()
+    builtin_conflict: Final = any(
+        str(template.get("title", "")).strip().casefold() == normalized for template in builtin_templates
+    )
+    if custom_conflict or builtin_conflict:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Policy template '{template_name}' already exists",
+        )
+
+
+def _require_policy_template_admin(user_api_key_dict: UserAPIKeyAuth) -> None:
+    if user_api_key_dict.user_role != LitellmUserRoles.PROXY_ADMIN:
+        raise HTTPException(status_code=403, detail="Admin access required to manage policy templates")
+
+
+def _require_policy_template_repository(
+    policy_templates: PolicyTemplateStore | None,
+) -> PolicyTemplateStore:
+    if policy_templates is None:
+        raise HTTPException(
+            status_code=500,
+            detail={"error": "Database not connected. Please connect a database."},
+        )
+    return policy_templates
+
+
+@router.get(
+    "/policy/templates",
+    tags=["policy management"],
+    dependencies=[Depends(user_api_key_auth)],
+)
+@management_endpoint_wrapper
+async def get_policy_templates(
+    request: Request,
+    policy_templates: PolicyTemplateRepositoryDep,
+    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
+) -> list[dict[str, object]]:
+    """
+    Get policy templates for the UI (pre-configured guardrail combinations).
+
+    Uses the UI-controlled sync setting unless offline mode or LITELLM_LOCAL_POLICY_TEMPLATES
+    forces the bundled curated catalog. Online failures fall back to the bundled catalog.
+    """
+    return await _load_policy_template_catalog(policy_templates)
+
+
+@router.post(
+    "/policy/templates/custom",
+    tags=["policy management"],
+    dependencies=[Depends(user_api_key_auth)],
+    response_model=PolicyTemplate,
+)
+@management_endpoint_wrapper
+async def create_policy_template(
+    data: PolicyTemplateWriteRequest,
+    request: Request,
+    policy_templates: PolicyTemplateRepositoryDep,
+    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
+) -> PolicyTemplate:
+    _require_policy_template_admin(user_api_key_dict)
+    repository: Final = _require_policy_template_repository(policy_templates)
+    draft: Final = data.to_draft(user_api_key_dict.user_id)
+    await _validate_policy_template_draft(draft)
+    await _ensure_policy_template_name_available(draft.template_name, repository)
+    result: Final = await repository.create_template(draft)
+    match result:
+        case PolicyTemplateNameConflict():
+            raise HTTPException(
+                status_code=409,
+                detail=f"Policy template '{draft.template_name}' already exists",
+            )
+        case PolicyTemplate():
+            return result
+
+
+@router.put(
+    "/policy/templates/custom/{template_id}",
+    tags=["policy management"],
+    dependencies=[Depends(user_api_key_auth)],
+    response_model=PolicyTemplate,
+)
+@management_endpoint_wrapper
+async def update_policy_template(
+    template_id: str,
+    data: PolicyTemplateWriteRequest,
+    request: Request,
+    policy_templates: PolicyTemplateRepositoryDep,
+    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
+) -> PolicyTemplate:
+    _require_policy_template_admin(user_api_key_dict)
+    repository: Final = _require_policy_template_repository(policy_templates)
+    existing: Final = await repository.get_template(template_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail=f"Policy template '{template_id}' not found")
+    draft: Final = data.to_draft(user_api_key_dict.user_id)
+    await _validate_policy_template_draft(draft)
+    await _ensure_policy_template_name_available(
+        draft.template_name,
+        repository,
+        exclude_template_id=template_id,
+    )
+    result: Final = await repository.update_template(template_id, draft)
+    match result:
+        case PolicyTemplateNameConflict():
+            raise HTTPException(
+                status_code=409,
+                detail=f"Policy template '{draft.template_name}' already exists",
+            )
+        case None:
+            raise HTTPException(status_code=404, detail=f"Policy template '{template_id}' not found")
+        case PolicyTemplate():
+            return result
+
+
+@router.delete(
+    "/policy/templates/custom/{template_id}",
+    tags=["policy management"],
+    dependencies=[Depends(user_api_key_auth)],
+)
+@management_endpoint_wrapper
+async def delete_policy_template(
+    template_id: str,
+    request: Request,
+    policy_templates: PolicyTemplateRepositoryDep,
+    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
+) -> dict[str, str]:
+    _require_policy_template_admin(user_api_key_dict)
+    repository: Final = _require_policy_template_repository(policy_templates)
+    deleted: Final = await repository.delete_template(template_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Policy template '{template_id}' not found")
+    return {"message": f"Policy template '{template_id}' deleted successfully"}
 
 
 class EnrichTemplateRequest(LiteLLMBaseModel):
@@ -698,13 +987,13 @@ class EnrichTemplateRequest(LiteLLMBaseModel):
     )
 
 
-def _validate_enrichment_request(data: EnrichTemplateRequest) -> tuple[dict, dict, str]:
+async def _validate_enrichment_request(data: EnrichTemplateRequest) -> tuple[dict, dict, str]:
     """
     Validate enrichment request and return (template, llm_enrichment, brand_name).
 
     Raises HTTPException on validation failure.
     """
-    templates: Final = _load_policy_templates_from_local_backup()
+    templates: Final = await _load_effective_policy_templates()
     template: Final = next((t for t in templates if t.get("id") == data.template_id), None)
     if template is None:
         raise HTTPException(status_code=404, detail=f"Template '{data.template_id}' not found")
@@ -747,7 +1036,7 @@ async def enrich_policy_template(
     Calls an onboarded LLM to discover competitors for the given brand name,
     then returns enriched guardrailDefinitions with the discovered data populated.
     """
-    template, llm_enrichment, brand_name = _validate_enrichment_request(data)
+    template, llm_enrichment, brand_name = await _validate_enrichment_request(data)
     model: Final = data.model or DEFAULT_COMPETITOR_DISCOVERY_MODEL
 
     if data.competitors:
@@ -906,7 +1195,7 @@ async def enrich_policy_template_stream(
     - data: {"type": "competitor", "name": "..."}  — each competitor as discovered
     - data: {"type": "done", "competitors": [...], "competitor_variations": {...}, "guardrailDefinitions": [...]}
     """
-    template, llm_enrichment, brand_name = _validate_enrichment_request(data)
+    template, llm_enrichment, brand_name = await _validate_enrichment_request(data)
     model: Final = data.model or DEFAULT_COMPETITOR_DISCOVERY_MODEL
 
     return StreamingResponse(
@@ -1144,6 +1433,7 @@ class SuggestTemplatesRequest(LiteLLMBaseModel):
 async def suggest_policy_templates(
     data: SuggestTemplatesRequest,
     request: Request,
+    policy_templates: PolicyTemplateRepositoryDep,
     user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
 ) -> dict:
     """
@@ -1155,12 +1445,44 @@ async def suggest_policy_templates(
         AiPolicySuggester,
     )
 
-    templates: Final = _load_policy_templates_from_local_backup()
+    templates: Final = await _load_policy_template_catalog(policy_templates)
     suggester: Final = AiPolicySuggester()
     return await suggester.suggest(
         templates=templates,
         attack_examples=data.attack_examples,
         description=data.description,
+        model=data.model,
+    )
+
+
+@router.post(
+    "/policy/templates/suggest-categories",
+    tags=["policy management"],
+    dependencies=[Depends(user_api_key_auth)],
+    response_model=PolicyTemplateCategorySuggestion,
+)
+@management_endpoint_wrapper
+async def suggest_policy_template_categories(
+    data: SuggestTemplateCategoriesRequest,
+    request: Request,
+    policy_templates: PolicyTemplateRepositoryDep,
+    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
+) -> PolicyTemplateCategorySuggestion:
+    """
+    Recommend policy template categories using an existing proxy model.
+    """
+    from litellm.proxy.management_endpoints.policy_endpoints.ai_policy_category_suggester import (
+        AiPolicyCategorySuggester,
+    )
+
+    catalog: Final = await _load_policy_template_catalog(policy_templates)
+    existing_categories: Final = _policy_template_catalog_categories(catalog)
+    return await AiPolicyCategorySuggester().suggest(
+        template_name=data.template_name,
+        description=data.description,
+        example_sentences=data.example_sentences,
+        guardrails=data.guardrails,
+        existing_categories=existing_categories,
         model=data.model,
     )
 

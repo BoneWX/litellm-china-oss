@@ -13,6 +13,7 @@ import {
   PipelineStep,
   PipelineTestResult,
   PolicyCreateRequest,
+  PolicyTemplateDefinition,
   PolicyUpdateRequest,
   Policy,
 } from "@/components/policies/types";
@@ -25,6 +26,7 @@ import {
 } from "@/components/networking";
 import { getComplianceDatasetPrompts, getFrameworks } from "@/data/compliancePrompts";
 import type { CompliancePrompt } from "@/data/compliancePrompts";
+import SavePolicyTemplateModal from "./SavePolicyTemplateModal";
 
 const TEST_SOURCE_QUICK = "quick_chat";
 const TEST_SOURCE_ALL = "__all__";
@@ -1518,6 +1520,9 @@ interface FlowBuilderPageProps {
   accessToken: string | null;
   editingPolicy?: Policy | null;
   availableGuardrails: Guardrail[];
+  canSaveTemplate?: boolean;
+  knownTemplateTags?: string[];
+  onTemplateCreated?: () => void;
   createPolicy: (accessToken: string, policyData: any) => Promise<any>;
   updatePolicy: (accessToken: string, policyId: string, policyData: any) => Promise<any>;
   onVersionCreated?: (newPolicy: Policy) => void;
@@ -1531,6 +1536,9 @@ export const FlowBuilderPage: React.FC<FlowBuilderPageProps> = ({
   accessToken,
   editingPolicy,
   availableGuardrails,
+  canSaveTemplate = false,
+  knownTemplateTags = [],
+  onTemplateCreated,
   createPolicy,
   updatePolicy,
   onVersionCreated,
@@ -1545,6 +1553,7 @@ export const FlowBuilderPage: React.FC<FlowBuilderPageProps> = ({
   const [description, setDescription] = useState(editingPolicy?.description || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showTestPanel, setShowTestPanel] = useState(false);
+  const [isSaveTemplateModalOpen, setIsSaveTemplateModalOpen] = useState(false);
   const [pipeline, setPipeline] = useState<GuardrailPipeline>(() => derivePipelineFromPolicy(editingPolicy));
   const [versions, setVersions] = useState<Policy[]>([]);
   const [isVersionsLoading, setIsVersionsLoading] = useState(false);
@@ -1701,6 +1710,21 @@ export const FlowBuilderPage: React.FC<FlowBuilderPageProps> = ({
     }
   };
 
+  const templateDefinition: PolicyTemplateDefinition = {
+    description: description || undefined,
+    guardrails_add: pipeline.steps.map((step) => step.guardrail).filter(Boolean),
+    guardrails_remove: [],
+    pipeline,
+  };
+
+  const handleOpenSaveTemplate = () => {
+    if (pipeline.steps.some((step) => !step.guardrail)) {
+      toast.error(t("policies.templateForm.errors.guardrailRequired"));
+      return;
+    }
+    setIsSaveTemplateModalOpen(true);
+  };
+
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-muted">
       {/* Header bar */}
@@ -1761,6 +1785,11 @@ export const FlowBuilderPage: React.FC<FlowBuilderPageProps> = ({
           <Button variant="secondary" onClick={() => setShowTestPanel(!showTestPanel)}>
             {showTestPanel ? t("policies.flowBuilder.page.hideTest") : t("policies.flowBuilder.page.showTest")}
           </Button>
+          {!isEditing && canSaveTemplate && (
+            <Button variant="secondary" onClick={handleOpenSaveTemplate}>
+              {t("policies.addPolicyForm.buttons.saveAsTemplate")}
+            </Button>
+          )}
           <Button onClick={handleSave} disabled={isSubmitting}>
             {isEditing ? t("policies.flowBuilder.page.update") : t("policies.flowBuilder.page.save")}
           </Button>
@@ -1820,6 +1849,18 @@ export const FlowBuilderPage: React.FC<FlowBuilderPageProps> = ({
           <PipelineTestPanel pipeline={pipeline} accessToken={accessToken} onClose={() => setShowTestPanel(false)} />
         )}
       </div>
+      {isSaveTemplateModalOpen && (
+        <SavePolicyTemplateModal
+          visible
+          accessToken={accessToken}
+          knownTags={knownTemplateTags}
+          defaultName={policyName}
+          defaultDescription={description}
+          definition={templateDefinition}
+          onClose={() => setIsSaveTemplateModalOpen(false)}
+          onSuccess={onTemplateCreated}
+        />
+      )}
     </div>
   );
 };
