@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { toast } from "@/lib/toast";
-import { Info, TriangleAlert, X } from "lucide-react";
+import { Info, X } from "lucide-react";
 import { isAdminRole, isProxyAdminRole } from "@/utils/roles";
 import PolicyTable from "./PolicyTable";
 import PolicyInfoView from "./policy_info";
@@ -634,10 +634,6 @@ const PoliciesPanel: React.FC<PoliciesPanelProps> = ({ accessToken, userRole }) 
             >
               {t("policies.panel.aboutAttachments.learnMore")}
             </a>
-          </DismissibleAlert>
-
-          <DismissibleAlert title={t("policies.panel.enterpriseNotice.title")} icon={<TriangleAlert />}>
-            {t("policies.panel.enterpriseNotice.description")}
           </DismissibleAlert>
 
           <div className="mb-4 flex items-center justify-between">

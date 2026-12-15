@@ -162,6 +162,25 @@ describe("PoliciesPanel attachment delete", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });
+
+  it("should not show an enterprise notice on the attachments tab", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PoliciesPanel accessToken="test-token" userRole="Admin" />);
+
+    await waitFor(() => {
+      expect(networkingMocks.getPolicyAttachmentsList).toHaveBeenCalled();
+    });
+
+    await user.click(screen.getByRole("tab", { name: /^attachments$/i }));
+    await waitFor(() => {
+      expect(screen.getByText("test-policy")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Enterprise Feature Notice")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Parts of policy attachments will be on LiteLLM Enterprise in subsequent releases."),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("PoliciesPanel flow builder", () => {

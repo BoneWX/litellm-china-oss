@@ -2118,10 +2118,6 @@
         },
         "learnMore": "Learn more about attachments ->"
       },
-      "enterpriseNotice": {
-        "title": "Enterprise Feature Notice",
-        "description": "Parts of policy attachments will be on LiteLLM Enterprise in subsequent releases."
-      },
       "addPolicy": "+ Add New Policy",
       "addAttachment": "+ Add New Attachment",
       "toasts": {

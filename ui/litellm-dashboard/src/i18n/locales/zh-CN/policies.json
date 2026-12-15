@@ -32,10 +32,6 @@
         },
         "learnMore": "进一步了解策略关联 ->"
       },
-      "enterpriseNotice": {
-        "title": "企业版功能说明",
-        "description": "部分策略关联功能将在后续版本中提供给 LiteLLM 企业版。"
-      },
       "addPolicy": "+ 新建策略",
       "addAttachment": "+ 新建策略关联",
       "toasts": {
