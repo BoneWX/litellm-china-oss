@@ -12,6 +12,7 @@ import { PolicyTemplateDefinition, PolicyTemplateWriteRequest } from "@/componen
 import { createPolicyTemplate } from "@/components/networking";
 import { toast } from "@/lib/toast";
 import { TokenSelect } from "./TokenSelect";
+import TemplateCategoryAdvisor from "./TemplateCategoryAdvisor";
 
 interface SavePolicyTemplateModalProps {
   visible: boolean;
@@ -118,6 +119,15 @@ const SavePolicyTemplateModal: React.FC<SavePolicyTemplateModalProps> = ({
               allowCustomValues
               tokenSeparators={[","]}
               placeholder={t("policies.templateForm.fields.categoriesPlaceholder")}
+            />
+            <TemplateCategoryAdvisor
+              accessToken={accessToken}
+              templateName={templateName}
+              description={description}
+              exampleSentences={splitLines(examples)}
+              guardrails={Array.from(new Set(definition.guardrails_add))}
+              currentCategories={tags}
+              onApplyCategories={setTags}
             />
           </div>
           <div className="space-y-2">

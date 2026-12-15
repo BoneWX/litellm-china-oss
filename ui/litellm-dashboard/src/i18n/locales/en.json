@@ -2555,6 +2555,26 @@
         "examplesPlaceholder": "Enter one example per line",
         "mode": "Policy Mode"
       },
+      "aiCategories": {
+        "button": "AI Suggest Categories",
+        "title": "AI Category Recommendation",
+        "modelLabel": "Model",
+        "modelLoading": "Loading models...",
+        "modelPlaceholder": "Select a model",
+        "noModels": "No models available. Add a model in Model Hub first.",
+        "loadModelsFailed": "Failed to load models",
+        "generate": "Suggest Categories",
+        "regenerate": "Regenerate",
+        "contextRequired": "Enter a template name first",
+        "generateFailed": "Failed to suggest categories",
+        "noSuggestion": "No category suggestions were returned. Try again or add categories manually.",
+        "existingBadge": "Existing",
+        "newBadge": "New",
+        "reasonTitle": "Reason",
+        "apply": "Apply Suggestion",
+        "close": "Close",
+        "hint": "AI only recommends categories. Review or edit them before saving."
+      },
       "errors": {
         "nameRequired": "Please enter a template name",
         "guardrailRequired": "Select a guardrail for every pipeline step"

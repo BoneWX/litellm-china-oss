@@ -14,6 +14,7 @@ from litellm.proxy.deps.database import get_database
 from litellm.proxy.management_endpoints.policy_endpoints import endpoints as policy_endpoints
 from litellm.proxy.policy_engine.policy_validator import PolicyValidator
 from litellm.repositories.database import Database
+from litellm.types.proxy.policy_engine.template_types import PolicyTemplateCategorySuggestion
 from tests._support.native_database import native_database
 
 NOW: Final = datetime(2026, 12, 15, tzinfo=timezone.utc)
@@ -425,3 +426,53 @@ def test_ai_template_suggestions_include_custom_templates(template_table: MagicM
         "baseline-pii-protection",
         "custom:tpl-1",
     ]
+
+
+def test_ai_category_suggestions_use_builtin_and_custom_template_categories(template_table: MagicMock) -> None:
+    template_table.find_many.return_value = [_template_row()]
+    builtin: Final = [{"id": "baseline-pii-protection", "title": "Baseline", "tags": ["PII Protection"]}]
+    suggestion: Final = PolicyTemplateCategorySuggestion(
+        categories=("PII Protection", "Security"),
+        reused_categories=("PII Protection", "Security"),
+        new_categories=(),
+        reason="Matches existing categories",
+    )
+
+    with (
+        patch.object(
+            policy_endpoints,
+            "_load_effective_policy_templates",
+            AsyncMock(return_value=builtin),
+        ),
+        patch(
+            "litellm.proxy.management_endpoints.policy_endpoints.ai_policy_category_suggester.AiPolicyCategorySuggester.suggest",
+            AsyncMock(return_value=suggestion),
+        ) as suggest,
+    ):
+        response: Final = _client(template_table).post(
+            "/policy/templates/suggest-categories",
+            json={
+                "template_name": "Support PII Policy",
+                "description": "Protect personal data",
+                "example_sentences": ["my SSN is 123-45-6789"],
+                "guardrails": ["pii-filter"],
+                "model": "gpt-5.1",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "categories": ["PII Protection", "Security"],
+        "reused_categories": ["PII Protection", "Security"],
+        "new_categories": [],
+        "reason": "Matches existing categories",
+    }
+    assert suggest.await_args is not None
+    assert suggest.await_args.kwargs == {
+        "template_name": "Support PII Policy",
+        "description": "Protect personal data",
+        "example_sentences": ("my SSN is 123-45-6789",),
+        "guardrails": ("pii-filter",),
+        "existing_categories": ("PII Protection", "Security", "Content Safety"),
+        "model": "gpt-5.1",
+    }

@@ -13,12 +13,13 @@ import asyncio
 import copy
 import json
 import os
-from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
+from itertools import chain
 from typing import TYPE_CHECKING, Final, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from typing_extensions import TypedDict
 
 import litellm
@@ -67,7 +68,11 @@ from litellm.types.proxy.policy_engine import (
     PolicyValidateRequest,
     PolicyValidationResponse,
 )
-from litellm.types.proxy.policy_engine.template_types import PolicyTemplateWriteRequest
+from litellm.types.proxy.policy_engine.template_types import (
+    PolicyTemplateCategorySuggestion,
+    PolicyTemplateWriteRequest,
+    SuggestTemplateCategoriesRequest,
+)
 from litellm.types.utils import GenericGuardrailAPIInputs, ModelResponse
 
 if TYPE_CHECKING:
@@ -635,6 +640,7 @@ async def test_policy_matching(
 
 POLICY_TEMPLATES_GITHUB_URL: Final = "https://raw.githubusercontent.com/BerriAI/litellm/main/policy_templates.json"
 _POLICY_TEMPLATES_ADAPTER: Final = TypeAdapter(list[dict[str, object]])
+_TEMPLATE_TAGS_ADAPTER: Final = TypeAdapter(tuple[str, ...])
 
 
 def _policy_templates_must_use_local_catalog() -> bool:
@@ -749,6 +755,18 @@ async def _load_policy_template_catalog(
         *({**template, "source": "builtin", "editable": False} for template in builtin_templates),
         *custom_items,
     ]
+
+
+def _template_catalog_tags(template: Mapping[str, object]) -> tuple[str, ...]:
+    try:
+        parsed: Final = _TEMPLATE_TAGS_ADAPTER.validate_python(template.get("tags", ()))
+    except ValidationError:
+        return ()
+    return tuple(tag.strip() for tag in parsed if tag.strip())
+
+
+def _policy_template_catalog_categories(catalog: Sequence[Mapping[str, object]]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(chain.from_iterable(map(_template_catalog_tags, catalog))))
 
 
 def _template_parent_names(
@@ -1433,6 +1451,38 @@ async def suggest_policy_templates(
         templates=templates,
         attack_examples=data.attack_examples,
         description=data.description,
+        model=data.model,
+    )
+
+
+@router.post(
+    "/policy/templates/suggest-categories",
+    tags=["policy management"],
+    dependencies=[Depends(user_api_key_auth)],
+    response_model=PolicyTemplateCategorySuggestion,
+)
+@management_endpoint_wrapper
+async def suggest_policy_template_categories(
+    data: SuggestTemplateCategoriesRequest,
+    request: Request,
+    policy_templates: PolicyTemplateRepositoryDep,
+    user_api_key_dict: UserAPIKeyAuth = Depends(user_api_key_auth),
+) -> PolicyTemplateCategorySuggestion:
+    """
+    Recommend policy template categories using an existing proxy model.
+    """
+    from litellm.proxy.management_endpoints.policy_endpoints.ai_policy_category_suggester import (
+        AiPolicyCategorySuggester,
+    )
+
+    catalog: Final = await _load_policy_template_catalog(policy_templates)
+    existing_categories: Final = _policy_template_catalog_categories(catalog)
+    return await AiPolicyCategorySuggester().suggest(
+        template_name=data.template_name,
+        description=data.description,
+        example_sentences=data.example_sentences,
+        guardrails=data.guardrails,
+        existing_categories=existing_categories,
         model=data.model,
     )
 

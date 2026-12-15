@@ -20,6 +20,13 @@ describe("SavePolicyTemplateModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(networking.createPolicyTemplate).mockResolvedValue({});
+    vi.mocked(networking.modelHubCall).mockResolvedValue({ data: [{ model_group: "gpt-5.1" }] });
+    vi.mocked(networking.suggestPolicyTemplateCategories).mockResolvedValue({
+      categories: ["PII Protection", "国内合规"],
+      reused_categories: ["PII Protection"],
+      new_categories: ["国内合规"],
+      reason: "Matches PII protection and adds domestic compliance",
+    });
   });
 
   it("saves the current policy definition as a custom template", async () => {
@@ -54,5 +61,37 @@ describe("SavePolicyTemplateModal", () => {
     });
     expect(onSuccess).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("applies AI-recommended categories when saving a policy as a template", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <SavePolicyTemplateModal
+        visible
+        accessToken="test-token"
+        knownTags={["PII Protection"]}
+        defaultName="Support Policy"
+        defaultDescription="Policy description"
+        definition={definition}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "AI Suggest Categories" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Suggest Categories" })).toBeEnabled();
+    });
+    await user.click(screen.getByRole("button", { name: "Suggest Categories" }));
+    await user.click(await screen.findByRole("button", { name: "Apply Suggestion" }));
+    await user.click(screen.getByRole("button", { name: "Save Template" }));
+
+    await waitFor(() => {
+      expect(networking.createPolicyTemplate).toHaveBeenCalledWith(
+        "test-token",
+        expect.objectContaining({
+          tags: ["PII Protection", "国内合规"],
+        }),
+      );
+    });
   });
 });

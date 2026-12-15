@@ -151,6 +151,21 @@ export interface PolicyTemplateCatalogItem {
   llm_enrichment?: unknown;
 }
 
+export interface SuggestPolicyTemplateCategoriesRequest {
+  template_name: string;
+  description?: string;
+  example_sentences: string[];
+  guardrails: string[];
+  model?: string;
+}
+
+export interface PolicyTemplateCategorySuggestion {
+  categories: string[];
+  reused_categories: string[];
+  new_categories: string[];
+  reason: string;
+}
+
 export interface PipelineStepResult {
   guardrail_name: string;
   outcome: "pass" | "fail" | "error" | "skip";

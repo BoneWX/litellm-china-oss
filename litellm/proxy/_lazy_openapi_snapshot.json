@@ -48588,6 +48588,44 @@
           "title": "PolicyTemplate",
           "type": "object"
         },
+        "PolicyTemplateCategorySuggestion": {
+          "additionalProperties": false,
+          "properties": {
+            "categories": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Categories",
+              "type": "array"
+            },
+            "new_categories": {
+              "items": {
+                "type": "string"
+              },
+              "title": "New Categories",
+              "type": "array"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            },
+            "reused_categories": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Reused Categories",
+              "type": "array"
+            }
+          },
+          "required": [
+            "categories",
+            "reused_categories",
+            "new_categories",
+            "reason"
+          ],
+          "title": "PolicyTemplateCategorySuggestion",
+          "type": "object"
+        },
         "PolicyTemplateDefinition": {
           "additionalProperties": false,
           "properties": {
@@ -48902,6 +48940,64 @@
             "valid"
           ],
           "title": "PolicyValidationResponse",
+          "type": "object"
+        },
+        "SuggestTemplateCategoriesRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Description"
+            },
+            "example_sentences": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "title": "Example Sentences",
+              "type": "array"
+            },
+            "guardrails": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "title": "Guardrails",
+              "type": "array"
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            },
+            "template_name": {
+              "maxLength": 120,
+              "minLength": 1,
+              "title": "Template Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "template_name"
+          ],
+          "title": "SuggestTemplateCategoriesRequest",
           "type": "object"
         },
         "SuggestTemplatesRequest": {
@@ -49492,6 +49588,53 @@
             }
           ],
           "summary": "Suggest Policy Templates",
+          "tags": [
+            "policies"
+          ]
+        }
+      },
+      "/policy/templates/suggest-categories": {
+        "post": {
+          "description": "Recommend policy template categories using an existing proxy model.",
+          "operationId": "suggest_policy_template_categories_policy_templates_suggest_categories_post",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestTemplateCategoriesRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PolicyTemplateCategorySuggestion"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "security": [
+            {
+              "APIKeyHeader": []
+            }
+          ],
+          "summary": "Suggest Policy Template Categories",
           "tags": [
             "policies"
           ]

@@ -12783,6 +12783,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/policy/templates/suggest-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Policy Template Categories
+         * @description Recommend policy template categories using an existing proxy model.
+         */
+        post: operations["suggest_policy_template_categories_policy_templates_suggest_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/policy/templates/test": {
         parameters: {
             query?: never;
@@ -40738,6 +40758,17 @@ export interface components {
             /** Updated By */
             updated_by?: string | null;
         };
+        /** PolicyTemplateCategorySuggestion */
+        PolicyTemplateCategorySuggestion: {
+            /** Categories */
+            categories: string[];
+            /** New Categories */
+            new_categories: string[];
+            /** Reason */
+            reason: string;
+            /** Reused Categories */
+            reused_categories: string[];
+        };
         /** PolicyTemplateDefinition */
         PolicyTemplateDefinition: {
             condition?: components["schemas"]["PolicyCondition"] | null;
@@ -45439,6 +45470,25 @@ export interface components {
             key_info: {
                 [key: string]: unknown;
             };
+        };
+        /** SuggestTemplateCategoriesRequest */
+        SuggestTemplateCategoriesRequest: {
+            /** Description */
+            description?: string | null;
+            /**
+             * Example Sentences
+             * @default []
+             */
+            example_sentences: string[];
+            /**
+             * Guardrails
+             * @default []
+             */
+            guardrails: string[];
+            /** Model */
+            model?: string | null;
+            /** Template Name */
+            template_name: string;
         };
         /** SuggestTemplatesRequest */
         SuggestTemplatesRequest: {
@@ -68392,6 +68442,39 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_policy_template_categories_policy_templates_suggest_categories_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestTemplateCategoriesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTemplateCategorySuggestion"];
                 };
             };
             /** @description Validation Error */

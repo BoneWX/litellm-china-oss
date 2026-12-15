@@ -23,6 +23,7 @@ import { createPolicyTemplate, updatePolicyTemplate } from "@/components/network
 import { toast } from "@/lib/toast";
 import PipelineFlowBuilder, { createDefaultStep } from "./pipeline_flow_builder";
 import { TokenSelect } from "./TokenSelect";
+import TemplateCategoryAdvisor from "./TemplateCategoryAdvisor";
 import { Info } from "lucide-react";
 
 interface PolicyTemplateFormModalProps {
@@ -42,6 +43,17 @@ const defaultPipeline = (): GuardrailPipeline => ({
   mode: "pre_call",
   steps: [createDefaultStep()],
 });
+
+const advisorGuardrailsFor = (
+  mode: TemplateMode,
+  pipeline: GuardrailPipeline,
+  guardrailsAdd: string[],
+): string[] => {
+  if (mode === "flow") {
+    return Array.from(new Set(pipeline.steps.map((step) => step.guardrail).filter(Boolean)));
+  }
+  return Array.from(new Set(guardrailsAdd));
+};
 
 const splitLines = (value: string): string[] =>
   value
@@ -85,6 +97,7 @@ const PolicyTemplateFormModal: React.FC<PolicyTemplateFormModalProps> = ({
     label: policy.policy_name,
     value: policy.policy_name,
   }));
+  const advisorGuardrails = advisorGuardrailsFor(mode, pipeline, guardrailsAdd);
 
   const buildRequest = (): PolicyTemplateWriteRequest | null => {
     const trimmedName = templateName.trim();
@@ -194,6 +207,15 @@ const PolicyTemplateFormModal: React.FC<PolicyTemplateFormModalProps> = ({
               allowCustomValues
               tokenSeparators={[","]}
               placeholder={t("policies.templateForm.fields.categoriesPlaceholder")}
+            />
+            <TemplateCategoryAdvisor
+              accessToken={accessToken}
+              templateName={templateName}
+              description={description}
+              exampleSentences={splitLines(examples)}
+              guardrails={advisorGuardrails}
+              currentCategories={tags}
+              onApplyCategories={setTags}
             />
           </div>
           <div className="space-y-2">

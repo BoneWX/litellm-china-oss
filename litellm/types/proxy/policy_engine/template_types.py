@@ -1,4 +1,4 @@
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
 from litellm.models.policy_template import PolicyTemplateDefinition, PolicyTemplateDraft
 from litellm.types.llms.base import LiteLLMBaseModel
@@ -36,3 +36,47 @@ class PolicyTemplateWriteRequest(LiteLLMBaseModel):
             definition=definition,
             updated_by=actor,
         )
+
+
+def _normalize_text_values(values: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(value.strip() for value in values if value.strip()))
+
+
+class SuggestTemplateCategoriesRequest(LiteLLMBaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    template_name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+    example_sentences: tuple[str, ...] = Field(default=(), max_length=50)
+    guardrails: tuple[str, ...] = Field(default=(), max_length=100)
+    model: str | None = Field(default=None, max_length=200)
+
+    @field_validator("template_name")
+    @classmethod
+    def _normalize_template_name(cls, value: str) -> str:
+        stripped: str = value.strip()
+        if not stripped:
+            raise ValueError("template_name must not be blank")
+        return stripped
+
+    @field_validator("description", "model")
+    @classmethod
+    def _normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped: str = value.strip()
+        return stripped or None
+
+    @field_validator("example_sentences", "guardrails")
+    @classmethod
+    def _normalize_lists(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return _normalize_text_values(value)
+
+
+class PolicyTemplateCategorySuggestion(LiteLLMBaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    categories: tuple[str, ...]
+    reused_categories: tuple[str, ...]
+    new_categories: tuple[str, ...]
+    reason: str

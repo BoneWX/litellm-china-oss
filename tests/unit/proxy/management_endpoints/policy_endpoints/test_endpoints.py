@@ -25,6 +25,7 @@ from litellm.proxy.management_endpoints.policy_endpoints.endpoints import (
     _validate_enrichment_request,
     get_policy_templates,
     list_policies,
+    suggest_policy_template_categories,
     suggest_policy_templates,
 )
 from litellm.proxy.policy_engine.policy_registry import get_policy_registry
@@ -38,6 +39,10 @@ from litellm.types.proxy.policy_engine import (
     PolicyListResponse,
     PolicyScopeResponse,
     PolicySummaryItem,
+)
+from litellm.types.proxy.policy_engine.template_types import (
+    PolicyTemplateCategorySuggestion,
+    SuggestTemplateCategoriesRequest,
 )
 
 
@@ -583,6 +588,54 @@ async def test_ai_template_suggestions_use_the_same_effective_catalog():
     assert suggest.await_args.kwargs["templates"] == [
         {**effective_templates[0], "source": "builtin", "editable": False}
     ]
+
+
+@pytest.mark.asyncio
+async def test_template_category_suggestions_use_effective_catalog_categories():
+    catalog = [
+        {"id": "builtin-template", "title": "Builtin", "tags": ["PII Protection", "Security"]},
+        {"id": "custom:template-1", "title": "Custom", "tags": ["Security", "行业合规"]},
+    ]
+    suggestion = PolicyTemplateCategorySuggestion(
+        categories=("Security", "行业合规"),
+        reused_categories=("Security", "行业合规"),
+        new_categories=(),
+        reason="Matches the existing security and compliance categories",
+    )
+
+    with (
+        patch(
+            "litellm.proxy.management_endpoints.policy_endpoints.endpoints._load_policy_template_catalog",
+            AsyncMock(return_value=catalog),
+        ),
+        patch(
+            "litellm.proxy.management_endpoints.policy_endpoints.ai_policy_category_suggester.AiPolicyCategorySuggester.suggest",
+            AsyncMock(return_value=suggestion),
+        ) as suggest,
+    ):
+        result = await suggest_policy_template_categories(
+            data=SuggestTemplateCategoriesRequest(
+                template_name="行业安全策略",
+                description="Block internal data leakage",
+                example_sentences=("secret internal document",),
+                guardrails=("pii_masker",),
+                model="gpt-5.1",
+            ),
+            request=_policy_list_request(),
+            policy_templates=None,
+            user_api_key_dict=UserAPIKeyAuth(),
+        )
+
+    assert result == suggestion
+    assert suggest.await_args is not None
+    assert suggest.await_args.kwargs == {
+        "template_name": "行业安全策略",
+        "description": "Block internal data leakage",
+        "example_sentences": ("secret internal document",),
+        "guardrails": ("pii_masker",),
+        "existing_categories": ("PII Protection", "Security", "行业合规"),
+        "model": "gpt-5.1",
+    }
 
 
 @pytest.mark.asyncio

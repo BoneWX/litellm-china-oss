@@ -161,6 +161,26 @@
         "examplesPlaceholder": "每行输入一条示例",
         "mode": "策略模式"
       },
+      "aiCategories": {
+        "button": "AI 推荐分类",
+        "title": "AI 分类推荐",
+        "modelLabel": "模型",
+        "modelLoading": "正在加载模型...",
+        "modelPlaceholder": "选择模型",
+        "noModels": "暂无可用模型，请先在模型中心添加模型",
+        "loadModelsFailed": "加载模型失败",
+        "generate": "生成推荐",
+        "regenerate": "重新生成",
+        "contextRequired": "请先填写模板名称",
+        "generateFailed": "AI 推荐分类失败",
+        "noSuggestion": "未返回分类建议，请重试或手动填写分类",
+        "existingBadge": "现有分类",
+        "newBadge": "新分类",
+        "reasonTitle": "推荐理由",
+        "apply": "采用推荐",
+        "close": "关闭",
+        "hint": "AI 只提供分类建议，保存前请确认或调整"
+      },
       "errors": {
         "nameRequired": "请输入模板名称",
         "guardrailRequired": "请为每个流水线步骤选择护栏"

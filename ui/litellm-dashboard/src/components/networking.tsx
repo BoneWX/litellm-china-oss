@@ -96,6 +96,10 @@ import type { ListPluginsResponse, SkillRegisterRequest } from "./claude_code_pl
 import type { ModelBudgetUsage, ModelMaxBudget } from "./key_team_helpers/ModelMaxBudgetEditor";
 import type { StoredModelMaxBudget } from "./key_team_helpers/modelMaxBudgetPayload";
 import type { ObjectPermission } from "./object_permission_types";
+import type {
+  PolicyTemplateCategorySuggestion,
+  SuggestPolicyTemplateCategoriesRequest,
+} from "./policies/types";
 import type { components } from "@/lib/http/schema";
 import type { DecisionTestBody } from "@/lib/decisionModels";
 import { fetchClient } from "@/lib/http/api";
@@ -4043,6 +4047,21 @@ export const suggestPolicyTemplates = async (
     });
   } catch (error) {
     console.error("Failed to suggest policy templates:", error);
+    throw error;
+  }
+};
+
+export const suggestPolicyTemplateCategories = async (
+  accessToken: string,
+  payload: SuggestPolicyTemplateCategoriesRequest,
+): Promise<PolicyTemplateCategorySuggestion> => {
+  try {
+    return await apiClient.post<PolicyTemplateCategorySuggestion>(`/policy/templates/suggest-categories`, {
+      accessToken,
+      body: payload,
+    });
+  } catch (error) {
+    console.error("Failed to suggest policy template categories:", error);
     throw error;
   }
 };

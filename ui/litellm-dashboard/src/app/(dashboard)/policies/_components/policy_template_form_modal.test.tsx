@@ -40,6 +40,13 @@ describe("PolicyTemplateFormModal", () => {
     vi.clearAllMocks();
     vi.mocked(networking.createPolicyTemplate).mockResolvedValue({});
     vi.mocked(networking.updatePolicyTemplate).mockResolvedValue({});
+    vi.mocked(networking.modelHubCall).mockResolvedValue({ data: [{ model_group: "gpt-5.1" }] });
+    vi.mocked(networking.suggestPolicyTemplateCategories).mockResolvedValue({
+      categories: ["PII Protection", "国内合规"],
+      reused_categories: ["PII Protection"],
+      new_categories: ["国内合规"],
+      reason: "Matches PII protection and adds domestic compliance",
+    });
   });
 
   it("creates a simple custom template with metadata and policy configuration", async () => {
@@ -152,6 +159,35 @@ describe("PolicyTemplateFormModal", () => {
         guardrails_add: ["guard-b"],
         guardrails_remove: [],
         pipeline,
+      }),
+    );
+  });
+
+  it("applies AI-recommended categories before creating a template", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PolicyTemplateFormModal {...defaultProps} />);
+
+    await user.type(screen.getByLabelText("Template Name"), "Domestic PII");
+    await user.click(screen.getByRole("button", { name: "AI Suggest Categories" }));
+    await waitFor(() => {
+      expect(networking.modelHubCall).toHaveBeenCalledWith("test-token");
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Suggest Categories" })).toBeEnabled();
+    });
+    await user.click(screen.getByRole("button", { name: "Suggest Categories" }));
+    await user.click(await screen.findByRole("button", { name: "Apply Suggestion" }));
+    await user.click(screen.getByRole("button", { name: "Create Template" }));
+
+    await waitFor(() => {
+      expect(networking.createPolicyTemplate).toHaveBeenCalledTimes(1);
+    });
+    expect(networking.createPolicyTemplate).toHaveBeenCalledWith(
+      "test-token",
+      expect.objectContaining({
+        template_name: "Domestic PII",
+        tags: ["PII Protection", "国内合规"],
       }),
     );
   });
