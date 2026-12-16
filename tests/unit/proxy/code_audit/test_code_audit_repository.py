@@ -67,6 +67,7 @@ async def test_store_result_upserts_run_and_findings_idempotently():
             "category": "code_execution",
             "location": "messages[1].content",
             "message": "Dynamic code execution can run untrusted input",
+            "evidence": {"message_index": 1},
         }
     ]
 
@@ -86,6 +87,7 @@ async def test_store_result_upserts_run_and_findings_idempotently():
         }
     }
     assert finding_table.upserts[0]["data"]["create"]["request_id"] == "request-1"
+    assert finding_table.upserts[0]["data"]["create"]["evidence"] == {"message_index": 1}
 
 
 @pytest.mark.asyncio

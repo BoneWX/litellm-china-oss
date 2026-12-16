@@ -14,6 +14,7 @@
 
 | 日期 | 模块 | 更新内容 |
 | --- | --- | --- |
+| 2026-12-15 | 代码审计 | 为风险发现保留精确的消息内容块、字符偏移、行列号、命中次数和脱敏片段，便于复核与定位原始请求 |
 | 2026-12-15 | 策略关联 | 移除策略关联页的企业版功能提示及相关中英文文案，策略关联继续作为开源能力开放 |
 | 2026-12-14 | 护栏 / 管理后台 | 移除第三方合作护栏和 Decision Model 护栏入口，保留 LiteLLM Content Filter、LLM-as-a-Judge、通用护栏 API、MCP 安全和工具权限等内置能力；Content Filter 使用“中文（English）”显示名称，新建实例默认使用英文短标识 |
 | 2026-12-14 | 用量导出 / 官方账单 | 支持同时上传 DeepSeek CSV 和智谱 XLSX，生成一份官方账单对齐的合并 XLSX；模型映射从 Router 自动读取，零网关费用时按 Token 或请求数分摊 |
@@ -78,6 +79,8 @@ ui/litellm-dashboard/src/i18n/locales/zh-CN/
 Content Filter 的卡片和 Provider 使用“中文（English）”显示名称，例如 `代码审计（Code Audit）` 和 `密钥脱敏（Secret Redaction）`。API 枚举、配置键和 Provider 值继续使用 `code_audit`、`secret_redaction` 等固定英文标识。
 
 新建护栏默认使用稳定的英文短标识，例如 `code-audit` 和 `secret-redaction`。已有护栏的 `guardrail_name` 不会被自动修改，以免影响 Key、Team、Policy 或其他配置中的引用。
+
+Code Audit 的新发现项会记录命中的具体消息内容块、行号、列号、字符偏移和命中次数，并保存前后有限长度的脱敏上下文。该证据可在独立审计详情中直接查看；原始请求日志仍在时，也可继续打开完整请求进行核对。历史 finding 不会自动补写定位证据。
 
 “已提交护栏”用于团队提交外部 Generic Guardrail API。提交后状态为 `pending_review`，管理员批准后变为 `active` 并初始化护栏，拒绝后变为 `rejected` 且不会执行。
 

@@ -805,6 +805,7 @@ model LiteLLM_CodeAuditFinding {
   category        String
   location        String   @default("")
   message         String?
+  evidence        Json?
   created_at      DateTime @default(now())
   run             LiteLLM_CodeAuditRun @relation(fields: [run_id], references: [run_id], onDelete: Cascade)
 

@@ -20,6 +20,7 @@ import {
   getCodeAuditRunDetail,
   uiSpendLogsCall,
   type CodeAuditFinding,
+  type CodeAuditMatchEvidence,
   type CodeAuditRun,
   type CodeAuditRunDetail,
 } from "@/components/networking";
@@ -66,7 +67,28 @@ function severityClass(severity: string): string {
   return "border-border bg-muted text-muted-foreground";
 }
 
+function EvidenceExcerpt({ match }: { match: CodeAuditMatchEvidence }) {
+  const matchIndex = match.excerpt.indexOf(match.matched_text);
+  if (matchIndex < 0) {
+    return <>{match.excerpt}</>;
+  }
+
+  return (
+    <>
+      {match.excerpt.slice(0, matchIndex)}
+      <mark className="rounded-sm bg-warning/25 px-0.5 text-foreground">{match.matched_text}</mark>
+      {match.excerpt.slice(matchIndex + match.matched_text.length)}
+    </>
+  );
+}
+
 function FindingRow({ finding }: { finding: CodeAuditFinding }) {
+  const { t } = useTranslation();
+  const evidence = finding.evidence;
+  const matches = evidence?.matches ?? [];
+  const visibleMatches = matches.slice(0, 3);
+  const occurrenceCount = evidence?.occurrence_count ?? matches.length;
+
   return (
     <div className="rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -80,6 +102,37 @@ function FindingRow({ finding }: { finding: CodeAuditFinding }) {
         <span>{finding.category}</span>
         <span className="font-mono">{finding.location || "—"}</span>
       </div>
+      {visibleMatches.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {occurrenceCount > 1 && (
+            <div className="text-xs text-muted-foreground">
+              {t("codeAudit.details.evidence.occurrenceCount", { count: occurrenceCount })}
+            </div>
+          )}
+          {visibleMatches.map((match, index) => (
+            <div key={`${match.start}:${match.end}:${index}`} className="rounded-md bg-muted/60 p-2">
+              <div className="mb-1 font-mono text-[11px] text-muted-foreground">
+                {t("codeAudit.details.evidence.position", {
+                  line: match.line,
+                  column: match.column,
+                })}
+              </div>
+              <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-all text-xs text-foreground">
+                <code>
+                  <EvidenceExcerpt match={match} />
+                </code>
+              </pre>
+            </div>
+          ))}
+          {occurrenceCount > visibleMatches.length && (
+            <div className="text-xs text-muted-foreground">
+              {t("codeAudit.details.evidence.more", {
+                count: occurrenceCount - visibleMatches.length,
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

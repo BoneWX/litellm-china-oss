@@ -40,6 +40,12 @@ def _payload() -> dict[str, object]:
                             "category": "code_execution",
                             "location": "messages[2].content",
                             "message": "Dynamic code execution can run untrusted input",
+                            "evidence": {
+                                "message_index": 2,
+                                "content_index": None,
+                                "occurrence_count": 1,
+                                "matches": [],
+                            },
                         },
                         {
                             "rule_id": "dynamic_code_execution",
@@ -81,6 +87,12 @@ def test_extract_results_normalizes_run_and_deduplicates_findings():
             "category": "code_execution",
             "location": "messages[2].content",
             "message": "Dynamic code execution can run untrusted input",
+            "evidence": {
+                "message_index": 2,
+                "content_index": None,
+                "occurrence_count": 1,
+                "matches": [],
+            },
         }
     ]
 

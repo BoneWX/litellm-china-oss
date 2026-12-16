@@ -65,6 +65,7 @@ class CodeAuditWriter(CustomLogger):
             severity = raw.get("severity")
             category = raw.get("category")
             message = raw.get("message")
+            evidence = raw.get("evidence")
             records.append(
                 {
                     "rule_id": rule_id,
@@ -72,6 +73,7 @@ class CodeAuditWriter(CustomLogger):
                     "category": category if isinstance(category, str) else "unknown",
                     "location": normalized_location,
                     "message": message if isinstance(message, str) else None,
+                    "evidence": dict(evidence) if isinstance(evidence, Mapping) else None,
                 }
             )
         return records
@@ -139,9 +141,7 @@ class CodeAuditWriter(CustomLogger):
                 "finding_count": len(findings),
                 "primary_rule_id": primary["rule_id"] if primary else None,
                 "primary_severity": primary["severity"] if primary else None,
-                "latency_ms": round(float(latency) * 1000, 3)
-                if isinstance(latency, (int, float))
-                else None,
+                "latency_ms": round(float(latency) * 1000, 3) if isinstance(latency, (int, float)) else None,
                 "stream": payload.get("stream") if isinstance(payload.get("stream"), bool) else None,
                 "started_at": cls._timestamp(payload.get("startTime"), fallback_finished_at),
                 "finished_at": cls._timestamp(payload.get("endTime"), fallback_finished_at),

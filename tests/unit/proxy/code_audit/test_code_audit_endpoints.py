@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from litellm.proxy.code_audit import endpoints
 from litellm.proxy._lazy_features import LAZY_FEATURES
+from litellm.proxy.code_audit import endpoints
 
 
 class FakeRepository:
@@ -78,6 +78,7 @@ class FakeRepository:
                 category="code_execution",
                 location="messages[1].content",
                 message="Dynamic code execution can run untrusted input",
+                evidence={"message_index": 1, "content_index": 2},
                 created_at=datetime(2026, 11, 30, 8, 0, tzinfo=timezone.utc),
             )
         ]
@@ -142,6 +143,7 @@ async def test_run_detail_returns_audit_identity_even_without_spend_log(
     assert response.run.user_email == "audit@example.com"
     assert response.run.team_alias == "security-team"
     assert response.findings[0].rule_id == "dynamic_code_execution"
+    assert response.findings[0].evidence == {"message_index": 1, "content_index": 2}
 
 
 def test_code_audit_routes_load_guardrail_lazy_feature():
