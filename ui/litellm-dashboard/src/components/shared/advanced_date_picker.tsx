@@ -3,9 +3,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cva.config";
 import type { DateRangePickerValue } from "./date_picker_types";
 import moment from "moment";
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { relativeTimeOptions, type RelativeTimeOption } from "./date_range_presets";
+import { relativeTimeOptionsFor, type DateMode, type RelativeTimeOption } from "./date_range_presets";
 export { relativeTimeOptions, type RelativeTimeOption } from "./date_range_presets";
 
 interface AdvancedDatePickerProps {
@@ -15,14 +15,18 @@ interface AdvancedDatePickerProps {
   label?: string;
   className?: string;
   showTimeRange?: boolean;
+  dateMode?: DateMode;
   align?: "left" | "right";
   compact?: boolean;
 }
 
-export function matchRelativeTimeOption(value: DateRangePickerValue): RelativeTimeOption | undefined {
+export function matchRelativeTimeOption(
+  value: DateRangePickerValue,
+  dateMode: DateMode = "local",
+): RelativeTimeOption | undefined {
   const { from, to } = value;
   if (!from || !to) return undefined;
-  return relativeTimeOptions.find((option) => {
+  return relativeTimeOptionsFor(dateMode).find((option) => {
     const optionRange = option.getValue();
     return moment(from).isSame(optionRange.from, "day") && moment(to).isSame(optionRange.to, "day");
   });
@@ -38,6 +42,7 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
   label = "Select Time Range",
   className,
   showTimeRange = true,
+  dateMode = "local",
   align = "right",
   compact = false,
 }) => {
@@ -52,10 +57,12 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
   const [endDate, setEndDate] = useState("");
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const timeOptions = useMemo(() => relativeTimeOptionsFor(dateMode), [dateMode]);
 
   const getMatchingOption = useCallback(
-    (currentValue: DateRangePickerValue): string | null => matchRelativeTimeOption(currentValue)?.shortLabel ?? null,
-    [],
+    (currentValue: DateRangePickerValue): string | null =>
+      matchRelativeTimeOption(currentValue, dateMode)?.shortLabel ?? null,
+    [dateMode],
   );
 
   // Update selected option when value changes
@@ -115,15 +122,16 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
     };
   }, [isOpen]);
 
-  const formatDisplayRange = useCallback((from: Date | undefined, to: Date | undefined) => {
-    if (!from || !to) return "Select date range";
+  const formatDisplayRange = useCallback(
+    (from: Date | undefined, to: Date | undefined) => {
+      if (!from || !to) return "Select date range";
 
-    const formatDateTime = (date: Date) => {
-      return moment(date).format("D MMM, HH:mm");
-    };
+      const formatDate = (date: Date) => moment(date).format(showTimeRange ? "D MMM, HH:mm" : "D MMM YYYY");
 
-    return `${formatDateTime(from)} - ${formatDateTime(to)}`;
-  }, []);
+      return `${formatDate(from)} - ${formatDate(to)}`;
+    },
+    [showTimeRange],
+  );
 
   // CRITICAL: Apply the same date adjustment logic as the original component
   const adjustDateRange = useCallback((newValue: DateRangePickerValue): DateRangePickerValue => {
@@ -288,7 +296,7 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
                   <span className="text-sm font-semibold text-foreground">Relative time</span>
                 </div>
                 <div className={cn("overflow-y-auto", compact ? "grid h-auto grid-cols-2" : "h-[350px]")}>
-                  {relativeTimeOptions.map((option) => {
+                  {timeOptions.map((option) => {
                     const isSelected = selectedOption === option.shortLabel;
                     return (
                       <button
@@ -402,11 +410,11 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
                     <div className={cn("bg-info/10 p-3 rounded-md space-y-1", compact && "col-span-2")}>
                       <div className="text-xs text-info">
                         <span className="font-medium">From:</span>{" "}
-                        {moment(tempValue.from).format("MMM D, YYYY [at] HH:mm:ss")}
+                        {moment(tempValue.from).format(showTimeRange ? "MMM D, YYYY [at] HH:mm:ss" : "MMM D, YYYY")}
                       </div>
                       <div className="text-xs text-info">
                         <span className="font-medium">To:</span>{" "}
-                        {moment(tempValue.to).format("MMM D, YYYY [at] HH:mm:ss")}
+                        {moment(tempValue.to).format(showTimeRange ? "MMM D, YYYY [at] HH:mm:ss" : "MMM D, YYYY")}
                       </div>
                     </div>
                   )}

@@ -354,6 +354,7 @@ interface AutoRouterBenchmarksTabProps {
   activity: Pick<DailyActivityRange, "dateValue" | "onDateChange">;
   apiKey?: string;
   userId?: string;
+  showDatePicker?: boolean;
 }
 
 export const AutoRouterUsageView: React.FC<AutoRouterBenchmarksTabProps> = ({
@@ -361,6 +362,7 @@ export const AutoRouterUsageView: React.FC<AutoRouterBenchmarksTabProps> = ({
   activity,
   apiKey,
   userId,
+  showDatePicker = true,
 }) => {
   const { dateValue, onDateChange } = activity;
   const { data, isPending, error } = useAutoRouterBenchmarks(accessToken, dateValue, apiKey, userId);
@@ -379,7 +381,15 @@ export const AutoRouterUsageView: React.FC<AutoRouterBenchmarksTabProps> = ({
           {rangeLabel && <p className="mt-1 text-sm text-muted-foreground">{rangeLabel} (UTC)</p>}
         </div>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-          <AdvancedDatePicker value={dateValue} onValueChange={onDateChange} />
+          {showDatePicker && (
+            <AdvancedDatePicker
+              value={dateValue}
+              onValueChange={onDateChange}
+              label="Select UTC date range"
+              showTimeRange={false}
+              dateMode="utc"
+            />
+          )}
           <div className="w-full sm:w-64">
             <Select value={selectedKey} onValueChange={(value: string | null) => setSelectedKey(value ?? ALL_ROUTERS)}>
               <SelectTrigger className="w-full">
@@ -415,7 +425,11 @@ export const AutoRouterUsageView: React.FC<AutoRouterBenchmarksTabProps> = ({
   );
 };
 
-const AutoRouterBenchmarksTab: React.FC<AutoRouterBenchmarksTabProps> = ({ accessToken, activity }) => {
+const AutoRouterBenchmarksTab: React.FC<AutoRouterBenchmarksTabProps> = ({
+  accessToken,
+  activity,
+  showDatePicker = true,
+}) => {
   const [visitedTabs, setVisitedTabs] = useState<readonly string[]>(["usage"]);
 
   const handleTabChange = (value: unknown) => {
@@ -438,7 +452,7 @@ const AutoRouterBenchmarksTab: React.FC<AutoRouterBenchmarksTabProps> = ({ acces
       </TabsList>
 
       <TabsContent value="usage" keepMounted={visitedTabs.includes("usage")}>
-        <AutoRouterUsageView accessToken={accessToken} activity={activity} />
+        <AutoRouterUsageView accessToken={accessToken} activity={activity} showDatePicker={showDatePicker} />
       </TabsContent>
       <TabsContent value="shadow-evals" keepMounted={visitedTabs.includes("shadow-evals")}>
         <ShadowEvalSection />

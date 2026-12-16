@@ -29,6 +29,16 @@ export const cachingOf = (m: SpendMetrics): number => m.prompt_caching_savings_s
 export const gatewayAttributedCachingOf = (m: SpendMetrics): number => m.gateway_injected_caching_savings_spend ?? 0;
 export const autorouterOf = (m: SpendMetrics): number => m.autorouter_savings_spend ?? 0;
 export const savedTokensOf = (m: SpendMetrics): number => m.compression_saved_tokens ?? 0;
+export const cacheReadTokensOf = (m: SpendMetrics): number => m.cache_read_input_tokens ?? 0;
+export const cacheWriteTokensOf = (m: SpendMetrics): number => m.cache_creation_input_tokens ?? 0;
+
+export const injectedCachingHint = (value: number, loading: boolean, unavailable: boolean = false): string => {
+  if (unavailable) return "Unavailable";
+  if (loading) return "Loading...";
+  if (value === 0) return "No injected net savings recorded";
+  if (value < 0) return "Injected cache writes outweighed reads";
+  return "Net savings from LiteLLM-injected breakpoints";
+};
 
 export type CacheLeakageDimension = "key" | "model";
 
@@ -228,6 +238,21 @@ export const topToolsBySpend = (byTool: readonly ToolSpendEntry[], limit = 8): T
 export const localIsoDay = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+export const benchmarksWindow = (
+  range: { from?: Date; to?: Date },
+  now: Date,
+  toLocalDay: (d: Date) => string = localIsoDay,
+): { start_date: string; end_date: string } | Record<string, never> => {
+  if (!range.from || !range.to) return {};
+  const endDate = toLocalDay(range.to);
+  const utcToday = now.toISOString().slice(0, 10);
+  const endsToday = endDate >= toLocalDay(now);
+  return {
+    start_date: toLocalDay(range.from),
+    end_date: endsToday && utcToday > endDate ? utcToday : endDate,
+  };
+};
+
 export type SavingsAccumulation = "cumulative" | "per-interval";
 
 // A type alias, not an interface: only aliases get the implicit index signature
@@ -239,19 +264,10 @@ export type SavingsPoint = {
   "Auto-router": number;
 };
 
-/**
- * The savings drivers, each owning its own colour.
- *
- * One list rather than a names list beside a colours list, because the donut is
- * given only the drivers that saved anything and charts assign colours by position
- * in the data they receive. Two lists that line up by index therefore stop lining
- * up the moment a driver is filtered out: the survivors slide down and inherit the
- * colours of the drivers above them, while the legend still reports the original
- * mapping. Colour travels with the driver so filtering cannot separate them.
- */
+// Color travels with the driver so filtering values cannot shift chart colors.
 export const SAVINGS_DRIVERS = [
   { name: "Compression", color: "emerald", of: compressionOf },
-  { name: "Prompt caching", color: "blue", of: gatewayAttributedCachingOf },
+  { name: "Prompt caching", color: "blue", of: cachingOf },
   { name: "Auto-router", color: "amber", of: autorouterOf },
 ] as const;
 
@@ -263,14 +279,7 @@ type SavingsDriverName = (typeof SAVINGS_DRIVERS)[number]["name"];
 export const sumOverDays = (results: readonly DailyData[], of: (m: SpendMetrics) => number): number =>
   results.reduce((sum, d) => sum + of(d.metrics), 0);
 
-/**
- * One point per day, each driver plotting the metric its SAVINGS_DRIVERS entry
- * names. The rollup arrives newest first, so sort on the raw ISO date before
- * shortDate() drops the year and makes the labels unsortable; the running total
- * then accumulates forward in time. Deriving every chart's series and every
- * total from the same driver list is what keeps a tile, a timeline and the
- * donut from quietly plotting different metrics for the same driver name.
- */
+// Sort raw ISO dates before formatting labels; every chart shares this driver mapping.
 export const savingsSeriesOf = (results: readonly DailyData[]): SavingsPoint[] =>
   [...results]
     .sort((a, b) => a.date.localeCompare(b.date))

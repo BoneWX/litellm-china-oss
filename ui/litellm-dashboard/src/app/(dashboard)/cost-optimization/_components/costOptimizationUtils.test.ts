@@ -10,6 +10,7 @@ import {
   classificationRatePer1kTurns,
   computeCacheLeakage,
   formatRangeLabel,
+  injectedCachingHint,
   localIsoDay,
   savingsSeriesOf,
   toCumulative,
@@ -68,9 +69,7 @@ const modelDay = (date: string, models: Record<string, Partial<SpendMetrics>>): 
 });
 
 describe("savingsSeriesOf", () => {
-  it("plots the LiteLLM-injected caching share, sorted oldest first", () => {
-    // Total and injected caching deliberately differ: every chart derives from
-    // SAVINGS_DRIVERS, so the caching series must follow the injected figure.
+  it("plots total provider prompt-cache savings, sorted oldest first", () => {
     const sharedSavings: Partial<SpendMetrics> = {
       compression_savings_spend: 0.1,
       prompt_caching_savings_spend: 0.5,
@@ -84,8 +83,8 @@ describe("savingsSeriesOf", () => {
     const series = savingsSeriesOf(newestFirst);
 
     expect(series.map((p) => p.date)).toEqual(["Jul 1", "Jul 2"]);
-    expect(series[0]).toMatchObject({ Compression: 0.1, "Prompt caching": 0.3, "Auto-router": 0.05 });
-    expect(series[1]).toMatchObject({ Compression: 0.1, "Prompt caching": 0.2, "Auto-router": 0.05 });
+    expect(series[0]).toMatchObject({ Compression: 0.1, "Prompt caching": 0.5, "Auto-router": 0.05 });
+    expect(series[1]).toMatchObject({ Compression: 0.1, "Prompt caching": 0.5, "Auto-router": 0.05 });
   });
 });
 
@@ -338,6 +337,19 @@ describe("localIsoDay", () => {
   it("reads the date off the viewer's clock rather than shifting it to UTC", () => {
     expect(localIsoDay(new Date(2026, 6, 23, 23, 30))).toBe("2026-07-23");
     expect(localIsoDay(new Date(2026, 0, 5, 0, 30))).toBe("2026-01-05");
+  });
+});
+
+describe("injectedCachingHint", () => {
+  it("explains zero, positive, and negative attribution without implying caching is off", () => {
+    expect(injectedCachingHint(0, false)).toBe("No injected net savings recorded");
+    expect(injectedCachingHint(0.4, false)).toBe("Net savings from LiteLLM-injected breakpoints");
+    expect(injectedCachingHint(-0.1, false)).toBe("Injected cache writes outweighed reads");
+  });
+
+  it("prioritizes unavailable and loading states over the cached value", () => {
+    expect(injectedCachingHint(0, true)).toBe("Loading...");
+    expect(injectedCachingHint(0, true, true)).toBe("Unavailable");
   });
 });
 

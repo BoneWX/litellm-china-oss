@@ -5,6 +5,7 @@ import React from "react";
 import { Info, PiggyBank } from "lucide-react";
 
 import useCan from "@/app/(dashboard)/hooks/useCan";
+import AdvancedDatePicker from "@/components/shared/advanced_date_picker";
 import { Alert, AlertDescription } from "@/components/shared/Alert";
 import { TabsContent } from "@/components/ui/tabs";
 import { PageHeader, PageHeaderControls, PageHeaderDescription, PageHeaderTitle } from "@/components/shared/PageHeader";
@@ -83,6 +84,16 @@ const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({ accessToken
             </AlertDescription>
           </Alert>
         )}
+        <div className="flex flex-wrap items-center justify-end gap-4">
+          <span className="text-sm text-muted-foreground">Dates use UTC day buckets</span>
+          <AdvancedDatePicker
+            value={activity.dateValue}
+            onValueChange={activity.onDateChange}
+            label="Select UTC date range"
+            showTimeRange={false}
+            dateMode="utc"
+          />
+        </div>
         <TabsContent value="usage" keepMounted={visitedTabs.includes("usage")}>
           <UsageTab accessToken={accessToken} activity={activity} />
         </TabsContent>
@@ -92,7 +103,7 @@ const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({ accessToken
               <PromptCachingTab accessToken={accessToken} activity={activity} />
             </TabsContent>
             <TabsContent value="autorouter-usage" keepMounted={visitedTabs.includes("autorouter-usage")}>
-              <AutoRouterBenchmarksTab accessToken={accessToken} activity={activity} />
+              <AutoRouterBenchmarksTab accessToken={accessToken} activity={activity} showDatePicker={false} />
             </TabsContent>
           </>
         )}

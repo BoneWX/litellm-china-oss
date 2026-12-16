@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolSpendResponse } from "@/components/networking";
 
 import { EMPTY_DAILY_ACTIVITY_METADATA } from "@/components/UsagePage/dailyActivityApi";
@@ -33,9 +33,6 @@ vi.mock("@/components/shared/charts", () => ({
   AreaChart: ({ data, categories }: { data: unknown; categories: string[] }) => (
     <div data-testid="area-chart" data-categories={categories.join(",")} data-series={JSON.stringify(data)} />
   ),
-  DonutChart: ({ data, label }: { data: unknown; label: string }) => (
-    <div data-testid="donut-chart" data-label={label} data-slices={JSON.stringify(data)} />
-  ),
   BarChart: ({
     data,
     categories,
@@ -43,6 +40,8 @@ vi.mock("@/components/shared/charts", () => ({
     showLegend,
     maxBarSize,
     stack,
+    colorByDatum,
+    layout,
   }: {
     data: unknown;
     categories: string[];
@@ -50,6 +49,8 @@ vi.mock("@/components/shared/charts", () => ({
     showLegend?: boolean;
     maxBarSize?: number;
     stack?: boolean;
+    colorByDatum?: boolean;
+    layout?: string;
   }) => (
     <div
       data-testid="bar-chart"
@@ -58,6 +59,8 @@ vi.mock("@/components/shared/charts", () => ({
       data-show-legend={String(showLegend ?? true)}
       data-max-bar-size={maxBarSize === undefined ? "" : String(maxBarSize)}
       data-stack={String(stack ?? false)}
+      data-color-by-datum={String(colorByDatum ?? false)}
+      data-layout={layout ?? "horizontal"}
       data-series={JSON.stringify(data)}
     />
   ),
@@ -99,6 +102,7 @@ const day = (date: string, metrics: Partial<SpendMetrics>): DailyData => ({
 
 interface RenderOptions {
   toolSpend?: ToolSpendResponse;
+  toolSpendError?: Error;
   from?: Date;
   to?: Date;
   userRole?: string;
@@ -110,8 +114,13 @@ const renderWith = (results: DailyData[], options: RenderOptions = {}) => {
     from = new Date(2026, 6, 1),
     to = new Date(2026, 6, 14),
     userRole = "Admin",
+    toolSpendError,
   } = options;
-  mockGetToolSpend.mockResolvedValue(toolSpend);
+  if (toolSpendError) {
+    mockGetToolSpend.mockRejectedValue(toolSpendError);
+  } else {
+    mockGetToolSpend.mockResolvedValue(toolSpend);
+  }
   useAuthorizedMock.mockReturnValue({ accessToken: "test-token", userId: "u1", userRole });
   return render(
     <UsageTab
@@ -142,10 +151,12 @@ describe("UsageTab", () => {
     mockGetToolSpend.mockReset();
   });
 
-  it("sums compression and caching dollars across days into the summary cards", () => {
-    // Total caching and the LiteLLM-injected share deliberately differ so these
-    // assertions pin which one each figure uses: the caching headline and the
-    // Total-saved tile take the injected share, the secondary keeps the total.
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("shows provider caching as the headline and LiteLLM injection as attribution", async () => {
     const firstDay: Partial<SpendMetrics> = {
       compression_savings_spend: 0.04,
       prompt_caching_savings_spend: 0.006,
@@ -160,16 +171,26 @@ describe("UsageTab", () => {
     };
     renderWith([day("2026-07-12", firstDay), day("2026-07-13", secondDay)]);
 
-    expect(screen.getByText("$0.1500")).toBeInTheDocument();
-    expect(screen.getByText("$0.1400")).toBeInTheDocument();
-    expect(screen.getByText("$0.0100")).toBeInTheDocument();
-    expect(screen.getByText("$0.0160")).toBeInTheDocument();
-    expect(screen.getByText("140,000 tokens compressed")).toBeInTheDocument();
+    await screen.findByText("No tool usage in this range.");
+
+    expect(screen.getByTestId("summary-card-provider-prompt-cache-savings")).toHaveTextContent("￥0.0160");
+    expect(screen.getByTestId("summary-card-litellm-injected-caching")).toHaveTextContent("￥0.0100");
+    expect(screen.getByTestId("summary-card-compression-savings")).toHaveTextContent("￥0.1400");
+    expect(screen.getByTestId("summary-card-compression-savings")).toHaveTextContent("140,000 tokens compressed");
+    expect(screen.getByText(/use different baselines and are not added together/)).toBeInTheDocument();
   });
 
   const twoDays = () => [
-    day("2026-07-12", { compression_savings_spend: 0.04, gateway_injected_caching_savings_spend: 0.006 }),
-    day("2026-07-13", { compression_savings_spend: 0.1, gateway_injected_caching_savings_spend: 0.01 }),
+    day("2026-07-12", {
+      compression_savings_spend: 0.04,
+      prompt_caching_savings_spend: 0.006,
+      gateway_injected_caching_savings_spend: 0.006,
+    }),
+    day("2026-07-13", {
+      compression_savings_spend: 0.1,
+      prompt_caching_savings_spend: 0.01,
+      gateway_injected_caching_savings_spend: 0.01,
+    }),
   ];
 
   it("opens on a running total anchored at $0 at the start of the range", () => {
@@ -189,10 +210,19 @@ describe("UsageTab", () => {
     // The original complaint: a one-day range plotted a single floating dot. The
     // synthetic start anchor gives the line a zero origin to climb from.
     const oneDay = new Date(2026, 6, 24);
-    renderWith([day("2026-07-24", { compression_savings_spend: 0.2, gateway_injected_caching_savings_spend: 0.05 })], {
-      from: oneDay,
-      to: oneDay,
-    });
+    renderWith(
+      [
+        day("2026-07-24", {
+          compression_savings_spend: 0.2,
+          prompt_caching_savings_spend: 0.05,
+          gateway_injected_caching_savings_spend: 0.05,
+        }),
+      ],
+      {
+        from: oneDay,
+        to: oneDay,
+      },
+    );
 
     const series = readSeries(screen.getByTestId("area-chart"));
     expect(series).toHaveLength(2);
@@ -205,8 +235,8 @@ describe("UsageTab", () => {
     // still read left to right in time, and the running total must climb toward
     // the newest day, not fall away from it.
     const newestFirst = [
-      day("2026-07-13", { gateway_injected_caching_savings_spend: 0.1 }),
-      day("2026-07-12", { gateway_injected_caching_savings_spend: 0.04 }),
+      day("2026-07-13", { prompt_caching_savings_spend: 0.1, gateway_injected_caching_savings_spend: 0.1 }),
+      day("2026-07-12", { prompt_caching_savings_spend: 0.04, gateway_injected_caching_savings_spend: 0.04 }),
     ];
     renderWith(newestFirst);
 
@@ -218,7 +248,7 @@ describe("UsageTab", () => {
     expect(cumulative[2]["Prompt caching"]).toBeGreaterThan(cumulative[1]["Prompt caching"]);
 
     await userEvent.click(screen.getByRole("tab", { name: "Per day" }));
-    const perDay = readSeries(screen.getByTestId("bar-chart"));
+    const perDay = readSeries(within(screen.getByTestId("savings-over-time-chart")).getByTestId("bar-chart"));
     expect(perDay.map((p: { date: string }) => p.date)).toEqual(["Jul 12", "Jul 13"]);
   });
 
@@ -233,7 +263,7 @@ describe("UsageTab", () => {
     // Per day switches to a bar chart of the unaccumulated daily savings, with no
     // synthetic anchor prepended.
     expect(screen.queryByTestId("area-chart")).not.toBeInTheDocument();
-    const series = readSeries(screen.getByTestId("bar-chart"));
+    const series = readSeries(within(screen.getByTestId("savings-over-time-chart")).getByTestId("bar-chart"));
     expect(series).toHaveLength(2);
     expect(series[0]).toMatchObject({ Compression: 0.04, "Prompt caching": 0.006 });
     expect(series[1]).toMatchObject({ Compression: 0.1, "Prompt caching": 0.01 });
@@ -242,26 +272,30 @@ describe("UsageTab", () => {
   it("says what the line means and over what range", async () => {
     renderWith(twoDays());
 
-    expect(screen.getByText("Running total saved · Jul 1 – Jul 14 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Running total by driver · Jul 1 – Jul 14 (UTC)")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Per day" }));
-    expect(screen.getByText("Saved per day · Jul 1 – Jul 14 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Recorded estimate per day · Jul 1 – Jul 14 (UTC)")).toBeInTheDocument();
   });
 
-  it("builds the per-driver donut from the range totals, not the running total", () => {
+  it("builds a signed horizontal driver chart from range totals", () => {
     renderWith(twoDays());
 
-    const slices = JSON.parse(screen.getByTestId("donut-chart").getAttribute("data-slices") ?? "[]");
-    expect(slices).toEqual([
-      { driver: "Compression", color: "emerald", usd: expect.closeTo(0.14, 5) },
-      { driver: "Prompt caching", color: "blue", usd: expect.closeTo(0.016, 5) },
+    const chart = within(screen.getByTestId("driver-estimates-chart")).getByTestId("bar-chart");
+    expect(readSeries(chart)).toEqual([
+      { driver: "Compression", color: "emerald", spend: expect.closeTo(0.14, 5) },
+      { driver: "Prompt caching", color: "blue", spend: expect.closeTo(0.016, 5) },
     ]);
+    expect(chart).toHaveAttribute("data-layout", "vertical");
+    expect(chart).toHaveAttribute("data-color-by-datum", "true");
+    expect(chart).toHaveAttribute("data-show-legend", "false");
+    expect(screen.getByText(/different baselines and are not additive/)).toBeInTheDocument();
   });
 
-  it("omits a driver slice when that driver has no savings", () => {
+  it("omits a zero driver from the recorded-estimate chart", () => {
     renderWith([day("2026-07-12", { compression_savings_spend: 0.04 })]);
 
-    const slices = JSON.parse(screen.getByTestId("donut-chart").getAttribute("data-slices") ?? "[]");
-    expect(slices).toEqual([{ driver: "Compression", color: "emerald", usd: expect.closeTo(0.04, 5) }]);
+    const chart = within(screen.getByTestId("driver-estimates-chart")).getByTestId("bar-chart");
+    expect(readSeries(chart)).toEqual([{ driver: "Compression", color: "emerald", spend: expect.closeTo(0.04, 5) }]);
   });
 
   it("does not stack the per-day drivers, because one of them can be negative", async () => {
@@ -277,14 +311,14 @@ describe("UsageTab", () => {
     ]);
 
     await userEvent.click(screen.getByRole("tab", { name: "Per day" }));
-    const bars = screen.getByTestId("bar-chart");
+    const bars = within(screen.getByTestId("savings-over-time-chart")).getByTestId("bar-chart");
     expect(bars).toHaveAttribute("data-stack", "false");
     expect(readSeries(bars)[0]).toMatchObject({ "Auto-router": -0.05 });
   });
 
   it("lays the savings header out with the card's own slots so nothing shifts between tabs", async () => {
-    // The subtitle differs in length between the tabs ("Running total saved" vs "Saved
-    // per day"). Hand-rolled rows made it compete with the legend and the toggle for
+    // The subtitle differs in length between the tabs. Hand-rolled rows made it compete
+    // with the legend and the toggle for
     // width, so the header grew a line on one tab and the chart moved with it. CardHeader
     // sizes the action column to its content and gives the rest to the title column.
     const { container } = renderWith(twoDays());
@@ -304,7 +338,7 @@ describe("UsageTab", () => {
     expect(before.action.contains(screen.getByRole("tablist"))).toBe(true);
     // the subtitle lives outside that slot, so its length cannot reposition the controls
     expect(before.action.contains(before.description)).toBe(false);
-    expect(before.description).toHaveTextContent(/Running total saved/);
+    expect(before.description).toHaveTextContent(/Running total by driver/);
 
     await userEvent.click(screen.getByRole("tab", { name: "Per day" }));
 
@@ -312,54 +346,57 @@ describe("UsageTab", () => {
     expect(after.action).toBe(before.action);
     expect(after.cardHeader).toBe(before.cardHeader);
     expect(after.action.contains(after.description)).toBe(false);
-    expect(after.description).toHaveTextContent(/Saved per day/);
+    expect(after.description).toHaveTextContent(/Recorded estimate per day/);
     expect(container).toHaveTextContent(/Savings/);
   });
 
-  it("subtracts a losing auto-router route from the total and keeps it out of the donut", () => {
-    // Switching models leaves the new one with a cold cache, so a route can cost more
-    // than the baseline would have. A negative slice is meaningless in a donut, but the
-    // total has to keep the loss or the page can only ever report good news.
+  it("shows a losing auto-router route as a signed estimate without altering unrelated cards", () => {
     renderWith([
       day("2026-07-12", {
         compression_savings_spend: 0.1,
+        prompt_caching_savings_spend: 0.02,
         gateway_injected_caching_savings_spend: 0.02,
         autorouter_savings_spend: -0.05,
       }),
     ]);
 
-    expect(screen.getByText("$0.0700")).toBeInTheDocument();
-    expect(screen.getByText("-$0.0500")).toBeInTheDocument();
+    expect(screen.getByTestId("summary-card-provider-prompt-cache-savings")).toHaveTextContent("￥0.0200");
+    expect(screen.getByTestId("summary-card-litellm-injected-caching")).toHaveTextContent("￥0.0200");
+    expect(screen.getByTestId("summary-card-auto-router-savings")).toHaveTextContent("-￥0.0500");
 
-    const slices = JSON.parse(screen.getByTestId("donut-chart").getAttribute("data-slices") ?? "[]");
-    expect(slices.map((d: { driver: string }) => d.driver)).toEqual(["Compression", "Prompt caching"]);
-    expect(screen.getByTestId("donut-chart")).toHaveAttribute("data-label", "$0.1200");
+    const chart = within(screen.getByTestId("driver-estimates-chart")).getByTestId("bar-chart");
+    expect(readSeries(chart)).toEqual([
+      { driver: "Compression", color: "emerald", spend: expect.closeTo(0.1, 5) },
+      { driver: "Prompt caching", color: "blue", spend: expect.closeTo(0.02, 5) },
+      { driver: "Auto-router", color: "amber", spend: expect.closeTo(-0.05, 5) },
+    ]);
   });
 
-  it("carries auto-router savings into the summary card, donut slice, and cumulative series", () => {
+  it("carries auto-router savings into its card, driver chart, and cumulative series", () => {
     renderWith([
       day("2026-07-12", {
         compression_savings_spend: 0.04,
+        prompt_caching_savings_spend: 0.006,
         gateway_injected_caching_savings_spend: 0.006,
         autorouter_savings_spend: 0.02,
       }),
       day("2026-07-13", {
         compression_savings_spend: 0.1,
+        prompt_caching_savings_spend: 0.01,
         gateway_injected_caching_savings_spend: 0.01,
         autorouter_savings_spend: 0.05,
       }),
     ]);
 
-    // Total saved now sums three drivers, and the auto-router card carries its own total.
-    expect(screen.getByText("$0.2260")).toBeInTheDocument();
-    expect(screen.getByText("$0.0700")).toBeInTheDocument();
+    expect(screen.getByTestId("summary-card-compression-savings")).toHaveTextContent("￥0.1400");
+    expect(screen.getByTestId("summary-card-provider-prompt-cache-savings")).toHaveTextContent("￥0.0160");
+    expect(screen.getByTestId("summary-card-auto-router-savings")).toHaveTextContent("￥0.0700");
 
-    // The driver donut gains a third slice priced from the range totals.
-    const slices = JSON.parse(screen.getByTestId("donut-chart").getAttribute("data-slices") ?? "[]");
-    expect(slices).toEqual([
-      { driver: "Compression", color: "emerald", usd: expect.closeTo(0.14, 5) },
-      { driver: "Prompt caching", color: "blue", usd: expect.closeTo(0.016, 5) },
-      { driver: "Auto-router", color: "amber", usd: expect.closeTo(0.07, 5) },
+    const chart = within(screen.getByTestId("driver-estimates-chart")).getByTestId("bar-chart");
+    expect(readSeries(chart)).toEqual([
+      { driver: "Compression", color: "emerald", spend: expect.closeTo(0.14, 5) },
+      { driver: "Prompt caching", color: "blue", spend: expect.closeTo(0.016, 5) },
+      { driver: "Auto-router", color: "amber", spend: expect.closeTo(0.07, 5) },
     ]);
 
     // And the cumulative line accumulates the auto-router series alongside the others.
@@ -379,12 +416,12 @@ describe("UsageTab", () => {
     };
     renderWith([day("2026-07-12", {})], { toolSpend });
 
-    const bars = await screen.findAllByTestId("bar-chart");
-    const series = JSON.parse(bars[0].getAttribute("data-series") ?? "[]");
+    const chart = await within(await screen.findByTestId("tool-spend-total-chart")).findByTestId("bar-chart");
+    const series = readSeries(chart);
     expect(series[0]).toMatchObject({ tool_name: "search", spend: 4.0 });
     // The 64px bar cap is this card's opt-in; the shared BarChart must not cap
     // by default (other consumers keep their pre-existing geometry).
-    expect(bars[0]).toHaveAttribute("data-max-bar-size", "64");
+    expect(chart).toHaveAttribute("data-max-bar-size", "64");
   });
 
   it("renders the tool legend once outside the charts, with both charts sharing the tool colors", async () => {
@@ -399,8 +436,8 @@ describe("UsageTab", () => {
     };
     renderWith([day("2026-07-12", {})], { toolSpend });
 
-    const bars = await screen.findAllByTestId("bar-chart");
-    const [totalByTool, dailyByTool] = bars.slice(-2);
+    const totalByTool = await within(await screen.findByTestId("tool-spend-total-chart")).findByTestId("bar-chart");
+    const dailyByTool = await within(await screen.findByTestId("tool-spend-daily-chart")).findByTestId("bar-chart");
     expect(dailyByTool).toHaveAttribute("data-show-legend", "false");
     expect(totalByTool).toHaveAttribute("data-colors", dailyByTool.getAttribute("data-colors"));
 
@@ -430,7 +467,7 @@ describe("UsageTab", () => {
 
         // Liveness gate: the daily-activity charts still render for this role,
         // so the absence below is the gate, not an empty tab.
-        expect(screen.getByTestId("donut-chart")).toBeInTheDocument();
+        expect(screen.getByTestId("driver-estimates-chart")).toBeInTheDocument();
         expect(screen.queryByText("Spend by tool")).not.toBeInTheDocument();
         await vi.waitFor(() => expect(mockGetToolSpend).not.toHaveBeenCalled());
       },
@@ -441,6 +478,40 @@ describe("UsageTab", () => {
 
       expect(await screen.findByText("Spend by tool")).toBeInTheDocument();
       expect(mockGetToolSpend).toHaveBeenCalled();
+    });
+
+    it("sends the selected local calendar dates to tool spend", async () => {
+      vi.stubEnv("TZ", "Asia/Shanghai");
+      const from = new Date("2026-11-15T16:00:00.000Z");
+      const to = new Date("2026-12-16T15:59:59.999Z");
+
+      renderWith([], { from, to, toolSpend });
+
+      await vi.waitFor(() => expect(mockGetToolSpend).toHaveBeenCalledWith("test-token", "2026-11-16", "2026-12-16"));
+    });
+
+    it("includes the current UTC day when a local range ends today west of UTC", async () => {
+      vi.stubEnv("TZ", "America/Los_Angeles");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-09-20T03:00:00.000Z"));
+      const from = new Date(2026, 8, 18);
+      const to = new Date(2026, 8, 19, 12);
+
+      renderWith([], { from, to, toolSpend });
+
+      await vi.waitFor(() => expect(mockGetToolSpend).toHaveBeenCalledWith("test-token", "2026-09-18", "2026-09-20"));
+    });
+
+    it("shows an error with retry instead of an empty tool-spend state", async () => {
+      renderWith([day("2026-07-12", {})], { toolSpendError: new Error("offline") });
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not load tool spend.");
+      mockGetToolSpend.mockResolvedValueOnce(emptyToolSpend);
+      await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+      expect(await screen.findByText("No tool usage in this range.")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(mockGetToolSpend).toHaveBeenCalledTimes(2);
     });
   });
 });

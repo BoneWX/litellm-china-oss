@@ -57,7 +57,7 @@ const ScopedSavingsTab = ({ accessToken, scope, activity, entityType, scopeNote 
   const intervalLabel = "Per day";
   const rangeLabel = formatRangeLabel(startTime, endTime);
   const savingsSubtitle = [
-    accumulation === "cumulative" ? "Running total saved" : `Saved ${intervalLabel.toLowerCase()}`,
+    accumulation === "cumulative" ? "Running total by driver" : `Recorded estimate ${intervalLabel.toLowerCase()}`,
     rangeLabel && `${rangeLabel} (UTC)`,
   ]
     .filter(Boolean)
@@ -81,8 +81,14 @@ const ScopedSavingsTab = ({ accessToken, scope, activity, entityType, scopeNote 
   return (
     <div className="w-full space-y-6">
       <div className="flex flex-wrap items-center justify-end gap-4">
-        <span className="text-sm text-muted-foreground">Spend is bucketed by UTC day</span>
-        <AdvancedDatePicker value={dateValue} onValueChange={onDateChange} />
+        <span className="text-sm text-muted-foreground">Dates use UTC day buckets</span>
+        <AdvancedDatePicker
+          value={dateValue}
+          onValueChange={onDateChange}
+          label="Select UTC date range"
+          showTimeRange={false}
+          dateMode="utc"
+        />
       </div>
 
       {scopeNote && (

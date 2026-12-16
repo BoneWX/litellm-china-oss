@@ -82,7 +82,8 @@ export default function PromptCachingRequestsTable({ accessToken, dateValue }: P
           <CardTitle>Prompt caching requests</CardTitle>
           <p className="mt-1 text-sm text-muted-foreground">
             Requests with recorded LiteLLM injection or provider cache reads or writes. A cache hit alone does not
-            establish LiteLLM injection; older logs may not record it.
+            establish LiteLLM injection. Not gateway-recorded includes client-supplied or implicit caching, older logs
+            without attribution, or requests where LiteLLM did not inject.
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Net savings are estimated from logged usage and current configured pricing, after cache-write premiums.
@@ -98,7 +99,7 @@ export default function PromptCachingRequestsTable({ accessToken, dateValue }: P
         </Tabs>
       </CardHeader>
       <CardContent>
-        {!enabled && <p className="py-8 text-center text-muted-foreground">Select a date range to view requests</p>}
+        {!enabled && <p className="py-8 text-center text-muted-foreground">Select a UTC date range to view requests</p>}
         {enabled && requests.isPending && (
           <p role="status" className="py-8 text-center text-muted-foreground">
             Loading requests...
@@ -124,7 +125,7 @@ export default function PromptCachingRequestsTable({ accessToken, dateValue }: P
                   <TableRow>
                     <TableHead>Request</TableHead>
                     <TableHead>Model</TableHead>
-                    <TableHead>LiteLLM injection</TableHead>
+                    <TableHead>Cache attribution</TableHead>
                     <TableHead className="text-right">Cache reads</TableHead>
                     <TableHead className="text-right">Cache writes</TableHead>
                     <TableHead className="text-right">Actual cost</TableHead>
@@ -151,7 +152,7 @@ export default function PromptCachingRequestsTable({ accessToken, dateValue }: P
                           {request.model}
                         </span>
                       </TableCell>
-                      <TableCell>{request.gateway_injected ? "Recorded" : "Not recorded"}</TableCell>
+                      <TableCell>{request.gateway_injected ? "LiteLLM injected" : "Not gateway-recorded"}</TableCell>
                       <TableCell className="text-right">{formatNumberWithCommas(request.cache_read_tokens)}</TableCell>
                       <TableCell className="text-right">
                         {formatNumberWithCommas(request.cache_creation_tokens)}

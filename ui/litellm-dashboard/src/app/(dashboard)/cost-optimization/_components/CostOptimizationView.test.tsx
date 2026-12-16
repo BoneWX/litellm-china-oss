@@ -14,6 +14,18 @@ vi.mock("@/components/networking", () => ({
   dailyActivityAggregatedCall: vi.fn().mockResolvedValue({ results: [], metadata: {} }),
 }));
 
+vi.mock("@/components/shared/advanced_date_picker", () => ({
+  __esModule: true,
+  default: ({ label, showTimeRange, dateMode }: { label?: string; showTimeRange?: boolean; dateMode?: string }) => (
+    <div
+      data-testid="date-picker"
+      data-label={label}
+      data-show-time={String(showTimeRange)}
+      data-date-mode={dateMode}
+    />
+  ),
+}));
+
 vi.mock("./UsageTab", () => ({ __esModule: true, default: () => <div data-testid="usage-tab" /> }));
 vi.mock("./PromptCachingTab", () => ({ __esModule: true, default: () => <div data-testid="caching-tab" /> }));
 vi.mock("./AutoRouterBenchmarksTab", () => ({
@@ -64,6 +76,16 @@ describe("CostOptimizationView", () => {
 
     expect(screen.getByRole("tab", { name: "Overall" })).toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("tab", { name: "Prompt Caching" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("uses one page-level UTC date range for every tab", () => {
+    renderView();
+
+    const picker = screen.getByTestId("date-picker");
+    expect(picker).toHaveAttribute("data-label", "Select UTC date range");
+    expect(picker).toHaveAttribute("data-show-time", "false");
+    expect(picker).toHaveAttribute("data-date-mode", "utc");
+    expect(screen.getByText("Dates use UTC day buckets")).toBeInTheDocument();
   });
 
   // Unlike the other three pages in this cleanup, Cost Optimization keeps its

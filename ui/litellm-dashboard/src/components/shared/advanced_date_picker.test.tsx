@@ -80,6 +80,51 @@ describe("AdvancedDatePicker", () => {
     expect(getTrigger(container)).toHaveTextContent(/\d{1,2} \w{3}, \d{2}:\d{2} - \d{1,2} \w{3}, \d{2}:\d{2}/);
   });
 
+  it("renders date-only ranges without times when showTimeRange is false", () => {
+    render(
+      <AdvancedDatePicker
+        value={{ from: new Date(2025, 0, 1, 12), to: new Date(2025, 0, 31, 12) }}
+        onValueChange={mockOnValueChange}
+        label="Select UTC date range"
+        showTimeRange={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "1 Jan 2025 - 31 Jan 2025" }));
+
+    expect(screen.getByText("Jan 1, 2025")).toBeInTheDocument();
+    expect(screen.getByText("Jan 31, 2025")).toBeInTheDocument();
+    expect(screen.queryByText(/at \d{2}:\d{2}:\d{2}/)).not.toBeInTheDocument();
+  });
+
+  it("uses the current UTC date for relative presets in UTC mode", () => {
+    vi.stubEnv("TZ", "Asia/Shanghai");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T16:30:00.000Z"));
+    try {
+      render(
+        <AdvancedDatePicker
+          value={{}}
+          onValueChange={mockOnValueChange}
+          label="Select UTC date range"
+          showTimeRange={false}
+          dateMode="utc"
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Select date range" }));
+      fireEvent.click(screen.getByText("Today"));
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+      const selected = mockOnValueChange.mock.calls[0]?.[0] as { from: Date; to: Date };
+      expect(moment(selected.from).format("YYYY-MM-DD")).toBe("2026-12-15");
+      expect(moment(selected.to).format("YYYY-MM-DD")).toBe("2026-12-15");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("should open dropdown when clicked", () => {
     const { container } = render(<AdvancedDatePicker value={defaultValue} onValueChange={mockOnValueChange} />);
 
