@@ -29385,6 +29385,8 @@ export interface components {
             created_at: string;
             /** Finding Id */
             finding_id: string;
+            /** Evidence */
+            evidence?: Record<string, unknown> | null;
             /** Guardrail Name */
             guardrail_name: string;
             /** Location */

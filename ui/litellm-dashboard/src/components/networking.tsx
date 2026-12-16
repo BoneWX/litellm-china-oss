@@ -96,10 +96,7 @@ import type { ListPluginsResponse, SkillRegisterRequest } from "./claude_code_pl
 import type { ModelBudgetUsage, ModelMaxBudget } from "./key_team_helpers/ModelMaxBudgetEditor";
 import type { StoredModelMaxBudget } from "./key_team_helpers/modelMaxBudgetPayload";
 import type { ObjectPermission } from "./object_permission_types";
-import type {
-  PolicyTemplateCategorySuggestion,
-  SuggestPolicyTemplateCategoriesRequest,
-} from "./policies/types";
+import type { PolicyTemplateCategorySuggestion, SuggestPolicyTemplateCategoriesRequest } from "./policies/types";
 import type { components } from "@/lib/http/schema";
 import type { DecisionTestBody } from "@/lib/decisionModels";
 import { fetchClient } from "@/lib/http/api";
@@ -3747,7 +3744,24 @@ export interface CodeAuditFinding {
   category: string;
   location: string;
   message: string | null;
+  evidence?: CodeAuditFindingEvidence | null;
   created_at: string;
+}
+
+export interface CodeAuditMatchEvidence {
+  start: number;
+  end: number;
+  line: number;
+  column: number;
+  matched_text: string;
+  excerpt: string;
+}
+
+export interface CodeAuditFindingEvidence {
+  message_index?: number | null;
+  content_index?: number | null;
+  occurrence_count?: number;
+  matches?: CodeAuditMatchEvidence[];
 }
 
 export interface CodeAuditFindingsResponse {
@@ -3952,10 +3966,7 @@ export const getPolicyTemplates = async (accessToken: string) => {
   }
 };
 
-export const createPolicyTemplate = async (
-  accessToken: string,
-  templateData: object,
-) => {
+export const createPolicyTemplate = async (accessToken: string, templateData: object) => {
   try {
     return await apiClient.post(`/policy/templates/custom`, {
       accessToken,
@@ -3967,11 +3978,7 @@ export const createPolicyTemplate = async (
   }
 };
 
-export const updatePolicyTemplate = async (
-  accessToken: string,
-  templateId: string,
-  templateData: object,
-) => {
+export const updatePolicyTemplate = async (accessToken: string, templateId: string, templateData: object) => {
   try {
     return await apiClient.put(`/policy/templates/custom/${encodeURIComponent(templateId)}`, {
       accessToken,

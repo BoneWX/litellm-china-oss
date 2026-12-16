@@ -61,6 +61,7 @@ class CodeAuditFindingItem(BaseModel):
     category: str
     location: str
     message: str | None = None
+    evidence: dict[str, object] | None = None
     created_at: datetime
 
 
@@ -197,6 +198,7 @@ async def code_audit_run_detail(
             category=finding.category,
             location=finding.location,
             message=finding.message,
+            evidence=getattr(finding, "evidence", None),
             created_at=finding.created_at,
         )
         for finding in await repository.list_findings(
@@ -251,6 +253,7 @@ async def code_audit_findings(
             category=row.category,
             location=row.location,
             message=row.message,
+            evidence=getattr(row, "evidence", None),
             created_at=row.created_at,
         )
         for row in rows

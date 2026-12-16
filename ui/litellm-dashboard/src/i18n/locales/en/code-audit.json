@@ -27,8 +27,13 @@
       "findings": "Findings",
       "loadFailed": "Failed to load the full audit detail. The retained summary is still shown.",
       "noFindings": "No findings were recorded for this request.",
+      "evidence": {
+        "position": "Line {{line}}, column {{column}}",
+        "occurrenceCount": "This rule matched {{count}} times in this content block",
+        "more": "{{count}} more matches are not expanded"
+      },
       "originalTitle": "Original request log",
-      "originalDescription": "Request and response bodies follow the Spend Logs retention policy. Audit evidence remains available after they expire.",
+      "originalDescription": "Request and response bodies follow the Spend Logs retention policy. Masked match excerpts and line positions are retained in the audit evidence.",
       "openOriginal": "View original request log",
       "originalUnavailable": "The original request log has expired, is unavailable, or is not visible to this account. The retained audit details above are unaffected.",
       "unknownUser": "Unknown user"

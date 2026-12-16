@@ -36,15 +36,14 @@ class CodeAuditFindingRecord(TypedDict):
     category: str
     location: str
     message: str | None
+    evidence: dict[str, object] | None
 
 
 class CodeAuditRunRepository(PrismaTableRepository["prisma_models.LiteLLM_CodeAuditRun"]):
     table_name = "litellm_codeauditrun"
 
 
-class CodeAuditFindingRepository(
-    PrismaTableRepository["prisma_models.LiteLLM_CodeAuditFinding"]
-):
+class CodeAuditFindingRepository(PrismaTableRepository["prisma_models.LiteLLM_CodeAuditFinding"]):
     table_name = "litellm_codeauditfinding"
 
 

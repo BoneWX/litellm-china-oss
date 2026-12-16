@@ -27,8 +27,13 @@
       "findings": "命中项",
       "loadFailed": "完整审计详情加载失败，当前仍会显示已保留的审计摘要。",
       "noFindings": "本次请求没有记录到风险发现。",
+      "evidence": {
+        "position": "第 {{line}} 行，第 {{column}} 列",
+        "occurrenceCount": "该规则在此内容块中共命中 {{count}} 次",
+        "more": "另有 {{count}} 次命中未展开"
+      },
       "originalTitle": "原始请求日志",
-      "originalDescription": "请求和响应正文遵循消费日志保留策略；即使原始日志已过期，审计证据仍会保留。",
+      "originalDescription": "请求和响应正文遵循消费日志保留策略；规则命中的脱敏片段和行列位置会保留在审计证据中。",
       "openOriginal": "查看原始请求日志",
       "originalUnavailable": "原始请求日志已清理、不可用或当前账号无权限查看。上方的审计信息不受影响。",
       "unknownUser": "未知用户"

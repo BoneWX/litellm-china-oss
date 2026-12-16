@@ -21,7 +21,13 @@ async def test_code_audit_flags_risky_code_and_records_findings():
     info = request_data["metadata"]["standard_logging_guardrail_information"][0]
     assert info["guardrail_provider"] == "code_audit"
     assert info["guardrail_status"] == "guardrail_flagged"
-    assert info["guardrail_response"]["findings"][0]["rule_id"] == "dynamic_code_execution"
+    finding = info["guardrail_response"]["findings"][0]
+    assert finding["rule_id"] == "dynamic_code_execution"
+    assert finding["evidence"].get("message_index") is None
+    assert finding["evidence"]["occurrence_count"] == 1
+    assert finding["evidence"]["matches"][0]["line"] == 2
+    assert finding["evidence"]["matches"][0]["column"] == 12
+    assert finding["evidence"]["matches"][0]["matched_text"] == "eval("
 
 
 @pytest.mark.asyncio
@@ -74,6 +80,44 @@ async def test_code_audit_flags_latest_user_message_when_older_turns_are_clean()
     assert info["guardrail_status"] == "guardrail_flagged"
     assert info["guardrail_response"]["findings"][0]["rule_id"] == "dynamic_code_execution"
     assert info["guardrail_response"]["findings"][0]["location"] == "messages[2].content"
+
+
+@pytest.mark.asyncio
+async def test_code_audit_identifies_latest_user_content_part_and_multiple_matches():
+    request_data = {"metadata": {}}
+    guardrail = CodeAuditGuardrail(guardrail_name="code-audit", action="flag")
+    code = 'value = eval(first)\nother = eval(second)\npassword = "server-secret"'
+
+    await guardrail.apply_guardrail(
+        inputs={
+            "texts": ["clean fallback"],
+            "structured_messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "input_text", "text": "clean"},
+                        {"type": "input_text", "text": code},
+                    ],
+                }
+            ],
+            "model": "test-model",
+        },
+        request_data=request_data,
+        input_type="request",
+    )
+
+    finding = request_data["metadata"]["standard_logging_guardrail_information"][0]["guardrail_response"]["findings"][0]
+    evidence = finding["evidence"]
+    assert finding["location"] == "messages[0].content[1].text"
+    assert evidence["message_index"] == 0
+    assert evidence["content_index"] == 1
+    assert evidence["occurrence_count"] == 2
+    assert len(evidence["matches"]) == 2
+    assert evidence["matches"][0]["line"] == 1
+    assert evidence["matches"][0]["column"] == 9
+    assert evidence["matches"][1]["line"] == 2
+    assert "server-secret" not in evidence["matches"][0]["excerpt"]
+    assert "[REDACTED:GENERIC_PASSWORD]" in evidence["matches"][0]["excerpt"]
 
 
 @pytest.mark.asyncio

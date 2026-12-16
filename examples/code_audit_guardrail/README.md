@@ -38,13 +38,17 @@ Code Audit results are stored independently from request logs:
 
 - `LiteLLM_CodeAuditRun` stores one summary row per request and guardrail.
 - `LiteLLM_CodeAuditFinding` stores one row per rule and location.
+- Each new finding stores bounded locator evidence: message/content indexes, character offsets, line and column,
+  occurrence count, and a masked excerpt. Multiple matches of the same rule in one content block are aggregated.
 - `CodeAuditWriter` persists results from the post-request logging callback.
 - The Code Audit page queries `/code-audit/overview`, `/code-audit/runs`, and `/code-audit/runs/{request_id}`.
 - Audit details include the user, team and API-key aliases captured with the finding.
 - Request details use `request_id` only as an optional link to the original request log.
 - If spend-log retention has removed that request, audit details still open and explain that the original request body is unavailable.
 
-The writer stores rule metadata and message locations. It does not copy the original source code or secret values into the audit tables.
+The writer stores rule metadata and bounded masked excerpts around matched text. It does not copy the whole
+request body or secret values into the audit tables. Existing findings created before locator evidence was added
+remain readable without those fields.
 
 Historical findings already stored in `LiteLLM_SpendLogs.metadata` are not backfilled automatically. New requests populate the independent audit tables immediately after deployment.
 

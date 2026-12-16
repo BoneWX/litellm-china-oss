@@ -58,6 +58,29 @@ const detailResponse: CodeAuditRunDetailResponse = {
       category: "code_execution",
       location: "messages[1].content",
       message: "Dynamic code execution can run untrusted input",
+      evidence: {
+        message_index: 1,
+        content_index: 2,
+        occurrence_count: 2,
+        matches: [
+          {
+            start: 28,
+            end: 33,
+            line: 2,
+            column: 5,
+            matched_text: "eval(",
+            excerpt: "    eval(user_input)",
+          },
+          {
+            start: 48,
+            end: 53,
+            line: 3,
+            column: 5,
+            matched_text: "eval(",
+            excerpt: "    eval(untrusted)",
+          },
+        ],
+      },
       created_at: "2026-12-01T08:00:00Z",
     },
   ],
@@ -87,6 +110,9 @@ describe("CodeAuditDetailsDrawer", () => {
     expect(await screen.findByText("audit@example.com")).toBeInTheDocument();
     expect(screen.getByText("security-team")).toBeInTheDocument();
     expect(screen.getByText("dynamic_code_execution")).toBeInTheDocument();
+    expect(screen.getByText("Line 2, column 5")).toBeInTheDocument();
+    expect(screen.getAllByText("eval(")).toHaveLength(2);
+    expect(screen.getByText("This rule matched 2 times in this content block")).toBeInTheDocument();
     expect(uiSpendLogsCallMock).not.toHaveBeenCalled();
   });
 
