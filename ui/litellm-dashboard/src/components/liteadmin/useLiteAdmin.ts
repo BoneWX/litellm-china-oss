@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { v4 as uuidv4 } from "uuid";
 import type { ChatMessage } from "@/components/chat/types";
 import { getProxyBaseUrl } from "@/components/networking";
 import { extractProxyErrorMessage } from "@/lib/http/client";
@@ -106,7 +107,7 @@ export function useLiteAdmin(session: LiteAdminSession) {
     if (active.current || !text.trim()) return;
     const turn: ActiveTurn = { controller: new AbortController(), outcome: "none" };
     active.current = turn;
-    const message: ChatMessage = { id: crypto.randomUUID(), role: "user", content: text.trim(), timestamp: Date.now() };
+    const message: ChatMessage = { id: uuidv4(), role: "user", content: text.trim(), timestamp: Date.now() };
     const history = entries.flatMap<Pick<ChatMessage, "role" | "content">>((entry) => {
       if (entry.kind === "message") return [entry.message];
       if (entry.kind !== "action" || entry.status === "review" || entry.status === "applying") return [];
@@ -132,7 +133,7 @@ export function useLiteAdmin(session: LiteAdminSession) {
         assertCurrent,
         onMessage: (content) => {
           assertCurrent();
-          const reply: ChatMessage = { id: crypto.randomUUID(), role: "assistant", content, timestamp: Date.now() };
+          const reply: ChatMessage = { id: uuidv4(), role: "assistant", content, timestamp: Date.now() };
           const chart = turn.chart;
           turn.chart = undefined;
           setEntries((current) => [
@@ -173,7 +174,7 @@ export function useLiteAdmin(session: LiteAdminSession) {
         const context = turn.outcome === "completed" ? "Completed changes are shown above. " : "";
         setEntries((current) => [
           ...current,
-          { kind: "error", id: crypto.randomUUID(), text: context + extractProxyErrorMessage(error) },
+          { kind: "error", id: uuidv4(), text: context + extractProxyErrorMessage(error) },
         ]);
       }
     } finally {

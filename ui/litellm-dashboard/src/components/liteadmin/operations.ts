@@ -1,4 +1,5 @@
 import { zodFunction } from "openai/helpers/zod";
+import { v4 as uuidv4 } from "uuid";
 import { z } from "zod";
 import { apiClient } from "@/components/networking";
 import { ApiError } from "@/lib/http/client";
@@ -164,7 +165,7 @@ export function createLiteAdminOperations(context: OperationContext) {
             mode === "read"
               ? undefined
               : {
-                  id: crypto.randomUUID(),
+                  id: uuidv4(),
                   name,
                   title,
                   arguments: {
@@ -211,7 +212,7 @@ export function createLiteAdminOperations(context: OperationContext) {
           if (name === "get_team_usage_data") reportScope = "All teams";
           if (name === "get_tag_usage_data") reportScope = "All tags";
           const source = kind === "usage" ? usageChartSource(result, args, context.access, reportScope) : undefined;
-          const sourceId = source ? crypto.randomUUID() : undefined;
+          const sourceId = source ? uuidv4() : undefined;
           if (source && sourceId) usageSources.set(sourceId, source);
           return {
             operation: name,

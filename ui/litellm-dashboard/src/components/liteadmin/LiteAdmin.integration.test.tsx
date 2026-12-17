@@ -282,6 +282,86 @@ describe("Aria Agent in the gateway", () => {
     },
   );
 
+  it("should complete conversations and approved writes without crypto.randomUUID", async () => {
+    const originalCrypto = globalThis.crypto;
+    vi.stubGlobal("crypto", {
+      getRandomValues: originalCrypto.getRandomValues.bind(originalCrypto),
+    });
+    try {
+      const requests = gateway([toolReply("key_create", keyArguments), answer("The HTTP fallback works.")]);
+      renderWidget();
+      await userEvent.setup().click(await screen.findByRole("button", { name: "Aria Agent" }));
+      const suggestion = await screen.findByRole("button", { name: "How much have I spent this week?" });
+      await waitFor(() => expect(suggestion).toBeEnabled());
+      act(() => fireEvent.click(suggestion));
+      await screen.findByRole("region", { name: "Create a virtual key" });
+      fireEvent.click(screen.getByRole("button", { name: "Confirm change" }));
+      expect(await screen.findByText("The HTTP fallback works.")).toBeInTheDocument();
+      expect(requests.filter((request) => request.url.endsWith("/chat/completions"))).toHaveLength(2);
+      expect(requests.some((request) => request.url.endsWith("/key/generate"))).toBe(true);
+    } finally {
+      vi.stubGlobal("crypto", originalCrypto);
+    }
+  });
+
+  it("should render usage charts without crypto.randomUUID", async () => {
+    const originalCrypto = globalThis.crypto;
+    const dates = { start_date: "2026-10-23", end_date: "2026-10-23" };
+    vi.stubGlobal("crypto", {
+      getRandomValues: originalCrypto.getRandomValues.bind(originalCrypto),
+    });
+    try {
+      session("internal_user");
+      const requests = gateway(
+        [
+          toolReply("get_usage_data", dates),
+          (request) => {
+            const body = z
+              .object({ messages: z.array(z.object({ role: z.string(), content: z.string().nullish() })) })
+              .parse(request.body);
+            const lookup = body.messages.findLast((message) => message.role === "tool");
+            if (!lookup?.content) throw new Error("The usage lookup must finish before rendering its chart.");
+            const result = z
+              .object({
+                operation: z.literal("get_usage_data"),
+                success: z.literal(true),
+                source_id: z.string().min(1),
+              })
+              .parse(JSON.parse(lookup.content));
+            return toolReply("render_usage_chart", { source_id: result.source_id, view: "model_spend" }, "call-chart");
+          },
+          answer("Usage chart ready."),
+        ],
+        {
+          usage: async () =>
+            json({
+              results: [
+                {
+                  date: dates.start_date,
+                  metrics: { spend: 4, api_requests: 3, total_tokens: 22 },
+                  breakdown: {
+                    models: {
+                      "primary-model": { metrics: { spend: 3.25, api_requests: 2, total_tokens: 18 } },
+                    },
+                  },
+                },
+              ],
+              metadata: { total_spend: 4, total_api_requests: 3, total_tokens: 22 },
+            }),
+        },
+      );
+      renderWidget(undefined, false, true);
+      const input = await screen.findByRole("textbox", { name: "Message Aria Agent" });
+      await waitFor(() => expect(input).toBeEnabled());
+      await selectModel();
+      act(() => send("Which models cost the most?"));
+      expect(await screen.findByRole("figure", { name: "Spend by model" })).toBeInTheDocument();
+      expect(requests.filter((request) => request.url.endsWith("/chat/completions"))).toHaveLength(3);
+    } finally {
+      vi.stubGlobal("crypto", originalCrypto);
+    }
+  });
+
   it("should disable suggested questions when no chat model is available", async () => {
     const requests = gateway([], { models: [] });
     renderWidget();
