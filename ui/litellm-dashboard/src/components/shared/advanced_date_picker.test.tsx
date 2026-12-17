@@ -1,7 +1,8 @@
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import moment from "moment";
-import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
+import i18n from "@/i18n/i18n";
 import AdvancedDatePicker from "./advanced_date_picker";
 
 // Polyfill requestIdleCallback for test environment
@@ -26,8 +27,13 @@ describe("AdvancedDatePicker", () => {
     to: new Date("2025-01-31T12:00:00.000Z"),
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
     mockOnValueChange.mockClear();
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
   });
 
   const getTrigger = (container: HTMLElement) => container.querySelector('[data-slot="advanced-date-picker-trigger"]');
@@ -75,9 +81,77 @@ describe("AdvancedDatePicker", () => {
     expect(screen.getByText("Custom Label")).toBeInTheDocument();
   });
 
+  it("shows Chinese controls and displayed dates only after Chinese is selected", async () => {
+    await act(async () => {
+      await i18n.changeLanguage("zh-CN");
+    });
+    render(
+      <AdvancedDatePicker
+        value={{ from: new Date(2025, 0, 1, 12), to: new Date(2025, 0, 31, 12) }}
+        onValueChange={mockOnValueChange}
+        showTimeRange={false}
+      />,
+    );
+
+    expect(screen.getByText("选择时间范围")).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "2025年1月1日 - 2025年1月31日" });
+    fireEvent.click(trigger);
+
+    expect(screen.getByText("相对时间")).toBeInTheDocument();
+    expect(screen.getByText("今天")).toBeInTheDocument();
+    expect(screen.getByText("开始日期")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "应用" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取消" })).toBeInTheDocument();
+  });
+
   it("should display formatted date range", () => {
     const { container } = render(<AdvancedDatePicker value={defaultValue} onValueChange={mockOnValueChange} />);
     expect(getTrigger(container)).toHaveTextContent(/\d{1,2} \w{3}, \d{2}:\d{2} - \d{1,2} \w{3}, \d{2}:\d{2}/);
+  });
+
+  it("renders date-only ranges without times when showTimeRange is false", () => {
+    render(
+      <AdvancedDatePicker
+        value={{ from: new Date(2025, 0, 1, 12), to: new Date(2025, 0, 31, 12) }}
+        onValueChange={mockOnValueChange}
+        label="Select UTC date range"
+        showTimeRange={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "1 Jan 2025 - 31 Jan 2025" }));
+
+    expect(screen.getByText("Jan 1, 2025")).toBeInTheDocument();
+    expect(screen.getByText("Jan 31, 2025")).toBeInTheDocument();
+    expect(screen.queryByText(/at \d{2}:\d{2}:\d{2}/)).not.toBeInTheDocument();
+  });
+
+  it("uses the current UTC date for relative presets in UTC mode", () => {
+    vi.stubEnv("TZ", "Asia/Shanghai");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T16:30:00.000Z"));
+    try {
+      render(
+        <AdvancedDatePicker
+          value={{}}
+          onValueChange={mockOnValueChange}
+          label="Select UTC date range"
+          showTimeRange={false}
+          dateMode="utc"
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Select date range" }));
+      fireEvent.click(screen.getByText("Today"));
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+      const selected = mockOnValueChange.mock.calls[0]?.[0] as { from: Date; to: Date };
+      expect(moment(selected.from).format("YYYY-MM-DD")).toBe("2026-12-15");
+      expect(moment(selected.to).format("YYYY-MM-DD")).toBe("2026-12-15");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("should open dropdown when clicked", () => {

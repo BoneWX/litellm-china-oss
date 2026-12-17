@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { AreaChart, BarChart, CustomLegend } from "@/components/shared/charts";
 import AdvancedDatePicker from "@/components/shared/advanced_date_picker";
@@ -12,7 +13,6 @@ import {
   localIsoDay,
   MAX_POINTS_WITH_DOTS,
   SAVINGS_COLORS,
-  SAVINGS_SERIES,
   SavingsAccumulation,
   SavingsPoint,
   savingsSeriesOf,
@@ -36,6 +36,7 @@ interface ScopedSavingsTabProps {
 }
 
 const ScopedSavingsTab = ({ accessToken, scope, activity, entityType, scopeNote }: ScopedSavingsTabProps) => {
+  const { t, i18n } = useTranslation();
   const { dateValue, onDateChange, results, loading, failed } = useScopedDailyActivityRange(
     accessToken,
     scope,
@@ -46,22 +47,44 @@ const ScopedSavingsTab = ({ accessToken, scope, activity, entityType, scopeNote 
 
   const [accumulation, setAccumulation] = useState<SavingsAccumulation>("cumulative");
 
-  const perInterval = useMemo<SavingsPoint[]>(() => savingsSeriesOf(results), [results]);
+  const perInterval = useMemo<SavingsPoint[]>(() => savingsSeriesOf(results, i18n.language), [results, i18n.language]);
 
   const overTime = useMemo(() => {
     if (accumulation !== "cumulative") return perInterval;
-    const startLabel = startTime ? shortDate(localIsoDay(startTime)) : "";
+    const startLabel = startTime ? shortDate(localIsoDay(startTime), i18n.language) : "";
     return withStartAnchor(toCumulative(perInterval), startLabel);
-  }, [accumulation, perInterval, startTime]);
+  }, [accumulation, i18n.language, perInterval, startTime]);
 
-  const intervalLabel = "Per day";
-  const rangeLabel = formatRangeLabel(startTime, endTime);
+  const intervalLabel = t("costOptimization.usage.perDay");
+  const rangeLabel = formatRangeLabel(startTime, endTime, i18n.language);
   const savingsSubtitle = [
-    accumulation === "cumulative" ? "Running total saved" : `Saved ${intervalLabel.toLowerCase()}`,
+    accumulation === "cumulative"
+      ? t("costOptimization.usage.runningTotalByDriver")
+      : t("costOptimization.usage.recordedEstimatePerDay"),
     rangeLabel && `${rangeLabel} (UTC)`,
   ]
     .filter(Boolean)
     .join(" · ");
+
+  const seriesLabels = useMemo(
+    () => ({
+      Compression: t("costOptimization.usage.series.compression"),
+      "Prompt caching": t("costOptimization.usage.series.promptCaching"),
+      "Auto-router": t("costOptimization.usage.series.autoRouter"),
+    }),
+    [t],
+  );
+  const chartCategories = [seriesLabels.Compression, seriesLabels["Prompt caching"], seriesLabels["Auto-router"]];
+  const chartPoints = useMemo(
+    () =>
+      overTime.map((point) => ({
+        date: point.date,
+        [seriesLabels.Compression]: point.Compression,
+        [seriesLabels["Prompt caching"]]: point["Prompt caching"],
+        [seriesLabels["Auto-router"]]: point["Auto-router"],
+      })),
+    [overTime, seriesLabels],
+  );
 
   const isLoading = loading;
   const unavailable = failed;
@@ -69,10 +92,13 @@ const ScopedSavingsTab = ({ accessToken, scope, activity, entityType, scopeNote 
   const hasRows = results.length > 0;
   const showEmpty = !unavailable && (isLoading || !hasRows);
   const showChart = showResults && hasRows;
+  const noUsageMessage =
+    entityType === "key" ? t("costOptimization.usage.noUsageKey") : t("costOptimization.usage.noUsageUser");
+  const emptyMessage = isLoading ? t("costOptimization.usage.loadingSavings") : noUsageMessage;
   const chartProps = {
-    data: overTime,
+    data: chartPoints,
     index: "date",
-    categories: SAVINGS_SERIES,
+    categories: chartCategories,
     colors: SAVINGS_COLORS,
     valueFormatter: usd,
     showLegend: false,
@@ -81,8 +107,14 @@ const ScopedSavingsTab = ({ accessToken, scope, activity, entityType, scopeNote 
   return (
     <div className="w-full space-y-6">
       <div className="flex flex-wrap items-center justify-end gap-4">
-        <span className="text-sm text-muted-foreground">Spend is bucketed by UTC day</span>
-        <AdvancedDatePicker value={dateValue} onValueChange={onDateChange} />
+        <span className="text-sm text-muted-foreground">{t("costOptimization.page.utcDayBuckets")}</span>
+        <AdvancedDatePicker
+          value={dateValue}
+          onValueChange={onDateChange}
+          label={t("costOptimization.page.selectUtcDateRange")}
+          showTimeRange={false}
+          dateMode="utc"
+        />
       </div>
 
       {scopeNote && (
@@ -93,20 +125,20 @@ const ScopedSavingsTab = ({ accessToken, scope, activity, entityType, scopeNote 
 
       {unavailable && (
         <p role="alert" className="text-sm text-muted-foreground">
-          Savings are unavailable for this range. Try another date range or reopen this tab.
+          {t("costOptimization.usage.savingsUnavailable")}
         </p>
       )}
       {showResults && <SavingsTiles results={results} isLoading={false} />}
 
       <Card>
         <CardHeader>
-          <CardTitle>Savings</CardTitle>
+          <CardTitle>{t("costOptimization.usage.savingsTitle")}</CardTitle>
           <CardDescription>{savingsSubtitle}</CardDescription>
           <CardAction className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-            <CustomLegend categories={SAVINGS_SERIES} colors={SAVINGS_COLORS} />
+            <CustomLegend categories={chartCategories} colors={SAVINGS_COLORS} />
             <Tabs value={accumulation} onValueChange={(value) => setAccumulation(value as SavingsAccumulation)}>
               <TabsList>
-                <TabsTrigger value="cumulative">Cumulative</TabsTrigger>
+                <TabsTrigger value="cumulative">{t("costOptimization.usage.cumulative")}</TabsTrigger>
                 <TabsTrigger value="per-interval">{intervalLabel}</TabsTrigger>
               </TabsList>
             </Tabs>
@@ -115,7 +147,7 @@ const ScopedSavingsTab = ({ accessToken, scope, activity, entityType, scopeNote 
         <CardContent>
           {showEmpty && (
             <p className="py-12 text-center text-sm text-muted-foreground" data-testid={`${entityType}-savings-empty`}>
-              {isLoading ? "Loading savings..." : `No usage recorded for this ${entityType} in this range.`}
+              {emptyMessage}
             </p>
           )}
           {showChart &&

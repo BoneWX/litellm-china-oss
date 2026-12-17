@@ -12,23 +12,42 @@ export const usd = (value: number): string => {
   return `${value < 0 ? "-" : ""}${CURRENCY_SYMBOL}${formatNumberWithCommas(magnitude, decimals)}`;
 };
 
-export const classificationRatePer1kTurns = (classifierCost: number, turns: number): string => {
-  if (turns <= 0) return `(${usd(0)} / 1K turns)`;
+export const classificationRateValue = (classifierCost: number, turns: number): string => {
+  if (turns <= 0) return usd(0);
   const rate = (classifierCost * 1000) / turns;
-  if (rate > 0 && rate < 0.0001) return `(<${CURRENCY_SYMBOL}0.0001 / 1K turns)`;
-  return `(${usd(rate)} / 1K turns)`;
+  if (rate > 0 && rate < 0.0001) return `<${CURRENCY_SYMBOL}0.0001`;
+  return usd(rate);
 };
+
+export const classificationRatePer1kTurns = (classifierCost: number, turns: number): string =>
+  `(${classificationRateValue(classifierCost, turns)} / 1K turns)`;
 
 export const pct = (ratio: number): string => `${formatNumberWithCommas(ratio * 100, 1)}%`;
 
-export const shortDate = (iso: string): string =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+export const shortDate = (iso: string, locale: string = "en-US"): string =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString(locale, { month: "short", day: "numeric" });
 
 export const compressionOf = (m: SpendMetrics): number => m.compression_savings_spend ?? 0;
 export const cachingOf = (m: SpendMetrics): number => m.prompt_caching_savings_spend ?? 0;
 export const gatewayAttributedCachingOf = (m: SpendMetrics): number => m.gateway_injected_caching_savings_spend ?? 0;
 export const autorouterOf = (m: SpendMetrics): number => m.autorouter_savings_spend ?? 0;
 export const savedTokensOf = (m: SpendMetrics): number => m.compression_saved_tokens ?? 0;
+export const cacheReadTokensOf = (m: SpendMetrics): number => m.cache_read_input_tokens ?? 0;
+export const cacheWriteTokensOf = (m: SpendMetrics): number => m.cache_creation_input_tokens ?? 0;
+
+export type InjectedCachingHintKey = "unavailable" | "loading" | "zero" | "negative" | "positive";
+
+export const injectedCachingHintKey = (
+  value: number,
+  loading: boolean,
+  unavailable: boolean = false,
+): InjectedCachingHintKey => {
+  if (unavailable) return "unavailable";
+  if (loading) return "loading";
+  if (value === 0) return "zero";
+  if (value < 0) return "negative";
+  return "positive";
+};
 
 export type CacheLeakageDimension = "key" | "model";
 
@@ -228,6 +247,21 @@ export const topToolsBySpend = (byTool: readonly ToolSpendEntry[], limit = 8): T
 export const localIsoDay = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+export const benchmarksWindow = (
+  range: { from?: Date; to?: Date },
+  now: Date,
+  toLocalDay: (d: Date) => string = localIsoDay,
+): { start_date: string; end_date: string } | Record<string, never> => {
+  if (!range.from || !range.to) return {};
+  const endDate = toLocalDay(range.to);
+  const utcToday = now.toISOString().slice(0, 10);
+  const endsToday = endDate >= toLocalDay(now);
+  return {
+    start_date: toLocalDay(range.from),
+    end_date: endsToday && utcToday > endDate ? utcToday : endDate,
+  };
+};
+
 export type SavingsAccumulation = "cumulative" | "per-interval";
 
 // A type alias, not an interface: only aliases get the implicit index signature
@@ -239,19 +273,10 @@ export type SavingsPoint = {
   "Auto-router": number;
 };
 
-/**
- * The savings drivers, each owning its own colour.
- *
- * One list rather than a names list beside a colours list, because the donut is
- * given only the drivers that saved anything and charts assign colours by position
- * in the data they receive. Two lists that line up by index therefore stop lining
- * up the moment a driver is filtered out: the survivors slide down and inherit the
- * colours of the drivers above them, while the legend still reports the original
- * mapping. Colour travels with the driver so filtering cannot separate them.
- */
+// Color travels with the driver so filtering values cannot shift chart colors.
 export const SAVINGS_DRIVERS = [
   { name: "Compression", color: "emerald", of: compressionOf },
-  { name: "Prompt caching", color: "blue", of: gatewayAttributedCachingOf },
+  { name: "Prompt caching", color: "blue", of: cachingOf },
   { name: "Auto-router", color: "amber", of: autorouterOf },
 ] as const;
 
@@ -263,19 +288,12 @@ type SavingsDriverName = (typeof SAVINGS_DRIVERS)[number]["name"];
 export const sumOverDays = (results: readonly DailyData[], of: (m: SpendMetrics) => number): number =>
   results.reduce((sum, d) => sum + of(d.metrics), 0);
 
-/**
- * One point per day, each driver plotting the metric its SAVINGS_DRIVERS entry
- * names. The rollup arrives newest first, so sort on the raw ISO date before
- * shortDate() drops the year and makes the labels unsortable; the running total
- * then accumulates forward in time. Deriving every chart's series and every
- * total from the same driver list is what keeps a tile, a timeline and the
- * donut from quietly plotting different metrics for the same driver name.
- */
-export const savingsSeriesOf = (results: readonly DailyData[]): SavingsPoint[] =>
+// Sort raw ISO dates before formatting labels; every chart shares this driver mapping.
+export const savingsSeriesOf = (results: readonly DailyData[], locale: string = "en-US"): SavingsPoint[] =>
   [...results]
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((d) => ({
-      date: shortDate(d.date),
+      date: shortDate(d.date, locale),
       ...(Object.fromEntries(SAVINGS_DRIVERS.map(({ name, of }) => [name, of(d.metrics)])) as Record<
         SavingsDriverName,
         number
@@ -314,9 +332,13 @@ export const withStartAnchor = (cumulative: readonly SavingsPoint[], startLabel:
     : [{ date: startLabel, Compression: 0, "Prompt caching": 0, "Auto-router": 0 }, ...cumulative];
 
 /** "Jul 16 – Jul 23", collapsing to a single date when the range is one day. */
-export const formatRangeLabel = (from: Date | undefined, to: Date | undefined): string => {
+export const formatRangeLabel = (
+  from: Date | undefined,
+  to: Date | undefined,
+  locale: string = "en-US",
+): string => {
   if (!from || !to) return "";
-  const short = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const short = (d: Date) => d.toLocaleDateString(locale, { month: "short", day: "numeric" });
   const start = short(from);
   const end = short(to);
   return start === end ? start : `${start} – ${end}`;

@@ -1,0 +1,347 @@
+{
+  "costOptimization": {
+    "common": {
+      "unavailable": "Unavailable",
+      "loading": "Loading..."
+    },
+    "page": {
+      "title": "Cost Optimization",
+      "description": "Track and configure prompt caching. Auto routers live under Models + Endpoints, on the Auto-Routers tab",
+      "tabs": {
+        "overall": "Overall",
+        "promptCaching": "Prompt Caching",
+        "autoRouter": "Auto-Router"
+      },
+      "experimentalTitle": "This is an experimental dashboard",
+      "feedbackPrompt": "Have feedback? Join the discussion",
+      "feedbackLink": "here",
+      "loadFailed": "Fetching spend data failed, so the savings below may be empty rather than final. Reload the page to try again.",
+      "utcDayBuckets": "Dates use UTC day buckets",
+      "selectUtcDateRange": "Select UTC date range"
+    },
+    "summary": {
+      "providerPromptCacheSavings": "Provider prompt cache savings",
+      "netAfterWritePremiums": "Net after cache-write premiums",
+      "providerPromptCacheInfo": "Net prompt-cache savings across all sources: cache-read discounts less cache-write premiums. Includes client-supplied cache control and provider implicit caching.",
+      "litellmInjectedCaching": "LiteLLM-injected caching",
+      "litellmInjectedInfo": "The portion of provider prompt-cache net savings from requests where LiteLLM added the cache breakpoints. Older logs may not record injection, so zero does not mean prompt caching is inactive.",
+      "compressionSavings": "Compression savings",
+      "tokensCompressed": "{{tokens}} tokens compressed",
+      "compressionInfo": "Estimated savings from tokens compression removed before the call, priced at the model's input rate.",
+      "autoRouterSavings": "Auto-router savings",
+      "estimatedAgainstBaseline": "Estimated against baseline",
+      "autoRouterInfo": "Sum of available per-request savings estimates against each router's highest-tier baseline, net of classifier cost. Requests without an estimate contribute nothing to this subtotal; this does not mean they saved zero. Historical records retain the estimator used when they were written. The Auto-router usage tab shows coverage for current estimates.",
+      "notAdditive": "Provider prompt caching, compression, and auto-router use different baselines and are not added together.",
+      "cacheReads": "Cache reads",
+      "cacheReadsHint": "Prompt tokens served from cache",
+      "cacheReadsInfo": "Input prompt tokens reported as cache reads by the model provider in the selected range.",
+      "cacheWrites": "Cache writes",
+      "cacheWritesHint": "Prompt tokens written to cache",
+      "cacheWritesInfo": "Input prompt tokens reported as cache writes by the model provider in the selected range.",
+      "injectedHints": {
+        "unavailable": "Unavailable",
+        "loading": "Loading...",
+        "zero": "No injected net savings recorded",
+        "negative": "Injected cache writes outweighed reads",
+        "positive": "Net savings from LiteLLM-injected breakpoints"
+      }
+    },
+    "usage": {
+      "savingsTitle": "Savings",
+      "runningTotalByDriver": "Running total by driver",
+      "recordedEstimatePerDay": "Recorded estimate per day",
+      "cumulative": "Cumulative",
+      "perDay": "Per day",
+      "driverEstimatesTitle": "Recorded estimates by driver",
+      "driverEstimatesDescription": "Independent estimates use different baselines and are not additive.",
+      "savingsUnavailable": "Savings are unavailable for this range. Try another date range or reopen this tab.",
+      "loadingSavings": "Loading savings...",
+      "noUsageKey": "No usage recorded for this key in this range.",
+      "noUsageUser": "No usage recorded for this user in this range.",
+      "series": {
+        "compression": "Compression",
+        "promptCaching": "Prompt caching",
+        "autoRouter": "Auto-router"
+      },
+      "spendByToolTitle": "Spend by tool",
+      "spendByToolDescription": "Spend on requests that invoked each tool (MCP and client-side tools); declaring a tool without invoking it does not count. A request that invoked multiple tools counts its full spend toward each, so this attributes rather than partitions spend.",
+      "totalByTool": "Total by tool",
+      "dailySpendByTool": "Daily spend by tool",
+      "toolSpendLoadFailed": "Could not load tool spend.",
+      "toolSpendLoading": "Loading...",
+      "toolSpendEmpty": "No tool usage in this range."
+    },
+    "promptCaching": {
+      "settingsLoadFailed": "Failed to load prompt caching settings",
+      "requests": {
+        "title": "Prompt caching requests",
+        "description": "Requests with recorded LiteLLM injection or provider cache reads or writes. A cache hit alone does not establish LiteLLM injection. Not gateway-recorded includes client-supplied or implicit caching, older logs without attribution, or requests where LiteLLM did not inject.",
+        "savingsDescription": "Net savings are estimated from logged usage and current configured pricing, after cache-write premiums. Negative values mean caching cost more; unavailable means the request could not be priced.",
+        "filtersAria": "Prompt caching request filters",
+        "filters": {
+          "all": "All caching",
+          "injected": "LiteLLM injected",
+          "hits": "Cache hits"
+        },
+        "selectRange": "Select a UTC date range to view requests",
+        "loading": "Loading requests...",
+        "loadFailed": "Could not load prompt caching requests",
+        "empty": "No matching prompt caching requests in this range",
+        "tableAria": "Prompt caching requests",
+        "columns": {
+          "request": "Request",
+          "model": "Model",
+          "attribution": "Cache attribution",
+          "cacheReads": "Cache reads",
+          "cacheWrites": "Cache writes",
+          "actualCost": "Actual cost",
+          "netSavings": "Net savings"
+        },
+        "attribution": {
+          "injected": "LiteLLM injected",
+          "notRecorded": "Not gateway-recorded"
+        },
+        "rowsPerPage": "Rows per page",
+        "page": "Page {{page}}",
+        "previousPageAria": "Go to previous page",
+        "nextPageAria": "Go to next page"
+      },
+      "cacheLeakage": {
+        "titleByKey": "Cache leakage by virtual key",
+        "titleByModel": "Cache leakage by model",
+        "descriptionByKey": "Keys sending large volumes of uncached input with a low cache hit rate are likely missing prompt caching. Potential savings is approximate: uncached input priced at what your cached traffic nets per cached token, after cache-write premiums.",
+        "descriptionByModel": "Models sending large volumes of uncached input with a low cache hit rate are likely missing prompt caching. Potential savings is approximate: uncached input priced at what your cached traffic nets per cached token, after cache-write premiums.",
+        "tabs": {
+          "key": "By virtual key",
+          "model": "By model"
+        },
+        "loading": "Loading...",
+        "loadKeysFailed": "Could not load key usage for this range.",
+        "emptyKey": "No key usage in this range.",
+        "emptyModel": "No model usage in this range.",
+        "columns": {
+          "key": "Key",
+          "model": "Model"
+        },
+        "sortBy": "Sort by {{label}}",
+        "uncachedInputTokens": "Uncached input tokens",
+        "uncachedInputInfo": "Input tokens you sent in this range that weren't served from or written to the cache",
+        "cacheHitRate": "Cache hit rate",
+        "cacheHitInfo": "Share of your input tokens that were served from the cache",
+        "potentialSavings": "Potential savings",
+        "potentialSavingsInfo": "About how much you'd save if this uncached input used prompt caching. Estimated as uncached input tokens times what your cached traffic already nets per cached token (realized cache savings, after write premiums, ÷ cache read and write tokens). Blank when caching is not currently saving anything overall."
+      }
+    },
+    "autoRouter": {
+      "tabs": {
+        "usage": "Usage",
+        "shadowEvals": "Shadow Evals"
+      },
+      "usageTitle": "Auto-router usage",
+      "allRouters": "All auto-routers",
+      "userScopeNote": "Usage for this user across API keys and JWT-authenticated requests. Older sessions recorded without a user ID are not included.",
+      "loadingUsage": "Loading auto-router usage...",
+      "adminOnly": "Auto-router usage is visible to proxy admin roles only",
+      "unavailable": "Auto-router usage is unavailable right now",
+      "statsNotice": "Savings and spend count requests on the selected UTC days. Actual spend covers every request on complexity routers, including LLM classification cost. Baseline is actual spend plus recorded savings, so savings can be zero or negative.",
+      "sessionNotice": "Session metrics cover every session that overlaps the range, including its turns outside the range.",
+      "promptCachingTitle": "Auto-router prompt caching",
+      "promptCachingDescription": "every turn falls in exactly one bucket, by what the router did",
+      "hero": {
+        "regionAria": "Auto-router savings",
+        "title": "Total estimated savings",
+        "comparedOn": "Compared on {{estimated}} of {{total}} requests; adaptive and quality routers are excluded",
+        "unattributed": "Per-router records differ from recorded savings by {{amount}}, for example history from before per-router tracking, so the baseline comparison is unavailable",
+        "actualSpend": "Actual auto-router spend",
+        "actualSpendTooltip": "Auto-routed spend in the range, including classification costs, for complexity routers. Adaptive and quality routers are excluded. Baseline is this spend plus recorded savings.",
+        "llmSpend": "LLM spend",
+        "classificationCost": "Classification cost",
+        "classificationRate": "({{rate}} / 1K turns)",
+        "classificationBreakdownUnavailable": "Breakdown unavailable because some usage predates classification-cost tracking.",
+        "estimatedBaselineSpend": "Estimated baseline spend"
+      },
+      "cache": {
+        "hitRate": "Cache hit rate",
+        "expiredMiss": "Expired-miss",
+        "expiredMissTooltip": "share of all measured turns that missed cache because a return to an earlier tier came after its TTL lapsed",
+        "shareOfTurns": "Share of turns",
+        "turnsMeasured": "<count>{{count}}</count> turns measured",
+        "unorderedTurns": "{{count}} turns arrived out of order across pods and are not bucketed",
+        "buckets": {
+          "tableBucket": "Bucket",
+          "tableTurns": "Turns",
+          "tableHitRate": "Hit rate",
+          "shareAria": "Share of turns by bucket",
+          "tooltip": "{{label}}: {{count}} turns",
+          "sameModel": "Same model",
+          "sameModelSublabel": "previous turn → same tier",
+          "firstVisit": "First visit",
+          "firstVisitSublabel": "previous turn → a tier not used yet",
+          "returnToTier": "Return to tier",
+          "returnToTierSublabel": "previous turn → a tier used earlier"
+        }
+      },
+      "metrics": {
+        "avgTurnsPerSession": "Avg turns per session",
+        "sessionsHint": "· {{count}} sessions",
+        "avgSessionLength": "Avg session length",
+        "avgTokensPerSession": "Avg tokens per session"
+      },
+      "summaryTable": {
+        "title": "Router usage and savings",
+        "description": "Selected UTC days. Cost includes LLM calls and classification. Tokens count routed LLM input and output.",
+        "tableAria": "Router usage and savings",
+        "columns": {
+          "autoRouter": "Auto-router",
+          "tokens": "Tokens through router",
+          "cost": "Cost via router",
+          "unitCost": "Cost per 1M tokens",
+          "saved": "Saved vs. premium model",
+          "savedPct": "% saved"
+        },
+        "empty": "No auto-routers in this range",
+        "footnote": "Savings are estimated against each router's premium baseline. Token totals and unit costs are unavailable for usage recorded before token tracking; unit cost also requires nonzero tokens."
+      },
+      "tierChart": {
+        "title": "Routing by tier",
+        "description": "Turns each tier served. Turns the classifier sent to the default model belong to no tier and are not counted here, so this can total less than the router's turns.",
+        "totalTurns": "{{count}} total turns"
+      }
+    },
+    "shadowEval": {
+      "title": "Shadow eval",
+      "description": "Blind-judge the auto-router on the real traffic of a key, team, or user (teams and users cover JWT-authenticated traffic): against the models they use today before switching, or against a fixed baseline after they have switched.",
+      "loadFailed": "Existing evaluations could not be loaded. Refresh the page to retry.",
+      "loading": "Loading evaluations...",
+      "status": {
+        "running": "running",
+        "completed": "completed",
+        "stopped": "stopped"
+      },
+      "targetsCount": "{{count}} targets",
+      "arm": {
+        "baseline": "Baseline",
+        "currentModel": "Current model",
+        "theBaseline": "the baseline",
+        "yourCurrentModel": "your current model"
+      },
+      "job": {
+        "reverseHeadline": "Comparing <routers>{{routers}}</routers> to <baseline>{{baseline}}</baseline> on {{percentage}}% of <targets>{{targets}}</targets> traffic",
+        "reverseHeadlineWithModels": "Comparing <routers>{{routers}}</routers> to <baseline>{{baseline}}</baseline> on {{percentage}}% of <targets>{{targets}}</targets> traffic on <models>{{models}}</models>",
+        "forwardHeadline": "Shadowing {{percentage}}% of <targets>{{targets}}</targets> traffic via <routers>{{routers}}</routers>",
+        "forwardHeadlineWithModels": "Shadowing {{percentage}}% of <targets>{{targets}}</targets> traffic on <models>{{models}}</models> via <routers>{{routers}}</routers>",
+        "endingNow": "ending now",
+        "endsInDays": "ends in {{days}} days",
+        "endsWithinDay": "ends within a day",
+        "turnsJudged": "{{count}} turns judged",
+        "errored": "{{count}} errored",
+        "evalSpend": "{{spend}} eval spend",
+        "evaluationOfBudget": "{{spend}} of {{budget}} eval spend",
+        "stopping": "Stopping...",
+        "stop": "Stop",
+        "lastFailure": "Last failure: {{error}}",
+        "noVerdicts": "no verdicts",
+        "viewResults": "view results",
+        "judgedShort": "{{count}} judged",
+        "erroredShort": "{{count}} errored",
+        "evalSpendWithBudget": "{{spend}} of {{budget}} eval spend"
+      },
+      "results": {
+        "target": "Target",
+        "status": "Status",
+        "budgetUsed": "Budget used",
+        "routerWins": "Router wins",
+        "winsByArm": "{{arm}} wins",
+        "turnsBudget": "{{used}} / {{max}} turns",
+        "noVerdictsYet": "No verdicts yet",
+        "loadFailedRetrying": "Results could not be loaded. Retrying.",
+        "collecting": "Collecting verdicts. Results appear as sampled requests are judged.",
+        "noneRecorded": "No verdicts were recorded for this job.",
+        "loading": "Loading results...",
+        "routerMatchedOrBeat": "Router matched or beat {{comparison}}",
+        "ofJudgedResponses": "of {{count}} judged responses",
+        "groupHeaders": {
+          "router": "Router",
+          "routerPick": "Router pick",
+          "comparedAgainst": "Compared against",
+          "promptDifficulty": "Prompt difficulty"
+        },
+        "judgedTurns": "Judged turns",
+        "ties": "Ties",
+        "judgeConfidence": "Judge confidence",
+        "routerCost": "Router cost",
+        "costByArm": "{{arm}} cost",
+        "lowSample": "(low sample)",
+        "costComparison": {
+          "baseline": "Router cost vs the baseline",
+          "currentModel": "Router cost vs your current model",
+          "tooltip": "Each arm is priced as its completion plus its own routing classifier call, measured on the same judged turns; the judge's cost is excluded from both arms",
+          "notAvailable": "n/a",
+          "summary": "{{router}} vs {{other}} on the same judged turns",
+          "cacheExcluded": "; {{count}} cache-served turns excluded"
+        },
+        "verdict": {
+          "aria": "Verdict breakdown",
+          "routerWon": "Router won",
+          "tie": "Tie",
+          "wonByArm": "{{arm}} won"
+        }
+      },
+      "previous": {
+        "title": "Previous evaluations ({{count}})",
+        "hide": "Hide",
+        "show": "Show"
+      },
+      "start": {
+        "title": "Start a shadow eval",
+        "description": {
+          "forward": "Duplicates a sampled slice of the selected targets' traffic (keys, teams, or users) through the auto-router and has an LLM judge compare both answers blind. Each target gets its own spend budget. The router's answers are never served to users; judge calls bill to the sampled traffic's own identity.",
+          "reverse": "Duplicates a sampled slice of the traffic the auto-router already serves against a fixed baseline model and has an LLM judge compare both answers blind. Each target gets its own spend budget. The baseline's answers are never served to users; judge calls bill to the sampled traffic's own identity."
+        },
+        "direction": "Direction",
+        "directions": {
+          "forward": "Adoption check: key's traffic vs the router",
+          "reverse": "Regression check: router's picks vs a baseline"
+        },
+        "keysToShadow": "Keys to shadow",
+        "searchKeys": "Search keys by alias",
+        "noKeys": "No matching keys",
+        "keysLoadFailed": "Keys could not be loaded. Refresh the page to retry.",
+        "teamsToShadow": "Teams to shadow",
+        "searchTeams": "Search teams by alias",
+        "usersToShadow": "Users to shadow",
+        "searchUsers": "Search users by email",
+        "noUsers": "No matching users",
+        "usersLoadFailed": "Users could not be loaded. Refresh the page to retry.",
+        "onlyOnModels": "Only on models",
+        "everyModelTargetsUse": "Every model the targets use",
+        "noModels": "No models configured",
+        "pickMaxModels": "Pick at most {{count}} models",
+        "narrowsTargets": "Narrows every target above to requests for these models",
+        "autoRouters": "Auto-routers",
+        "selectRouters": "Select up to {{count}} auto-routers",
+        "noAutoRouters": "No auto-routers configured",
+        "pickMaxRouters": "Pick at most {{count}} auto-routers",
+        "regressionOneRouter": "A regression check compares one router to its baseline",
+        "forwardMultiRouter": "Every router sees the same sampled requests, judged against the same live responses",
+        "trafficSampled": "Traffic sampled",
+        "percentOfTraffic": "% of traffic",
+        "percentInvalid": "Enter a value from 0.1 to 100",
+        "duration": "Duration",
+        "durationDays_one": "{{count}} day",
+        "durationDays_other": "{{count}} days",
+        "spendBudget": "Spend budget",
+        "spendBudgetHint": "max shadow + judge spend, per target",
+        "budgetInvalid": "Enter a value from 0.01 to 10000",
+        "baselineModel": "Baseline model",
+        "selectBaseline": "Select a baseline model",
+        "noChatModels": "No chat models available",
+        "judgeModel": "Judge model",
+        "selectJudge": "Select a judge model",
+        "recommended": "Recommended",
+        "starting": "Starting...",
+        "start": "Start shadow eval"
+      }
+    }
+  }
+}

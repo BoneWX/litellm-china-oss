@@ -77,20 +77,20 @@ describe("PromptCachingRequestsTable", () => {
 
     const table = await screen.findByRole("table", { name: "Prompt caching requests" });
     const write = within(table).getByRole("row", { name: /injected\/write/ });
-    expect(within(write).getByText("Recorded")).toBeInTheDocument();
+    expect(within(write).getByText("LiteLLM injected")).toBeInTheDocument();
     expect(within(write).getByText("1,000")).toBeInTheDocument();
-    expect(within(write).getByText("$0.0375")).toBeInTheDocument();
-    expect(within(write).getByText("-$0.0075")).toBeInTheDocument();
+    expect(within(write).getByText("￥0.0375")).toBeInTheDocument();
+    expect(within(write).getByText("-￥0.0075")).toBeInTheDocument();
     expect(within(write).getByText(new Date("2026-09-01T12:00:00Z").toLocaleString())).toBeInTheDocument();
     expect(within(write).getByText("cache-test-model")).toHaveAttribute("title", "cache-test-model");
     expect(within(write).getByRole("link")).toHaveAttribute("href", "/ui/logs?log_id=injected%2Fwrite%3F%26");
 
     const hit = within(table).getByRole("row", { name: /client-hit/ });
-    expect(within(hit).getByText("Not recorded")).toBeInTheDocument();
+    expect(within(hit).getByText("Not gateway-recorded")).toBeInTheDocument();
     expect(within(hit).getByText("10,000")).toBeInTheDocument();
-    expect(within(hit).getByText("$0.2700")).toBeInTheDocument();
+    expect(within(hit).getByText("￥0.2700")).toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /unknown-price/ })).toHaveTextContent("Unavailable");
-    expect(within(table).getByRole("row", { name: /no-benefit/ })).toHaveTextContent("$0.00");
+    expect(within(table).getByRole("row", { name: /no-benefit/ })).toHaveTextContent("￥0.00");
     expect(screen.getByText(/after cache-write premiums/)).toBeInTheDocument();
     expect(lastQuery().get("start_date")).toBe("2026-09-01T00:00:00.000Z");
     expect(lastQuery().get("end_date")).toBe("2026-09-02T23:59:59.999Z");
@@ -344,7 +344,7 @@ describe("PromptCachingRequestsTable", () => {
 
   it("does not request data for an incomplete date range", async () => {
     renderWithProviders(<PromptCachingRequestsTable accessToken="token-a" dateValue={{ from: dates.from }} />);
-    expect(screen.getByText("Select a date range to view requests")).toBeInTheDocument();
+    expect(screen.getByText("Select a UTC date range to view requests")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
   });

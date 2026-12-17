@@ -55,6 +55,30 @@
       "loadingEllipsis": "Loading...",
       "saving": "Saving...",
       "unknown": "Unknown"
+    },
+    "summaryCard": {
+      "howCalculated": "How {{label}} is calculated"
+    },
+    "datePicker": {
+      "selectTimeRange": "Select Time Range",
+      "selectDateRange": "Select date range",
+      "relativeTime": "Relative time",
+      "startAndEndDates": "Start and end dates",
+      "startDate": "Start date",
+      "endDate": "End date",
+      "from": "From:",
+      "to": "To:",
+      "apply": "Apply",
+      "dateTime": "{{date}} at {{time}}",
+      "invalidDateFormat": "Invalid date format",
+      "endBeforeStart": "End date cannot be before start date",
+      "presets": {
+        "today": "Today",
+        "last7Days": "Last 7 days",
+        "last30Days": "Last 30 days",
+        "mtd": "Month to date",
+        "ytd": "Year to date"
+      }
     }
   }
 }

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Info } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -67,6 +68,7 @@ const SortableHead = ({
   sort: SortState;
   onSort: (column: SortColumn) => void;
 }) => {
+  const { t } = useTranslation();
   const active = sort.column === column;
   const ActiveArrow = sort.dir === "asc" ? ArrowUp : ArrowDown;
   const Arrow = active ? ActiveArrow : ArrowUpDown;
@@ -76,7 +78,7 @@ const SortableHead = ({
         <button
           type="button"
           onClick={() => onSort(column)}
-          aria-label={`Sort by ${label}`}
+          aria-label={t("costOptimization.promptCaching.cacheLeakage.sortBy", { label })}
           className="inline-flex items-center gap-1 font-medium hover:text-foreground"
         >
           {label}
@@ -89,6 +91,7 @@ const SortableHead = ({
 };
 
 const CacheLeakageCard: React.FC<CacheLeakageCardProps> = ({ activity }) => {
+  const { t } = useTranslation();
   const { results, loading } = activity;
   const [dimension, setDimension] = useState<CacheLeakageDimension>("key");
   const [sort, setSort] = useState<SortState>({ column: "potentialSavings", dir: "desc" });
@@ -111,13 +114,11 @@ const CacheLeakageCard: React.FC<CacheLeakageCardProps> = ({ activity }) => {
         : { column, dir: NATURAL_DIR[column] },
     );
 
-  const subject = dimension === "model" ? "Models" : "Keys";
-  const firstColumn = dimension === "model" ? "Model" : "Key";
-  const emptyNoun = dimension === "model" ? "model" : "key";
+  const keyEmptyMessage = keyLeakage.failed
+    ? t("costOptimization.promptCaching.cacheLeakage.loadKeysFailed")
+    : t("costOptimization.promptCaching.cacheLeakage.emptyKey");
   const emptyMessage =
-    dimension === "key" && keyLeakage.failed
-      ? "Could not load key usage for this range."
-      : `No ${emptyNoun} usage in this range.`;
+    dimension === "model" ? t("costOptimization.promptCaching.cacheLeakage.emptyModel") : keyEmptyMessage;
 
   return (
     <TooltipProvider delay={300}>
@@ -125,49 +126,57 @@ const CacheLeakageCard: React.FC<CacheLeakageCardProps> = ({ activity }) => {
         <CardHeader>
           <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
             <div className="min-w-0">
-              <CardTitle>Cache leakage by {dimension === "model" ? "model" : "virtual key"}</CardTitle>
+              <CardTitle>
+                {dimension === "model"
+                  ? t("costOptimization.promptCaching.cacheLeakage.titleByModel")
+                  : t("costOptimization.promptCaching.cacheLeakage.titleByKey")}
+              </CardTitle>
               <p className="mt-1 text-sm text-muted-foreground line-clamp-2">
-                {subject} sending large volumes of uncached input with a low cache hit rate are likely missing prompt
-                caching. Potential savings is approximate: uncached input priced at what your cached traffic nets per
-                cached token, after cache-write premiums.
+                {dimension === "model"
+                  ? t("costOptimization.promptCaching.cacheLeakage.descriptionByModel")
+                  : t("costOptimization.promptCaching.cacheLeakage.descriptionByKey")}
               </p>
             </div>
           </div>
           <Tabs value={dimension} onValueChange={(value) => setDimension(value === "model" ? "model" : "key")}>
             <TabsList>
-              <TabsTrigger value="key">By virtual key</TabsTrigger>
-              <TabsTrigger value="model">By model</TabsTrigger>
+              <TabsTrigger value="key">{t("costOptimization.promptCaching.cacheLeakage.tabs.key")}</TabsTrigger>
+              <TabsTrigger value="model">{t("costOptimization.promptCaching.cacheLeakage.tabs.model")}</TabsTrigger>
             </TabsList>
           </Tabs>
         </CardHeader>
         <CardContent>
           {rows.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
-              {rowsLoading ? "Loading..." : emptyMessage}
+              {rowsLoading ? t("costOptimization.promptCaching.cacheLeakage.loading") : emptyMessage}
             </p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{firstColumn}</TableHead>
+                  <TableHead>
+                    {dimension === "model"
+                      ? t("costOptimization.promptCaching.cacheLeakage.columns.model")
+                      : t("costOptimization.promptCaching.cacheLeakage.columns.key")}
+                  </TableHead>
                   <SortableHead
                     column="uncachedPromptTokens"
-                    label="Uncached input tokens"
-                    info="Input tokens you sent in this range that weren't served from or written to the cache"
+                    label={t("costOptimization.promptCaching.cacheLeakage.uncachedInputTokens")}
+                    info={t("costOptimization.promptCaching.cacheLeakage.uncachedInputInfo")}
                     sort={sort}
                     onSort={onSort}
                   />
                   <SortableHead
                     column="cacheHitRatio"
-                    label="Cache hit rate"
-                    info="Share of your input tokens that were served from the cache"
+                    label={t("costOptimization.promptCaching.cacheLeakage.cacheHitRate")}
+                    info={t("costOptimization.promptCaching.cacheLeakage.cacheHitInfo")}
                     sort={sort}
                     onSort={onSort}
                   />
                   <SortableHead
                     column="potentialSavings"
-                    label="Potential savings"
-                    info="About how much you'd save if this uncached input used prompt caching. Estimated as uncached input tokens times what your cached traffic already nets per cached token (realized cache savings, after write premiums, ÷ cache read and write tokens). Blank when caching is not currently saving anything overall."
+                    label={t("costOptimization.promptCaching.cacheLeakage.potentialSavings")}
+                    info={t("costOptimization.promptCaching.cacheLeakage.potentialSavingsInfo")}
                     sort={sort}
                     onSort={onSort}
                   />

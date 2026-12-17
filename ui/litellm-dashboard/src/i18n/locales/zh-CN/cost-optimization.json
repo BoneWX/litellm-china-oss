@@ -1,0 +1,347 @@
+{
+  "costOptimization": {
+    "common": {
+      "unavailable": "不可用",
+      "loading": "加载中..."
+    },
+    "page": {
+      "title": "成本优化",
+      "description": "跟踪并配置提示词缓存。自动路由位于“模型与端点”的 Auto-Routers 页签",
+      "tabs": {
+        "overall": "总览",
+        "promptCaching": "提示词缓存",
+        "autoRouter": "自动路由"
+      },
+      "experimentalTitle": "这是一个实验性仪表盘",
+      "feedbackPrompt": "有反馈？欢迎参与讨论",
+      "feedbackLink": "点击这里",
+      "loadFailed": "获取支出数据失败，下方节省可能为空，并非最终结果。请重新加载页面后重试。",
+      "utcDayBuckets": "日期按 UTC 自然日分桶",
+      "selectUtcDateRange": "选择 UTC 日期范围"
+    },
+    "summary": {
+      "providerPromptCacheSavings": "提供方提示词缓存净收益",
+      "netAfterWritePremiums": "已扣除缓存写入溢价",
+      "providerPromptCacheInfo": "所有来源的提示词缓存净收益，即缓存读取折扣减去缓存写入溢价。包括客户端提供的缓存控制和供应商隐式缓存。",
+      "litellmInjectedCaching": "LiteLLM 注入缓存",
+      "litellmInjectedInfo": "请求中由 LiteLLM 添加缓存断点所产生的提示词缓存净收益。旧日志可能未记录注入，因此为 0 不代表提示词缓存未生效。",
+      "compressionSavings": "压缩节省",
+      "tokensCompressed": "已压缩 {{tokens}} 个 token",
+      "compressionInfo": "根据调用前压缩移除的 token 数按模型输入价格估算的节省。",
+      "autoRouterSavings": "自动路由节省",
+      "estimatedAgainstBaseline": "基于基线估算",
+      "autoRouterInfo": "每个可用请求相对路由器最高等级基线的节省估算之和，已扣除分类器成本。没有估算值的请求不会计入，但这不代表没有节省。历史记录保留写入时的估算器。自动路由使用页会显示当前估算的覆盖率。",
+      "notAdditive": "提供方提示词缓存、压缩和自动路由使用不同的基线，不能直接相加。",
+      "cacheReads": "缓存读取",
+      "cacheReadsHint": "从缓存读取的提示词 token",
+      "cacheReadsInfo": "所选范围内模型提供方报告为缓存读取的输入提示词 token。",
+      "cacheWrites": "缓存写入",
+      "cacheWritesHint": "写入缓存的提示词 token",
+      "cacheWritesInfo": "所选范围内模型提供方报告为缓存写入的输入提示词 token。",
+      "injectedHints": {
+        "unavailable": "不可用",
+        "loading": "加载中...",
+        "zero": "未记录到注入缓存净收益",
+        "negative": "注入缓存的写入成本高于读取收益",
+        "positive": "LiteLLM 注入断点产生的净收益"
+      }
+    },
+    "usage": {
+      "savingsTitle": "节省",
+      "runningTotalByDriver": "各驱动项累计值",
+      "recordedEstimatePerDay": "每日记录估算",
+      "cumulative": "累计",
+      "perDay": "每日",
+      "driverEstimatesTitle": "各驱动项记录估算",
+      "driverEstimatesDescription": "各项独立估算使用不同基线，不能直接相加。",
+      "savingsUnavailable": "该时间范围内没有可用的节省数据。请尝试其他日期范围或重新打开此页签。",
+      "loadingSavings": "正在加载节省数据...",
+      "noUsageKey": "该时间范围内没有此密钥的用量记录。",
+      "noUsageUser": "该时间范围内没有此用户的用量记录。",
+      "series": {
+        "compression": "压缩",
+        "promptCaching": "提示词缓存",
+        "autoRouter": "自动路由"
+      },
+      "spendByToolTitle": "按工具统计支出",
+      "spendByToolDescription": "统计调用了各工具（MCP 和客户端工具）的请求支出；只声明但未调用工具不计入。调用多个工具的请求会把完整支出计入每个工具，因此这是归因统计，并非可以相加分摊。",
+      "totalByTool": "按工具汇总",
+      "dailySpendByTool": "按工具每日支出",
+      "toolSpendLoadFailed": "无法加载工具支出。",
+      "toolSpendLoading": "加载中...",
+      "toolSpendEmpty": "该时间范围内没有工具使用。"
+    },
+    "promptCaching": {
+      "settingsLoadFailed": "加载提示词缓存设置失败",
+      "requests": {
+        "title": "提示词缓存请求",
+        "description": "包含记录了 LiteLLM 注入或提供方缓存读写的请求。仅有缓存命中不能证明由 LiteLLM 注入。未记录网关归因包括客户端自带或隐式缓存、缺少归因的旧日志，以及 LiteLLM 未注入的请求。",
+        "savingsDescription": "净节省基于日志中的用量和当前配置价格估算，已扣除缓存写入溢价。负值表示缓存成本高于未缓存；不可用表示无法为该请求定价。",
+        "filtersAria": "提示词缓存请求筛选",
+        "filters": {
+          "all": "全部缓存",
+          "injected": "LiteLLM 注入",
+          "hits": "缓存命中"
+        },
+        "selectRange": "请选择 UTC 日期范围以查看请求",
+        "loading": "正在加载请求...",
+        "loadFailed": "无法加载提示词缓存请求",
+        "empty": "该时间范围内没有匹配的提示词缓存请求",
+        "tableAria": "提示词缓存请求",
+        "columns": {
+          "request": "请求",
+          "model": "模型",
+          "attribution": "缓存归因",
+          "cacheReads": "缓存读取",
+          "cacheWrites": "缓存写入",
+          "actualCost": "实际成本",
+          "netSavings": "净节省"
+        },
+        "attribution": {
+          "injected": "LiteLLM 注入",
+          "notRecorded": "未记录网关归因"
+        },
+        "rowsPerPage": "每页行数",
+        "page": "第 {{page}} 页",
+        "previousPageAria": "转到上一页",
+        "nextPageAria": "转到下一页"
+      },
+      "cacheLeakage": {
+        "titleByKey": "按虚拟密钥统计缓存泄漏",
+        "titleByModel": "按模型统计缓存泄漏",
+        "descriptionByKey": "大量发送未缓存输入且缓存命中率低的密钥，可能没有使用提示词缓存。潜在节省为近似值：按现有缓存流量每个缓存 token 的净收益（已扣除写入溢价）估算未缓存输入。",
+        "descriptionByModel": "大量发送未缓存输入且缓存命中率低的模型，可能没有使用提示词缓存。潜在节省为近似值：按现有缓存流量每个缓存 token 的净收益（已扣除写入溢价）估算未缓存输入。",
+        "tabs": {
+          "key": "按虚拟密钥",
+          "model": "按模型"
+        },
+        "loading": "加载中...",
+        "loadKeysFailed": "无法加载该范围内的密钥用量。",
+        "emptyKey": "该时间范围内没有密钥用量。",
+        "emptyModel": "该时间范围内没有模型用量。",
+        "columns": {
+          "key": "密钥",
+          "model": "模型"
+        },
+        "sortBy": "按{{label}}排序",
+        "uncachedInputTokens": "未缓存输入 token",
+        "uncachedInputInfo": "该范围内发送的、既未从缓存读取也未写入缓存的输入 token",
+        "cacheHitRate": "缓存命中率",
+        "cacheHitInfo": "输入 token 中从缓存读取的比例",
+        "potentialSavings": "潜在节省",
+        "potentialSavingsInfo": "如果这些未缓存输入使用提示词缓存，大致可节省的金额。按未缓存输入 token 乘以现有缓存流量的每个缓存 token 净收益（扣除写入溢价后的已实现缓存收益除以缓存读写 token）估算。当整体缓存当前没有产生收益时留空。"
+      }
+    },
+    "autoRouter": {
+      "tabs": {
+        "usage": "用量",
+        "shadowEvals": "影子评估"
+      },
+      "usageTitle": "自动路由用量",
+      "allRouters": "全部自动路由",
+      "userScopeNote": "该用户在全部 API 密钥及 JWT 认证请求中的用量。未记录用户 ID 的旧会话不会包含在内。",
+      "loadingUsage": "正在加载自动路由用量...",
+      "adminOnly": "仅代理管理员角色可查看自动路由用量",
+      "unavailable": "自动路由用量当前不可用",
+      "statsNotice": "节省和支出统计所选 UTC 自然日的请求。实际支出覆盖复杂度路由器上的每个请求，包括 LLM 分类成本。基线等于实际支出加记录节省，因此节省可能为 0 或负数。",
+      "sessionNotice": "会话指标覆盖与该时间范围有交集的全部会话，包括范围外的轮次。",
+      "promptCachingTitle": "自动路由提示词缓存",
+      "promptCachingDescription": "每个轮次都按路由器行为归入且仅归入一个分桶",
+      "hero": {
+        "regionAria": "自动路由节省",
+        "title": "预计总节省",
+        "comparedOn": "已比较 {{estimated}} / {{total}} 个请求；不包含自适应路由和质量路由",
+        "unattributed": "各路由器记录与已记录节省相差 {{amount}}，例如逐路由器统计之前的历史数据，因此无法进行基线比较",
+        "actualSpend": "自动路由实际支出",
+        "actualSpendTooltip": "所选范围内复杂度路由器的自动路由支出，包含分类成本。不包含自适应路由和质量路由。基线等于该支出加已记录节省。",
+        "llmSpend": "LLM 支出",
+        "classificationCost": "分类成本",
+        "classificationRate": "（{{rate}} / 1K 轮次）",
+        "classificationBreakdownUnavailable": "部分用量早于分类成本统计，无法拆分成本。",
+        "estimatedBaselineSpend": "预计基线支出"
+      },
+      "cache": {
+        "hitRate": "缓存命中率",
+        "expiredMiss": "过期未命中",
+        "expiredMissTooltip": "全部已测量轮次中，因返回先前等级时 TTL 已过期而缓存未命中的比例",
+        "shareOfTurns": "轮次占比",
+        "turnsMeasured": "已测量 <count>{{count}}</count> 轮次",
+        "unorderedTurns": "有 {{count}} 个轮次跨 Pod 乱序到达，未计入分桶",
+        "buckets": {
+          "tableBucket": "分桶",
+          "tableTurns": "轮次",
+          "tableHitRate": "命中率",
+          "shareAria": "各分桶轮次占比",
+          "tooltip": "{{label}}：{{count}} 轮次",
+          "sameModel": "相同模型",
+          "sameModelSublabel": "上一轮 → 相同等级",
+          "firstVisit": "首次访问",
+          "firstVisitSublabel": "上一轮 → 尚未使用的等级",
+          "returnToTier": "返回等级",
+          "returnToTierSublabel": "上一轮 → 之前用过的等级"
+        }
+      },
+      "metrics": {
+        "avgTurnsPerSession": "每会话平均轮次",
+        "sessionsHint": "· {{count}} 个会话",
+        "avgSessionLength": "平均会话时长",
+        "avgTokensPerSession": "每会话平均 token"
+      },
+      "summaryTable": {
+        "title": "路由器用量与节省",
+        "description": "所选 UTC 自然日。成本包括 LLM 调用和分类成本。Token 统计经过路由的 LLM 输入和输出。",
+        "tableAria": "路由器用量与节省",
+        "columns": {
+          "autoRouter": "自动路由",
+          "tokens": "经过路由器的 token",
+          "cost": "经路由器产生的成本",
+          "unitCost": "每 100 万 token 成本",
+          "saved": "相对高级模型节省",
+          "savedPct": "节省比例"
+        },
+        "empty": "该时间范围内没有自动路由",
+        "footnote": "节省是相对各路由器高级模型基线的估算。开始统计 token 之前的用量无法提供 token 总数和单位成本，单位成本还要求 token 数非零。"
+      },
+      "tierChart": {
+        "title": "按等级路由",
+        "description": "各等级服务的轮次。分类器发送到默认模型的轮次不属于任何等级，因此这里统计的总数可能小于路由器总轮次。",
+        "totalTurns": "共 {{count}} 轮次"
+      }
+    },
+    "shadowEval": {
+      "title": "影子评估",
+      "description": "使用密钥、团队或用户的真实流量对自动路由进行盲评（团队和用户覆盖 JWT 认证流量）：切换前对比当前模型，切换后对比固定基线。",
+      "loadFailed": "无法加载已有评估，请刷新页面后重试。",
+      "loading": "正在加载评估...",
+      "status": {
+        "running": "运行中",
+        "completed": "已完成",
+        "stopped": "已停止"
+      },
+      "targetsCount": "{{count}} 个目标",
+      "arm": {
+        "baseline": "基线",
+        "currentModel": "当前模型",
+        "theBaseline": "基线",
+        "yourCurrentModel": "当前模型"
+      },
+      "job": {
+        "reverseHeadline": "在 <targets>{{targets}}</targets> 的 {{percentage}}% 流量上，将 <routers>{{routers}}</routers> 与 <baseline>{{baseline}}</baseline> 进行比较",
+        "reverseHeadlineWithModels": "在 <targets>{{targets}}</targets> 的 {{percentage}}% 流量上，将 <routers>{{routers}}</routers> 与 <baseline>{{baseline}}</baseline> 进行比较，仅限模型 <models>{{models}}</models>",
+        "forwardHeadline": "将 <targets>{{targets}}</targets> 的 {{percentage}}% 流量通过 <routers>{{routers}}</routers> 进行影子运行",
+        "forwardHeadlineWithModels": "将 <targets>{{targets}}</targets> 的 {{percentage}}% 流量通过 <routers>{{routers}}</routers> 进行影子运行，仅限模型 <models>{{models}}</models>",
+        "endingNow": "即将结束",
+        "endsInDays": "{{days}} 天后结束",
+        "endsWithinDay": "一天内结束",
+        "turnsJudged": "已评判 {{count}} 轮",
+        "errored": "{{count}} 次错误",
+        "evalSpend": "{{spend}} 评估支出",
+        "evaluationOfBudget": "{{spend}} / {{budget}} 评估支出",
+        "stopping": "正在停止...",
+        "stop": "停止",
+        "lastFailure": "最近错误：{{error}}",
+        "noVerdicts": "暂无结论",
+        "viewResults": "查看结果",
+        "judgedShort": "已评判 {{count}}",
+        "erroredShort": "{{count}} 次错误",
+        "evalSpendWithBudget": "{{spend}} / {{budget}} 评估支出"
+      },
+      "results": {
+        "target": "目标",
+        "status": "状态",
+        "budgetUsed": "预算使用",
+        "routerWins": "路由器胜出",
+        "winsByArm": "{{arm}}胜出",
+        "turnsBudget": "{{used}} / {{max}} 轮",
+        "noVerdictsYet": "暂无结论",
+        "loadFailedRetrying": "结果加载失败，正在重试。",
+        "collecting": "正在收集结论。采样请求完成评判后会显示结果。",
+        "noneRecorded": "该任务未记录任何结论。",
+        "loading": "正在加载结果...",
+        "routerMatchedOrBeat": "路由器持平或优于{{comparison}}",
+        "ofJudgedResponses": "共 {{count}} 个已评判响应",
+        "groupHeaders": {
+          "router": "路由器",
+          "routerPick": "路由器选择",
+          "comparedAgainst": "对比对象",
+          "promptDifficulty": "提示词难度"
+        },
+        "judgedTurns": "已评判轮次",
+        "ties": "平局",
+        "judgeConfidence": "裁判置信度",
+        "routerCost": "路由器成本",
+        "costByArm": "{{arm}}成本",
+        "lowSample": "（样本较少）",
+        "costComparison": {
+          "baseline": "路由器成本对比基线",
+          "currentModel": "路由器成本对比当前模型",
+          "tooltip": "每一方成本均包括其完整响应及自身的路由分类器调用，基于相同的已评判轮次；裁判成本不计入任一方",
+          "notAvailable": "不适用",
+          "summary": "相同已评判轮次下 {{router}} 对比 {{other}}",
+          "cacheExcluded": "；已排除 {{count}} 个由缓存服务的轮次"
+        },
+        "verdict": {
+          "aria": "结论构成",
+          "routerWon": "路由器胜出",
+          "tie": "平局",
+          "wonByArm": "{{arm}}胜出"
+        }
+      },
+      "previous": {
+        "title": "历史评估（{{count}}）",
+        "hide": "隐藏",
+        "show": "显示"
+      },
+      "start": {
+        "title": "开始影子评估",
+        "description": {
+          "forward": "通过自动路由复制所选目标（密钥、团队或用户）的一小部分采样流量，并由 LLM 裁判盲评双方回答。每个目标都有独立支出预算。路由器的回答不会提供给用户；裁判调用费用计入被采样流量自身的身份。",
+          "reverse": "将自动路由当前服务的一小部分采样流量复制到固定基线模型，并由 LLM 裁判盲评双方回答。每个目标都有独立支出预算。基线的回答不会提供给用户；裁判调用费用计入被采样流量自身的身份。"
+        },
+        "direction": "方向",
+        "directions": {
+          "forward": "采用前检查：密钥流量与路由器对比",
+          "reverse": "回归检查：路由器选择与基线对比"
+        },
+        "keysToShadow": "要影子运行的密钥",
+        "searchKeys": "按别名搜索密钥",
+        "noKeys": "未找到匹配的密钥",
+        "keysLoadFailed": "无法加载密钥，请刷新页面后重试。",
+        "teamsToShadow": "要影子运行的团队",
+        "searchTeams": "按别名搜索团队",
+        "usersToShadow": "要影子运行的用户",
+        "searchUsers": "按邮箱搜索用户",
+        "noUsers": "未找到匹配的用户",
+        "usersLoadFailed": "无法加载用户，请刷新页面后重试。",
+        "onlyOnModels": "仅限模型",
+        "everyModelTargetsUse": "目标使用的全部模型",
+        "noModels": "未配置模型",
+        "pickMaxModels": "最多选择 {{count}} 个模型",
+        "narrowsTargets": "将上述全部目标限定为这些模型的请求",
+        "autoRouters": "自动路由",
+        "selectRouters": "最多选择 {{count}} 个自动路由",
+        "noAutoRouters": "未配置自动路由",
+        "pickMaxRouters": "最多选择 {{count}} 个自动路由",
+        "regressionOneRouter": "回归检查只能比较一个路由器与其基线",
+        "forwardMultiRouter": "每个路由器看到相同的采样请求，并与相同的实时响应进行对比",
+        "trafficSampled": "采样流量",
+        "percentOfTraffic": "流量百分比",
+        "percentInvalid": "请输入 0.1 到 100 之间的值",
+        "duration": "持续时间",
+        "durationDays_one": "{{count}} 天",
+        "durationDays_other": "{{count}} 天",
+        "spendBudget": "支出预算",
+        "spendBudgetHint": "每个目标的影子运行与裁判费用上限",
+        "budgetInvalid": "请输入 0.01 到 10000 之间的值",
+        "baselineModel": "基线模型",
+        "selectBaseline": "选择基线模型",
+        "noChatModels": "没有可用的对话模型",
+        "judgeModel": "裁判模型",
+        "selectJudge": "选择裁判模型",
+        "recommended": "推荐",
+        "starting": "正在启动...",
+        "start": "开始影子评估"
+      }
+    }
+  }
+}

@@ -21,6 +21,7 @@ vi.mock("@/components/networking", () => ({
 }));
 
 import { dailyActivityAggregatedCall } from "@/components/networking";
+import { localIsoDay } from "./costOptimizationUtils";
 import { useActivityDateRange, useDailyActivityRange } from "./useDailyActivityRange";
 
 interface CapturedOptions {
@@ -38,6 +39,21 @@ describe("useDailyActivityRange", () => {
     expect(result.current.dateValue.from).toBeInstanceOf(Date);
     expect(result.current.dateValue.to).toBeInstanceOf(Date);
     expect(mockUseAggregatedDailyActivity).not.toHaveBeenCalled();
+  });
+
+  it("initializes the default range from the current UTC calendar date", () => {
+    vi.stubEnv("TZ", "Asia/Shanghai");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T16:30:00.000Z"));
+    try {
+      const { result } = renderHook(() => useActivityDateRange());
+
+      expect(localIsoDay(result.current.dateValue.from as Date)).toBe("2026-11-15");
+      expect(localIsoDay(result.current.dateValue.to as Date)).toBe("2026-12-15");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("fetches every user's activity for an admin through the aggregated endpoint", async () => {

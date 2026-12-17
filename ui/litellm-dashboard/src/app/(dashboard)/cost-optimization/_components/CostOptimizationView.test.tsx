@@ -1,7 +1,8 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import i18n from "@/i18n/i18n";
 
 const { useAuthorizedMock } = vi.hoisted(() => ({ useAuthorizedMock: vi.fn() }));
 
@@ -12,6 +13,18 @@ vi.mock("@/app/(dashboard)/hooks/useAuthorized", () => ({
 vi.mock("@/components/networking", () => ({
   organizationListCall: vi.fn().mockResolvedValue([]),
   dailyActivityAggregatedCall: vi.fn().mockResolvedValue({ results: [], metadata: {} }),
+}));
+
+vi.mock("@/components/shared/advanced_date_picker", () => ({
+  __esModule: true,
+  default: ({ label, showTimeRange, dateMode }: { label?: string; showTimeRange?: boolean; dateMode?: string }) => (
+    <div
+      data-testid="date-picker"
+      data-label={label}
+      data-show-time={String(showTimeRange)}
+      data-date-mode={dateMode}
+    />
+  ),
 }));
 
 vi.mock("./UsageTab", () => ({ __esModule: true, default: () => <div data-testid="usage-tab" /> }));
@@ -34,8 +47,13 @@ const renderView = (userRole = "Admin") => {
 };
 
 describe("CostOptimizationView", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
     useAuthorizedMock.mockReturnValue({ accessToken: "test-token", userId: "u1", userRole: "Admin" });
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
   });
 
   it("renders the standard page header with the sidebar's Cost Optimization icon", () => {
@@ -64,6 +82,38 @@ describe("CostOptimizationView", () => {
 
     expect(screen.getByRole("tab", { name: "Overall" })).toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("tab", { name: "Prompt Caching" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps English by default and only shows Chinese when that language is selected", async () => {
+    renderView();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Cost Optimization" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Overall" })).toBeInTheDocument();
+    expect(screen.queryByText("成本优化")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await i18n.changeLanguage("zh-CN");
+    });
+
+    expect(screen.getByRole("heading", { level: 1, name: "成本优化" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "总览" })).toBeInTheDocument();
+
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    expect(screen.getByRole("heading", { level: 1, name: "Cost Optimization" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Overall" })).toBeInTheDocument();
+  });
+
+  it("uses one page-level UTC date range for every tab", () => {
+    renderView();
+
+    const picker = screen.getByTestId("date-picker");
+    expect(picker).toHaveAttribute("data-label", "Select UTC date range");
+    expect(picker).toHaveAttribute("data-show-time", "false");
+    expect(picker).toHaveAttribute("data-date-mode", "utc");
+    expect(screen.getByText("Dates use UTC day buckets")).toBeInTheDocument();
   });
 
   // Unlike the other three pages in this cleanup, Cost Optimization keeps its

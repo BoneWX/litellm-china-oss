@@ -1,21 +1,22 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
-import { AreaChart, BarChart, CustomLegend, DonutChart, SEQUENTIAL_COLOR_RAMP } from "@/components/shared/charts";
-import AdvancedDatePicker from "@/components/shared/advanced_date_picker";
+import { AreaChart, BarChart, CustomLegend, SEQUENTIAL_COLOR_RAMP } from "@/components/shared/charts";
+import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useCan from "@/app/(dashboard)/hooks/useCan";
 import { getToolSpend, ToolSpendResponse } from "@/components/networking";
 import {
+  benchmarksWindow as activityWindow,
   buildDailyToolSeries,
   formatRangeLabel,
   localIsoDay,
   MAX_POINTS_WITH_DOTS,
   SAVINGS_COLORS,
   SAVINGS_DRIVERS,
-  SAVINGS_SERIES,
   SavingsAccumulation,
   SavingsPoint,
   savingsSeriesOf,
@@ -41,71 +42,158 @@ const EMPTY_TOOL_SPEND: ToolSpendResponse = {
   end_date: null,
 };
 
-const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
+interface ToolSpendLoadState {
+  key: string;
+  data: ToolSpendResponse;
+  failed: boolean;
+}
+
+type DriverEstimate = {
+  driver: string;
+  spend: number;
+  color: (typeof SAVINGS_DRIVERS)[number]["color"];
+};
+
+interface ToolSpendQuery {
+  data: ToolSpendResponse | null;
+  loading: boolean;
+  failed: boolean;
+  retry: () => void;
+}
+
+const useToolSpend = (
+  enabled: boolean,
+  accessToken: string | null,
+  startTime: Date | null,
+  endTime: Date | null,
+): ToolSpendQuery => {
+  const rangeWindow = startTime && endTime ? activityWindow({ from: startTime, to: endTime }, new Date()) : {};
+  const startDate = rangeWindow.start_date;
+  const endDate = rangeWindow.end_date;
+  const rangeKey = startDate && endDate ? `${startDate}|${endDate}` : "";
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<ToolSpendLoadState | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    if (accessToken === null || !startDate || !endDate) return;
+    let cancelled = false;
+    getToolSpend(accessToken, startDate, endDate)
+      .then((data) => {
+        if (!cancelled) setState({ key: rangeKey, data, failed: false });
+      })
+      .catch(() => {
+        if (!cancelled) setState({ key: rangeKey, data: EMPTY_TOOL_SPEND, failed: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, accessToken, startDate, endDate, rangeKey, attempt]);
+
+  const current = state?.key === rangeKey ? state : null;
+  return {
+    data: current?.data ?? null,
+    loading: enabled && current === null,
+    failed: current?.failed ?? false,
+    retry: () => {
+      setState(null);
+      setAttempt((value) => value + 1);
+    },
+  };
+};
+
+const ToolSpendEmptyState: React.FC<{ loading: boolean; failed: boolean; onRetry: () => void }> = ({
+  loading,
+  failed,
+  onRetry,
+}) => {
+  const { t } = useTranslation();
+  if (failed) {
+    return (
+      <div role="alert" className="flex items-center justify-center gap-3 py-8 text-sm">
+        <p>{t("costOptimization.usage.toolSpendLoadFailed")}</p>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          {t("common.actions.retry")}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <p className="py-8 text-center text-sm text-muted-foreground">
+      {loading ? t("costOptimization.usage.toolSpendLoading") : t("costOptimization.usage.toolSpendEmpty")}
+    </p>
+  );
+};
 
 const UsageTab: React.FC<UsageTabProps> = ({ accessToken, activity }) => {
-  const { dateValue, onDateChange, results, loading } = activity;
+  const { t, i18n } = useTranslation();
+  const { dateValue, results, loading } = activity;
 
   const startTime = dateValue.from ?? null;
   const endTime = dateValue.to ?? null;
 
   const canViewProxyWideCostData = useCan("viewProxyWideCostData");
-  const toolSpendEnabled = canViewProxyWideCostData && !!accessToken && !!startTime && !!endTime;
-  const rangeKey = startTime && endTime ? `${isoDay(startTime)}|${isoDay(endTime)}` : "";
-  const [toolSpendState, setToolSpendState] = useState<{ key: string; data: ToolSpendResponse } | null>(null);
-
-  useEffect(() => {
-    if (!canViewProxyWideCostData || !accessToken || !startTime || !endTime) return;
-    let cancelled = false;
-    getToolSpend(accessToken, isoDay(startTime), isoDay(endTime))
-      .then((res) => {
-        if (!cancelled) setToolSpendState({ key: rangeKey, data: res });
-      })
-      .catch(() => {
-        if (!cancelled) setToolSpendState({ key: rangeKey, data: EMPTY_TOOL_SPEND });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [canViewProxyWideCostData, accessToken, startTime, endTime, rangeKey]);
-
-  const toolSpend = toolSpendState?.key === rangeKey ? toolSpendState.data : null;
-  const toolSpendLoading = toolSpendEnabled && toolSpend === null;
+  const hasToolSpendScope = accessToken !== null && startTime !== null && endTime !== null;
+  const toolSpendEnabled = canViewProxyWideCostData && hasToolSpendScope;
+  const {
+    data: toolSpend,
+    loading: toolSpendLoading,
+    failed: toolSpendFailed,
+    retry: retryToolSpend,
+  } = useToolSpend(toolSpendEnabled, accessToken, startTime, endTime);
 
   const [accumulation, setAccumulation] = useState<SavingsAccumulation>("cumulative");
 
-  const perInterval = useMemo<SavingsPoint[]>(() => savingsSeriesOf(results), [results]);
+  const perInterval = useMemo<SavingsPoint[]>(() => savingsSeriesOf(results, i18n.language), [results, i18n.language]);
 
   // Cumulative anchors on a synthetic $0 point at the range start so a short
   // range (down to a single day) rises from zero instead of floating as one dot.
   const overTime = useMemo(() => {
     if (accumulation !== "cumulative") return perInterval;
-    const startLabel = startTime ? shortDate(localIsoDay(startTime)) : "";
+    const startLabel = startTime ? shortDate(localIsoDay(startTime), i18n.language) : "";
     return withStartAnchor(toCumulative(perInterval), startLabel);
-  }, [accumulation, perInterval, startTime]);
+  }, [accumulation, i18n.language, perInterval, startTime]);
 
-  const intervalLabel = "Per day";
-  const rangeLabel = formatRangeLabel(startTime ?? undefined, endTime ?? undefined);
+  const intervalLabel = t("costOptimization.usage.perDay");
+  const rangeLabel = formatRangeLabel(startTime ?? undefined, endTime ?? undefined, i18n.language);
   const savingsSubtitle = [
-    accumulation === "cumulative" ? "Running total saved" : `Saved ${intervalLabel.toLowerCase()}`,
+    accumulation === "cumulative"
+      ? t("costOptimization.usage.runningTotalByDriver")
+      : t("costOptimization.usage.recordedEstimatePerDay"),
     rangeLabel && `${rangeLabel} (UTC)`,
   ]
     .filter(Boolean)
     .join(" \u00b7 ");
 
-  // A driver can come out negative (auto-router pays a cold-cache write on every
-  // model switch), and a negative slice has no meaning in a donut, so only drivers
-  // that actually saved are plotted; the range total keeps the signed truth.
-  const byDriver = useMemo(
+  const seriesLabels = useMemo(
+    () => ({
+      Compression: t("costOptimization.usage.series.compression"),
+      "Prompt caching": t("costOptimization.usage.series.promptCaching"),
+      "Auto-router": t("costOptimization.usage.series.autoRouter"),
+    }),
+    [t],
+  );
+  const chartCategories = [seriesLabels.Compression, seriesLabels["Prompt caching"], seriesLabels["Auto-router"]];
+  const chartPoints = useMemo(
+    () =>
+      overTime.map((point) => ({
+        date: point.date,
+        [seriesLabels.Compression]: point.Compression,
+        [seriesLabels["Prompt caching"]]: point["Prompt caching"],
+        [seriesLabels["Auto-router"]]: point["Auto-router"],
+      })),
+    [overTime, seriesLabels],
+  );
+
+  const byDriver = useMemo<DriverEstimate[]>(
     () =>
       SAVINGS_DRIVERS.map(({ name, color, of }) => ({
-        driver: name,
+        driver: seriesLabels[name],
         color,
-        usd: sumOverDays(results, of),
-      })).filter((d) => d.usd > 0),
-    [results],
+        spend: sumOverDays(results, of),
+      })).filter((d) => d.spend !== 0),
+    [results, seriesLabels],
   );
-  const plottedDriverTotal = useMemo(() => byDriver.reduce((sum, d) => sum + d.usd, 0), [byDriver]);
 
   const topTools = useMemo(() => topToolsBySpend(toolSpend?.by_tool ?? []), [toolSpend]);
   const topToolNames = useMemo(() => topTools.map((t) => t.tool_name), [topTools]);
@@ -117,19 +205,14 @@ const UsageTab: React.FC<UsageTabProps> = ({ accessToken, activity }) => {
     () =>
       buildDailyToolSeries(toolSpend?.daily ?? [], topToolNames).map((point) => ({
         ...point,
-        date: shortDate(String(point.date)),
+        date: shortDate(String(point.date), i18n.language),
       })),
-    [toolSpend, topToolNames],
+    [i18n.language, toolSpend, topToolNames],
   );
   const toolColors = useMemo(() => SEQUENTIAL_COLOR_RAMP.slice(0, Math.max(topToolNames.length, 1)), [topToolNames]);
 
   return (
     <div className="w-full space-y-6">
-      <div className="flex flex-wrap items-center justify-end gap-4">
-        <span className="text-sm text-muted-foreground">Spend is bucketed by UTC day</span>
-        <AdvancedDatePicker value={dateValue} onValueChange={onDateChange} />
-      </div>
-
       <SavingsTiles results={results} isLoading={loading} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -139,59 +222,63 @@ const UsageTab: React.FC<UsageTabProps> = ({ accessToken, activity }) => {
               never competes with the controls for width and neither moves when it grows.
               The controls wrap within their column instead of pushing past the card */}
           <CardHeader>
-            <CardTitle>Savings</CardTitle>
+            <CardTitle>{t("costOptimization.usage.savingsTitle")}</CardTitle>
             <CardDescription>{savingsSubtitle}</CardDescription>
             <CardAction className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-              <CustomLegend categories={SAVINGS_SERIES} colors={SAVINGS_COLORS} />
+              <CustomLegend categories={chartCategories} colors={SAVINGS_COLORS} />
               <Tabs value={accumulation} onValueChange={(value) => setAccumulation(value as SavingsAccumulation)}>
                 <TabsList>
-                  <TabsTrigger value="cumulative">Cumulative</TabsTrigger>
+                  <TabsTrigger value="cumulative">{t("costOptimization.usage.cumulative")}</TabsTrigger>
                   <TabsTrigger value="per-interval">{intervalLabel}</TabsTrigger>
                 </TabsList>
               </Tabs>
             </CardAction>
           </CardHeader>
           <CardContent>
-            {accumulation === "cumulative" ? (
-              <AreaChart
-                data={overTime}
-                index="date"
-                categories={SAVINGS_SERIES}
-                colors={SAVINGS_COLORS}
-                valueFormatter={usd}
-                showLegend={false}
-                showDots={overTime.length <= MAX_POINTS_WITH_DOTS}
-              />
-            ) : (
-              // Not stacked: a driver can be negative once a model switch is charged
-              // for its cold cache, and stacking would draw that segment below the axis
-              // while the remaining bar still read as the day's total
-              <BarChart
-                data={overTime}
-                index="date"
-                categories={SAVINGS_SERIES}
-                colors={SAVINGS_COLORS}
-                valueFormatter={usd}
-                showLegend={false}
-              />
-            )}
+            <div data-testid="savings-over-time-chart">
+              {accumulation === "cumulative" ? (
+                <AreaChart
+                  data={chartPoints}
+                  index="date"
+                  categories={chartCategories}
+                  colors={SAVINGS_COLORS}
+                  valueFormatter={usd}
+                  showLegend={false}
+                  showDots={overTime.length <= MAX_POINTS_WITH_DOTS}
+                />
+              ) : (
+                <BarChart
+                  data={chartPoints}
+                  index="date"
+                  categories={chartCategories}
+                  colors={SAVINGS_COLORS}
+                  valueFormatter={usd}
+                  showLegend={false}
+                />
+              )}
+            </div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Savings by driver</CardTitle>
+            <CardTitle>{t("costOptimization.usage.driverEstimatesTitle")}</CardTitle>
+            <CardDescription>{t("costOptimization.usage.driverEstimatesDescription")}</CardDescription>
           </CardHeader>
           <CardContent>
-            <DonutChart
-              className="h-80"
-              data={byDriver}
-              index="driver"
-              category="usd"
-              colors={byDriver.map((d) => d.color)}
-              valueFormatter={usd}
-              showLabel
-              label={usd(plottedDriverTotal)}
-            />
+            <div data-testid="driver-estimates-chart">
+              <BarChart
+                className="h-80"
+                data={byDriver}
+                index="driver"
+                categories={["spend"]}
+                colors={byDriver.map((d) => d.color)}
+                colorByDatum
+                layout="vertical"
+                yAxisWidth={130}
+                valueFormatter={usd}
+                showLegend={false}
+              />
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -199,22 +286,18 @@ const UsageTab: React.FC<UsageTabProps> = ({ accessToken, activity }) => {
       {canViewProxyWideCostData && (
         <Card>
           <CardHeader>
-            <CardTitle>Spend by tool</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Spend on requests that invoked each tool (MCP and client-side tools); declaring a tool without invoking it
-              does not count. A request that invoked multiple tools counts its full spend toward each, so this
-              attributes rather than partitions spend.
-            </p>
+            <CardTitle>{t("costOptimization.usage.spendByToolTitle")}</CardTitle>
+            <p className="text-sm text-muted-foreground">{t("costOptimization.usage.spendByToolDescription")}</p>
           </CardHeader>
           <CardContent>
             {topTools.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                {toolSpendLoading ? "Loading..." : "No tool usage in this range."}
-              </p>
+              <ToolSpendEmptyState loading={toolSpendLoading} failed={toolSpendFailed} onRetry={retryToolSpend} />
             ) : (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <div>
-                  <p className="mb-2 text-sm font-medium text-muted-foreground">Total by tool</p>
+                <div data-testid="tool-spend-total-chart">
+                  <p className="mb-2 text-sm font-medium text-muted-foreground">
+                    {t("costOptimization.usage.totalByTool")}
+                  </p>
                   <BarChart
                     data={topToolsChart}
                     index="tool_name"
@@ -228,8 +311,10 @@ const UsageTab: React.FC<UsageTabProps> = ({ accessToken, activity }) => {
                     valueFormatter={usd}
                   />
                 </div>
-                <div>
-                  <p className="mb-2 text-sm font-medium text-muted-foreground">Daily spend by tool</p>
+                <div data-testid="tool-spend-daily-chart">
+                  <p className="mb-2 text-sm font-medium text-muted-foreground">
+                    {t("costOptimization.usage.dailySpendByTool")}
+                  </p>
                   <CustomLegend categories={topToolNames} colors={toolColors} />
                   <BarChart
                     data={dailyToolSeries}
