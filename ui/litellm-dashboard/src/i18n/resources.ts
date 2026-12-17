@@ -4,6 +4,7 @@ import codeAuditEn from "./locales/en/code-audit.json";
 import chatEn from "./locales/en/chat.json";
 import commonEn from "./locales/en/common.json";
 import costTrackingEn from "./locales/en/cost-tracking.json";
+import costOptimizationEn from "./locales/en/cost-optimization.json";
 import homeEn from "./locales/en/home.json";
 import modelsEn from "./locales/en/models.json";
 import navigationEn from "./locales/en/navigation.json";
@@ -24,6 +25,7 @@ import budgetsZhCN from "./locales/zh-CN/budgets.json";
 import chatZhCN from "./locales/zh-CN/chat.json";
 import commonZhCN from "./locales/zh-CN/common.json";
 import costTrackingZhCN from "./locales/zh-CN/cost-tracking.json";
+import costOptimizationZhCN from "./locales/zh-CN/cost-optimization.json";
 import deploymentHealthZhCN from "./locales/zh-CN/deployment-health.json";
 import guardrailsZhCN from "./locales/zh-CN/guardrails.json";
 import homeZhCN from "./locales/zh-CN/home.json";
@@ -62,6 +64,7 @@ export const enResources = {
   ...chatEn,
   ...commonEn,
   ...costTrackingEn,
+  ...costOptimizationEn,
   ...homeEn,
   ...modelsEn,
   ...navigationEn,
@@ -84,6 +87,7 @@ export const zhCNResources = {
   ...chatZhCN,
   ...commonZhCN,
   ...costTrackingZhCN,
+  ...costOptimizationZhCN,
   ...deploymentHealthZhCN,
   ...guardrailsZhCN,
   ...homeZhCN,

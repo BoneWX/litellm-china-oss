@@ -4467,9 +4467,12 @@
     "promptCaching": {
       "title": "Prompt Caching",
       "anthropicCaching": "Automatic Anthropic prompt caching",
+      "anthropicCachingDescription": "Auto-adds cache_control to the system prompt and trailing turn for supported Claude models on Anthropic, Bedrock, Vertex AI, and Azure AI. The cache is shared across callers on the same upstream credentials.",
       "cacheLifetime": "Cache lifetime (TTL)",
+      "cacheLifetimeDescription": "Empty uses Anthropic's 5m default. 1h suits long sessions but doubles the cache write cost.",
       "ttlDefault": "5m (default)",
-      "systemMessagesFirst": "System messages first for OpenAI"
+      "systemMessagesFirst": "System messages first for OpenAI",
+      "systemMessagesFirstDescription": "Moves system and developer messages to the front of the messages array on OpenAI and Azure OpenAI chat completions requests, keeping their relative order. OpenAI's prompt cache matches on the exact prefix, so a system message that arrives mid-conversation otherwise breaks the cached prefix on every turn."
     },
     "requestTagMappings": {
       "priorityHint": "Exact value mappings take priority over any-value rules for the same key.",

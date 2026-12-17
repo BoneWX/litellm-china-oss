@@ -55,6 +55,30 @@
       "loadingEllipsis": "加载中...",
       "saving": "保存中...",
       "unknown": "未知"
+    },
+    "summaryCard": {
+      "howCalculated": "{{label}} 的计算方式"
+    },
+    "datePicker": {
+      "selectTimeRange": "选择时间范围",
+      "selectDateRange": "选择日期范围",
+      "relativeTime": "相对时间",
+      "startAndEndDates": "开始与结束日期",
+      "startDate": "开始日期",
+      "endDate": "结束日期",
+      "from": "从：",
+      "to": "至：",
+      "apply": "应用",
+      "dateTime": "{{date}} {{time}}",
+      "invalidDateFormat": "日期格式无效",
+      "endBeforeStart": "结束日期不能早于开始日期",
+      "presets": {
+        "today": "今天",
+        "last7Days": "最近 7 天",
+        "last30Days": "最近 30 天",
+        "mtd": "本月至今",
+        "ytd": "本年至今"
+      }
     }
   }
 }

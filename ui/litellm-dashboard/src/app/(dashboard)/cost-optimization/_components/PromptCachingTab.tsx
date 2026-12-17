@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { getGeneralSettingsCall } from "@/components/networking";
 import SummaryCard from "@/components/shared/SummaryCard";
@@ -17,7 +18,7 @@ import {
   cacheWriteTokensOf,
   cachingOf,
   gatewayAttributedCachingOf,
-  injectedCachingHint,
+  injectedCachingHintKey,
   sumOverDays,
   usd,
 } from "./costOptimizationUtils";
@@ -29,6 +30,7 @@ interface PromptCachingTabProps {
 }
 
 const PromptCachingTab: React.FC<PromptCachingTabProps> = ({ accessToken, activity }) => {
+  const { t } = useTranslation();
   const [settings, setSettings] = useState<generalSettingsItem[]>([]);
   const summary = useMemo(
     () => ({
@@ -48,9 +50,9 @@ const PromptCachingTab: React.FC<PromptCachingTabProps> = ({ accessToken, activi
       .then((data: generalSettingsItem[]) => setSettings(data))
       .catch((error) => {
         console.error("Failed to load prompt caching settings:", error);
-        toast.fromError("Failed to load prompt caching settings");
+        toast.fromError(t("costOptimization.promptCaching.settingsLoadFailed"));
       });
-  }, [accessToken]);
+  }, [accessToken, t]);
 
   useEffect(() => {
     loadSettings();
@@ -67,34 +69,52 @@ const PromptCachingTab: React.FC<PromptCachingTabProps> = ({ accessToken, activi
   }
 
   const unavailable = activity.failed;
-  const injectedHint = injectedCachingHint(summary.gatewayInjected, activity.loading, unavailable);
+  const injectedHint = t(
+    `costOptimization.summary.injectedHints.${injectedCachingHintKey(summary.gatewayInjected, activity.loading, unavailable)}`,
+  );
 
   return (
     <div className="w-full space-y-6">
       <div data-testid="prompt-caching-summary" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard
-          label="Provider prompt cache savings"
-          value={unavailable ? "Unavailable" : usd(summary.providerCaching)}
-          hint={activity.loading ? "Loading..." : "Net after cache-write premiums"}
-          info="Net prompt-cache savings across all sources: cache-read discounts less cache-write premiums. Includes client-supplied cache control and provider implicit caching."
+          label={t("costOptimization.summary.providerPromptCacheSavings")}
+          value={unavailable ? t("costOptimization.common.unavailable") : usd(summary.providerCaching)}
+          hint={
+            activity.loading
+              ? t("costOptimization.common.loading")
+              : t("costOptimization.summary.netAfterWritePremiums")
+          }
+          info={t("costOptimization.summary.providerPromptCacheInfo")}
         />
         <SummaryCard
-          label="Cache reads"
-          value={unavailable ? "Unavailable" : formatNumberWithCommas(summary.cacheReads)}
-          hint={activity.loading ? "Loading..." : "Prompt tokens served from cache"}
-          info="Input prompt tokens reported as cache reads by the model provider in the selected range."
+          label={t("costOptimization.summary.cacheReads")}
+          value={
+            unavailable ? t("costOptimization.common.unavailable") : formatNumberWithCommas(summary.cacheReads)
+          }
+          hint={
+            activity.loading
+              ? t("costOptimization.common.loading")
+              : t("costOptimization.summary.cacheReadsHint")
+          }
+          info={t("costOptimization.summary.cacheReadsInfo")}
         />
         <SummaryCard
-          label="Cache writes"
-          value={unavailable ? "Unavailable" : formatNumberWithCommas(summary.cacheWrites)}
-          hint={activity.loading ? "Loading..." : "Prompt tokens written to cache"}
-          info="Input prompt tokens reported as cache writes by the model provider in the selected range."
+          label={t("costOptimization.summary.cacheWrites")}
+          value={
+            unavailable ? t("costOptimization.common.unavailable") : formatNumberWithCommas(summary.cacheWrites)
+          }
+          hint={
+            activity.loading
+              ? t("costOptimization.common.loading")
+              : t("costOptimization.summary.cacheWritesHint")
+          }
+          info={t("costOptimization.summary.cacheWritesInfo")}
         />
         <SummaryCard
-          label="LiteLLM-injected caching"
-          value={unavailable ? "Unavailable" : usd(summary.gatewayInjected)}
+          label={t("costOptimization.summary.litellmInjectedCaching")}
+          value={unavailable ? t("costOptimization.common.unavailable") : usd(summary.gatewayInjected)}
           hint={injectedHint}
-          info="The portion of provider prompt-cache net savings from requests where LiteLLM added the cache breakpoints. Older logs may not record injection, so zero does not mean prompt caching is inactive."
+          info={t("costOptimization.summary.litellmInjectedInfo")}
         />
       </div>
       <PromptCachingRequestsTable accessToken={accessToken} dateValue={activity.dateValue} />

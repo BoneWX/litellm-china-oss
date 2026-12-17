@@ -1,7 +1,8 @@
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import moment from "moment";
-import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
+import i18n from "@/i18n/i18n";
 import AdvancedDatePicker from "./advanced_date_picker";
 
 // Polyfill requestIdleCallback for test environment
@@ -26,8 +27,13 @@ describe("AdvancedDatePicker", () => {
     to: new Date("2025-01-31T12:00:00.000Z"),
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
     mockOnValueChange.mockClear();
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
   });
 
   const getTrigger = (container: HTMLElement) => container.querySelector('[data-slot="advanced-date-picker-trigger"]');
@@ -73,6 +79,29 @@ describe("AdvancedDatePicker", () => {
   it("should render with custom label", () => {
     render(<AdvancedDatePicker value={defaultValue} onValueChange={mockOnValueChange} label="Custom Label" />);
     expect(screen.getByText("Custom Label")).toBeInTheDocument();
+  });
+
+  it("shows Chinese controls and displayed dates only after Chinese is selected", async () => {
+    await act(async () => {
+      await i18n.changeLanguage("zh-CN");
+    });
+    render(
+      <AdvancedDatePicker
+        value={{ from: new Date(2025, 0, 1, 12), to: new Date(2025, 0, 31, 12) }}
+        onValueChange={mockOnValueChange}
+        showTimeRange={false}
+      />,
+    );
+
+    expect(screen.getByText("选择时间范围")).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "2025年1月1日 - 2025年1月31日" });
+    fireEvent.click(trigger);
+
+    expect(screen.getByText("相对时间")).toBeInTheDocument();
+    expect(screen.getByText("今天")).toBeInTheDocument();
+    expect(screen.getByText("开始日期")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "应用" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取消" })).toBeInTheDocument();
   });
 
   it("should display formatted date range", () => {

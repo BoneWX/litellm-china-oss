@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import SummaryCard from "@/components/shared/SummaryCard";
 import {
@@ -8,7 +9,7 @@ import {
   cachingOf,
   compressionOf,
   gatewayAttributedCachingOf,
-  injectedCachingHint,
+  injectedCachingHintKey,
   savedTokensOf,
   sumOverDays,
   usd,
@@ -29,40 +30,41 @@ const useSavingsTotals = (results: DailyData[]) =>
   );
 
 const SavingsTiles = ({ results, isLoading }: { results: DailyData[]; isLoading: boolean }) => {
+  const { t } = useTranslation();
   const totals = useSavingsTotals(results);
-  const injectedHint = injectedCachingHint(totals.gatewayAttributedCaching, isLoading);
+  const injectedHint = t(
+    `costOptimization.summary.injectedHints.${injectedCachingHintKey(totals.gatewayAttributedCaching, isLoading)}`,
+  );
 
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard
-          label="Provider prompt cache savings"
+          label={t("costOptimization.summary.providerPromptCacheSavings")}
           value={usd(totals.caching)}
-          hint="Net after cache-write premiums"
-          info="Net prompt-cache savings across all sources: cache-read discounts less cache-write premiums. Includes client-supplied cache control and provider implicit caching."
+          hint={t("costOptimization.summary.netAfterWritePremiums")}
+          info={t("costOptimization.summary.providerPromptCacheInfo")}
         />
         <SummaryCard
-          label="LiteLLM-injected caching"
+          label={t("costOptimization.summary.litellmInjectedCaching")}
           value={usd(totals.gatewayAttributedCaching)}
           hint={injectedHint}
-          info="The portion of provider prompt-cache net savings from requests where LiteLLM added the cache breakpoints. Older logs may not record injection, so zero does not mean prompt caching is inactive."
+          info={t("costOptimization.summary.litellmInjectedInfo")}
         />
         <SummaryCard
-          label="Compression savings"
+          label={t("costOptimization.summary.compressionSavings")}
           value={usd(totals.compression)}
-          hint={`${formatNumberWithCommas(totals.savedTokens)} tokens compressed`}
-          info="Estimated savings from tokens compression removed before the call, priced at the model's input rate."
+          hint={t("costOptimization.summary.tokensCompressed", { tokens: formatNumberWithCommas(totals.savedTokens) })}
+          info={t("costOptimization.summary.compressionInfo")}
         />
         <SummaryCard
-          label="Auto-router savings"
+          label={t("costOptimization.summary.autoRouterSavings")}
           value={usd(totals.autorouter)}
-          hint="Estimated against baseline"
-          info="Sum of available per-request savings estimates against each router's highest-tier baseline, net of classifier cost. Requests without an estimate contribute nothing to this subtotal; this does not mean they saved zero. Historical records retain the estimator used when they were written. The Auto-router usage tab shows coverage for current estimates."
+          hint={t("costOptimization.summary.estimatedAgainstBaseline")}
+          info={t("costOptimization.summary.autoRouterInfo")}
         />
       </div>
-      <p className="text-xs text-muted-foreground">
-        Provider prompt caching, compression, and auto-router use different baselines and are not added together.
-      </p>
+      <p className="text-xs text-muted-foreground">{t("costOptimization.summary.notAdditive")}</p>
     </div>
   );
 };

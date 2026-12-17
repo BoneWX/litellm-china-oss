@@ -3,6 +3,7 @@
 import { Page, PageTabs, PageTabsList, PageTabsTrigger } from "@/components/shared/Page";
 import React from "react";
 import { Info, PiggyBank } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import useCan from "@/app/(dashboard)/hooks/useCan";
 import AdvancedDatePicker from "@/components/shared/advanced_date_picker";
@@ -21,6 +22,7 @@ interface CostOptimizationViewProps {
 }
 
 const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({ accessToken, userId, userRole }) => {
+  const { t } = useTranslation();
   const activity = useDailyActivityRange(accessToken, userId, userRole);
   const canViewProxyWideCostData = useCan("viewProxyWideCostData");
   const [visitedTabs, setVisitedTabs] = React.useState<readonly string[]>(["usage"]);
@@ -39,18 +41,16 @@ const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({ accessToken
         <PageHeader>
           <PageHeaderTitle>
             <PiggyBank />
-            Cost Optimization
+            {t("costOptimization.page.title")}
           </PageHeaderTitle>
-          <PageHeaderDescription>
-            Track and configure prompt caching. Auto routers live under Models + Endpoints, on the Auto-Routers tab
-          </PageHeaderDescription>
+          <PageHeaderDescription>{t("costOptimization.page.description")}</PageHeaderDescription>
           <PageHeaderControls>
             <PageTabsList>
-              <PageTabsTrigger value="usage">Overall</PageTabsTrigger>
+              <PageTabsTrigger value="usage">{t("costOptimization.page.tabs.overall")}</PageTabsTrigger>
               {canViewProxyWideCostData && (
                 <>
-                  <PageTabsTrigger value="caching">Prompt Caching</PageTabsTrigger>
-                  <PageTabsTrigger value="autorouter-usage">Auto-Router</PageTabsTrigger>
+                  <PageTabsTrigger value="caching">{t("costOptimization.page.tabs.promptCaching")}</PageTabsTrigger>
+                  <PageTabsTrigger value="autorouter-usage">{t("costOptimization.page.tabs.autoRouter")}</PageTabsTrigger>
                 </>
               )}
             </PageTabsList>
@@ -62,34 +62,31 @@ const CostOptimizationView: React.FC<CostOptimizationViewProps> = ({ accessToken
           className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/50 px-4 py-4"
         >
           <Info className="mt-0.5 size-5 text-primary" aria-hidden="true" />
-          <p className="font-medium text-foreground">This is an experimental dashboard</p>
+          <p className="font-medium text-foreground">{t("costOptimization.page.experimentalTitle")}</p>
           <p className="col-start-2 text-sm text-muted-foreground">
-            Have feedback? Join the discussion{" "}
+            {t("costOptimization.page.feedbackPrompt")}{" "}
             <a
               href="https://github.com/BerriAI/litellm/discussions/32168"
               target="_blank"
               rel="noopener noreferrer"
               className="text-primary underline underline-offset-2"
             >
-              here
+              {t("costOptimization.page.feedbackLink")}
             </a>
           </p>
         </div>
 
         {activity.failed && (
           <Alert variant="error">
-            <AlertDescription className="text-inherit">
-              Fetching spend data failed, so the savings below may be empty rather than final. Reload the page to try
-              again.
-            </AlertDescription>
+            <AlertDescription className="text-inherit">{t("costOptimization.page.loadFailed")}</AlertDescription>
           </Alert>
         )}
         <div className="flex flex-wrap items-center justify-end gap-4">
-          <span className="text-sm text-muted-foreground">Dates use UTC day buckets</span>
+          <span className="text-sm text-muted-foreground">{t("costOptimization.page.utcDayBuckets")}</span>
           <AdvancedDatePicker
             value={activity.dateValue}
             onValueChange={activity.onDateChange}
-            label="Select UTC date range"
+            label={t("costOptimization.page.selectUtcDateRange")}
             showTimeRange={false}
             dateMode="utc"
           />

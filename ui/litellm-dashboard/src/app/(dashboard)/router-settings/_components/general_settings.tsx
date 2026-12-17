@@ -174,6 +174,18 @@ export const PromptCachingPanel: React.FC<{
   }
 
   const enabled = isOn(enableSetting.field_value);
+  const descriptionFor = (fieldName: string, fallback: string): string => {
+    switch (fieldName) {
+      case ENABLE_ANTHROPIC_PROMPT_CACHING:
+        return t("routerSettings.promptCaching.anthropicCachingDescription");
+      case ANTHROPIC_PROMPT_CACHING_TTL:
+        return t("routerSettings.promptCaching.cacheLifetimeDescription");
+      case OPENAI_SYSTEM_MESSAGES_FIRST:
+        return t("routerSettings.promptCaching.systemMessagesFirstDescription");
+      default:
+        return fallback;
+    }
+  };
 
   // Apply immediately: a toggle and a dropdown are direct controls, so there is
   // no separate Update button. Clearing the ttl resets it to the provider default.
@@ -194,7 +206,9 @@ export const PromptCachingPanel: React.FC<{
         <div className="mt-6 flex items-start justify-between gap-8">
           <div className="min-w-0 max-w-2xl">
             <p className="font-medium">{t("routerSettings.promptCaching.anthropicCaching")}</p>
-            <p className="mt-1 break-words text-xs text-muted-foreground">{enableSetting.field_description}</p>
+            <p className="mt-1 break-words text-xs text-muted-foreground">
+              {descriptionFor(enableSetting.field_name, enableSetting.field_description)}
+            </p>
           </div>
           <Switch checked={enabled} onCheckedChange={(checked) => persist(ENABLE_ANTHROPIC_PROMPT_CACHING, checked)} />
         </div>
@@ -205,7 +219,9 @@ export const PromptCachingPanel: React.FC<{
               <p className={`font-medium ${enabled ? "" : "text-muted-foreground"}`}>
                 {t("routerSettings.promptCaching.cacheLifetime")}
               </p>
-              <p className="mt-1 break-words text-xs text-muted-foreground">{ttlSetting.field_description}</p>
+              <p className="mt-1 break-words text-xs text-muted-foreground">
+                {descriptionFor(ttlSetting.field_name, ttlSetting.field_description)}
+              </p>
             </div>
             <Select
               disabled={!enabled}
@@ -231,7 +247,9 @@ export const PromptCachingPanel: React.FC<{
           <div className="mt-6 flex items-start justify-between gap-8">
             <div className="min-w-0 max-w-2xl">
               <p className="font-medium">{t("routerSettings.promptCaching.systemMessagesFirst")}</p>
-              <p className="mt-1 break-words text-xs text-muted-foreground">{systemFirstSetting.field_description}</p>
+              <p className="mt-1 break-words text-xs text-muted-foreground">
+                {descriptionFor(systemFirstSetting.field_name, systemFirstSetting.field_description)}
+              </p>
             </div>
             <Switch
               aria-label={t("routerSettings.promptCaching.systemMessagesFirst")}

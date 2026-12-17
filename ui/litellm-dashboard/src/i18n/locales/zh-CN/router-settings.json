@@ -26,9 +26,12 @@
     "promptCaching": {
       "title": "提示词缓存",
       "anthropicCaching": "自动 Anthropic 提示词缓存",
+      "anthropicCachingDescription": "为 Anthropic、Bedrock、Vertex AI 和 Azure AI 上受支持的 Claude 模型自动向系统提示词和末尾轮次添加 cache_control。相同上游凭证下的调用方共享该缓存。",
       "cacheLifetime": "缓存有效期（TTL）",
+      "cacheLifetimeDescription": "留空时使用 Anthropic 默认的 5 分钟。1 小时适合较长会话，但缓存写入成本翻倍。",
       "ttlDefault": "5m（默认）",
-      "systemMessagesFirst": "OpenAI 将系统消息放在最前"
+      "systemMessagesFirst": "OpenAI 将系统消息放在最前",
+      "systemMessagesFirstDescription": "在 OpenAI 和 Azure OpenAI Chat Completions 请求中将系统消息和开发者消息移到消息数组前面，并保持其相对顺序。OpenAI 提示词缓存按精确前缀匹配，否则出现在对话中间的系统消息会让每轮缓存前缀失效。"
     },
     "requestTagMappings": {
       "priorityHint": "对于相同键，精确值映射优先于任意值规则。",

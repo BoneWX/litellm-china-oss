@@ -4,6 +4,7 @@ import { cn } from "@/lib/cva.config";
 import type { DateRangePickerValue } from "./date_picker_types";
 import moment from "moment";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { relativeTimeOptionsFor, type DateMode, type RelativeTimeOption } from "./date_range_presets";
 export { relativeTimeOptions, type RelativeTimeOption } from "./date_range_presets";
@@ -39,13 +40,14 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
   value,
   onValueChange,
   presetShortLabel = null,
-  label = "Select Time Range",
+  label,
   className,
   showTimeRange = true,
   dateMode = "local",
   align = "right",
   compact = false,
 }) => {
+  const { t, i18n } = useTranslation();
   const inputId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [tempValue, setTempValue] = useState<DateRangePickerValue>(value);
@@ -58,6 +60,24 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const timeOptions = useMemo(() => relativeTimeOptionsFor(dateMode), [dateMode]);
+  const displayLabel = label ?? t("common.datePicker.selectTimeRange");
+
+  const presetLabel = (option: RelativeTimeOption): string => {
+    switch (option.shortLabel) {
+      case "today":
+        return t("common.datePicker.presets.today");
+      case "7d":
+        return t("common.datePicker.presets.last7Days");
+      case "30d":
+        return t("common.datePicker.presets.last30Days");
+      case "MTD":
+        return t("common.datePicker.presets.mtd");
+      case "YTD":
+        return t("common.datePicker.presets.ytd");
+      default:
+        return option.label;
+    }
+  };
 
   const getMatchingOption = useCallback(
     (currentValue: DateRangePickerValue): string | null =>
@@ -81,15 +101,15 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
     const end = moment(endDate, "YYYY-MM-DD");
 
     if (!start.isValid() || !end.isValid()) {
-      return { isValid: false, error: "Invalid date format" };
+      return { isValid: false, error: t("common.datePicker.invalidDateFormat") };
     }
 
     if (end.isBefore(start)) {
-      return { isValid: false, error: "End date cannot be before start date" };
+      return { isValid: false, error: t("common.datePicker.endBeforeStart") };
     }
 
     return { isValid: true, error: "" };
-  }, [startDate, endDate]);
+  }, [startDate, endDate, t]);
 
   const validation = validateDateRange();
 
@@ -124,13 +144,27 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
 
   const formatDisplayRange = useCallback(
     (from: Date | undefined, to: Date | undefined) => {
-      if (!from || !to) return "Select date range";
+      if (!from || !to) return t("common.datePicker.selectDateRange");
 
-      const formatDate = (date: Date) => moment(date).format(showTimeRange ? "D MMM, HH:mm" : "D MMM YYYY");
+      const displayLocale = i18n.language.startsWith("en") ? "en-GB" : i18n.language;
+      const formatDate = (date: Date) => {
+        if (showTimeRange) {
+          const dateText = date.toLocaleDateString(displayLocale, {
+            day: "numeric",
+            month: "short",
+          });
+          return `${dateText}, ${moment(date).format("HH:mm")}`;
+        }
+        return date.toLocaleDateString(displayLocale, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        });
+      };
 
       return `${formatDate(from)} - ${formatDate(to)}`;
     },
-    [showTimeRange],
+    [i18n.language, showTimeRange, t],
   );
 
   // CRITICAL: Apply the same date adjustment logic as the original component
@@ -247,7 +281,7 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
     <div
       className={cn("flex items-center gap-3", compact && "w-full min-w-0 flex-col items-stretch gap-1.5", className)}
     >
-      {label && <p className="text-sm font-medium text-foreground whitespace-nowrap">{label}</p>}
+      {displayLabel && <p className="text-sm font-medium text-foreground whitespace-nowrap">{displayLabel}</p>}
       <div className={cn("relative", compact && "w-full min-w-0")} ref={dropdownRef}>
         {/* Main input display */}
         <button
@@ -293,7 +327,7 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
               {/* Left side - Relative time options */}
               <div className={cn("border-border", compact ? "w-full border-b" : "w-1/2 border-r")}>
                 <div className="p-3 border-b border-border">
-                  <span className="text-sm font-semibold text-foreground">Relative time</span>
+                  <span className="text-sm font-semibold text-foreground">{t("common.datePicker.relativeTime")}</span>
                 </div>
                 <div className={cn("overflow-y-auto", compact ? "grid h-auto grid-cols-2" : "h-[350px]")}>
                   {timeOptions.map((option) => {
@@ -312,7 +346,7 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
                         onClick={() => handleRelativeTimeSelect(option)}
                       >
                         <span className={`text-sm ${isSelected ? "text-info font-medium" : "text-foreground"}`}>
-                          {option.label}
+                          {presetLabel(option)}
                         </span>
                         <span
                           className={`text-xs px-2 py-1 rounded capitalize ${
@@ -332,7 +366,7 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
                 <div className="p-3.5 border-b border-border">
                   <div className="flex items-center gap-2">
                     <Calendar className="size-4 text-muted-foreground" />
-                    <span className="text-sm font-semibold text-foreground">Start and end dates</span>
+                    <span className="text-sm font-semibold text-foreground">{t("common.datePicker.startAndEndDates")}</span>
                   </div>
                 </div>
 
@@ -340,7 +374,7 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
                   {/* Start date */}
                   <div className={compact ? "min-w-0" : undefined}>
                     <label htmlFor={`${inputId}-start`} className="text-sm text-foreground mb-1 block">
-                      Start date
+                      {t("common.datePicker.startDate")}
                     </label>
                     <input
                       id={`${inputId}-start`}
@@ -363,7 +397,7 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
                   {/* End date */}
                   <div className={compact ? "min-w-0" : undefined}>
                     <label htmlFor={`${inputId}-end`} className="text-sm text-foreground mb-1 block">
-                      End date
+                      {t("common.datePicker.endDate")}
                     </label>
                     <input
                       id={`${inputId}-end`}
@@ -409,12 +443,38 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
                   {tempValue.from && tempValue.to && validation.isValid && (
                     <div className={cn("bg-info/10 p-3 rounded-md space-y-1", compact && "col-span-2")}>
                       <div className="text-xs text-info">
-                        <span className="font-medium">From:</span>{" "}
-                        {moment(tempValue.from).format(showTimeRange ? "MMM D, YYYY [at] HH:mm:ss" : "MMM D, YYYY")}
+                        <span className="font-medium">{t("common.datePicker.from")}</span>{" "}
+                        {showTimeRange
+                          ? t("common.datePicker.dateTime", {
+                              date: tempValue.from.toLocaleDateString(i18n.language, {
+                                year: "numeric",
+                                month: "short",
+                                day: "numeric",
+                              }),
+                              time: moment(tempValue.from).format("HH:mm:ss"),
+                            })
+                          : tempValue.from.toLocaleDateString(i18n.language, {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })}
                       </div>
                       <div className="text-xs text-info">
-                        <span className="font-medium">To:</span>{" "}
-                        {moment(tempValue.to).format(showTimeRange ? "MMM D, YYYY [at] HH:mm:ss" : "MMM D, YYYY")}
+                        <span className="font-medium">{t("common.datePicker.to")}</span>{" "}
+                        {showTimeRange
+                          ? t("common.datePicker.dateTime", {
+                              date: tempValue.to.toLocaleDateString(i18n.language, {
+                                year: "numeric",
+                                month: "short",
+                                day: "numeric",
+                              }),
+                              time: moment(tempValue.to).format("HH:mm:ss"),
+                            })
+                          : tempValue.to.toLocaleDateString(i18n.language, {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })}
                       </div>
                     </div>
                   )}
@@ -423,10 +483,10 @@ const AdvancedDatePicker: React.FC<AdvancedDatePickerProps> = ({
                 <div className={compact ? "flex justify-end px-3 pb-3" : "absolute bottom-4 right-4"}>
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={handleCancel}>
-                      Cancel
+                      {t("common.actions.cancel")}
                     </Button>
                     <Button onClick={handleApply} disabled={!tempValue.from || !tempValue.to || !validation.isValid}>
-                      Apply
+                      {t("common.datePicker.apply")}
                     </Button>
                   </div>
                 </div>

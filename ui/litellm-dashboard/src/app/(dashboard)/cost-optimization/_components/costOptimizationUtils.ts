@@ -12,17 +12,20 @@ export const usd = (value: number): string => {
   return `${value < 0 ? "-" : ""}${CURRENCY_SYMBOL}${formatNumberWithCommas(magnitude, decimals)}`;
 };
 
-export const classificationRatePer1kTurns = (classifierCost: number, turns: number): string => {
-  if (turns <= 0) return `(${usd(0)} / 1K turns)`;
+export const classificationRateValue = (classifierCost: number, turns: number): string => {
+  if (turns <= 0) return usd(0);
   const rate = (classifierCost * 1000) / turns;
-  if (rate > 0 && rate < 0.0001) return `(<${CURRENCY_SYMBOL}0.0001 / 1K turns)`;
-  return `(${usd(rate)} / 1K turns)`;
+  if (rate > 0 && rate < 0.0001) return `<${CURRENCY_SYMBOL}0.0001`;
+  return usd(rate);
 };
+
+export const classificationRatePer1kTurns = (classifierCost: number, turns: number): string =>
+  `(${classificationRateValue(classifierCost, turns)} / 1K turns)`;
 
 export const pct = (ratio: number): string => `${formatNumberWithCommas(ratio * 100, 1)}%`;
 
-export const shortDate = (iso: string): string =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+export const shortDate = (iso: string, locale: string = "en-US"): string =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString(locale, { month: "short", day: "numeric" });
 
 export const compressionOf = (m: SpendMetrics): number => m.compression_savings_spend ?? 0;
 export const cachingOf = (m: SpendMetrics): number => m.prompt_caching_savings_spend ?? 0;
@@ -32,12 +35,18 @@ export const savedTokensOf = (m: SpendMetrics): number => m.compression_saved_to
 export const cacheReadTokensOf = (m: SpendMetrics): number => m.cache_read_input_tokens ?? 0;
 export const cacheWriteTokensOf = (m: SpendMetrics): number => m.cache_creation_input_tokens ?? 0;
 
-export const injectedCachingHint = (value: number, loading: boolean, unavailable: boolean = false): string => {
-  if (unavailable) return "Unavailable";
-  if (loading) return "Loading...";
-  if (value === 0) return "No injected net savings recorded";
-  if (value < 0) return "Injected cache writes outweighed reads";
-  return "Net savings from LiteLLM-injected breakpoints";
+export type InjectedCachingHintKey = "unavailable" | "loading" | "zero" | "negative" | "positive";
+
+export const injectedCachingHintKey = (
+  value: number,
+  loading: boolean,
+  unavailable: boolean = false,
+): InjectedCachingHintKey => {
+  if (unavailable) return "unavailable";
+  if (loading) return "loading";
+  if (value === 0) return "zero";
+  if (value < 0) return "negative";
+  return "positive";
 };
 
 export type CacheLeakageDimension = "key" | "model";
@@ -280,11 +289,11 @@ export const sumOverDays = (results: readonly DailyData[], of: (m: SpendMetrics)
   results.reduce((sum, d) => sum + of(d.metrics), 0);
 
 // Sort raw ISO dates before formatting labels; every chart shares this driver mapping.
-export const savingsSeriesOf = (results: readonly DailyData[]): SavingsPoint[] =>
+export const savingsSeriesOf = (results: readonly DailyData[], locale: string = "en-US"): SavingsPoint[] =>
   [...results]
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((d) => ({
-      date: shortDate(d.date),
+      date: shortDate(d.date, locale),
       ...(Object.fromEntries(SAVINGS_DRIVERS.map(({ name, of }) => [name, of(d.metrics)])) as Record<
         SavingsDriverName,
         number
@@ -323,9 +332,13 @@ export const withStartAnchor = (cumulative: readonly SavingsPoint[], startLabel:
     : [{ date: startLabel, Compression: 0, "Prompt caching": 0, "Auto-router": 0 }, ...cumulative];
 
 /** "Jul 16 – Jul 23", collapsing to a single date when the range is one day. */
-export const formatRangeLabel = (from: Date | undefined, to: Date | undefined): string => {
+export const formatRangeLabel = (
+  from: Date | undefined,
+  to: Date | undefined,
+  locale: string = "en-US",
+): string => {
   if (!from || !to) return "";
-  const short = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const short = (d: Date) => d.toLocaleDateString(locale, { month: "short", day: "numeric" });
   const start = short(from);
   const end = short(to);
   return start === end ? start : `${start} – ${end}`;

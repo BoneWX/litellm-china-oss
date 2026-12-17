@@ -10,7 +10,7 @@ import {
   classificationRatePer1kTurns,
   computeCacheLeakage,
   formatRangeLabel,
-  injectedCachingHint,
+  injectedCachingHintKey,
   localIsoDay,
   savingsSeriesOf,
   toCumulative,
@@ -340,16 +340,16 @@ describe("localIsoDay", () => {
   });
 });
 
-describe("injectedCachingHint", () => {
-  it("explains zero, positive, and negative attribution without implying caching is off", () => {
-    expect(injectedCachingHint(0, false)).toBe("No injected net savings recorded");
-    expect(injectedCachingHint(0.4, false)).toBe("Net savings from LiteLLM-injected breakpoints");
-    expect(injectedCachingHint(-0.1, false)).toBe("Injected cache writes outweighed reads");
+describe("injectedCachingHintKey", () => {
+  it("classifies zero, positive, and negative attribution", () => {
+    expect(injectedCachingHintKey(0, false)).toBe("zero");
+    expect(injectedCachingHintKey(0.4, false)).toBe("positive");
+    expect(injectedCachingHintKey(-0.1, false)).toBe("negative");
   });
 
   it("prioritizes unavailable and loading states over the cached value", () => {
-    expect(injectedCachingHint(0, true)).toBe("Loading...");
-    expect(injectedCachingHint(0, true, true)).toBe("Unavailable");
+    expect(injectedCachingHintKey(0, true)).toBe("loading");
+    expect(injectedCachingHintKey(0, true, true)).toBe("unavailable");
   });
 });
 

@@ -1,7 +1,8 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import i18n from "@/i18n/i18n";
 
 const { useAuthorizedMock } = vi.hoisted(() => ({ useAuthorizedMock: vi.fn() }));
 
@@ -46,8 +47,13 @@ const renderView = (userRole = "Admin") => {
 };
 
 describe("CostOptimizationView", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
     useAuthorizedMock.mockReturnValue({ accessToken: "test-token", userId: "u1", userRole: "Admin" });
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
   });
 
   it("renders the standard page header with the sidebar's Cost Optimization icon", () => {
@@ -76,6 +82,28 @@ describe("CostOptimizationView", () => {
 
     expect(screen.getByRole("tab", { name: "Overall" })).toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("tab", { name: "Prompt Caching" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps English by default and only shows Chinese when that language is selected", async () => {
+    renderView();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Cost Optimization" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Overall" })).toBeInTheDocument();
+    expect(screen.queryByText("成本优化")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await i18n.changeLanguage("zh-CN");
+    });
+
+    expect(screen.getByRole("heading", { level: 1, name: "成本优化" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "总览" })).toBeInTheDocument();
+
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    expect(screen.getByRole("heading", { level: 1, name: "Cost Optimization" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Overall" })).toBeInTheDocument();
   });
 
   it("uses one page-level UTC date range for every tab", () => {
