@@ -282,6 +282,32 @@ describe("Aria Agent in the gateway", () => {
     },
   );
 
+  it("should show administrators the exact available tools and identify custom analysis tools", async () => {
+    gateway([]);
+    renderWidget();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Aria Agent" }));
+    await user.click(await screen.findByRole("button", { name: "View Aria tools" }));
+    const dialog = await screen.findByRole("dialog", { name: "Aria tools" });
+
+    expect(within(dialog).getByText("analyze_user_spend_anomalies")).toBeInTheDocument();
+    expect(within(dialog).getByText("get_session_cost_summary")).toBeInTheDocument();
+    expect(within(dialog).getByText("request_logs")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("Custom")).toHaveLength(2);
+    expect(within(dialog).getAllByText("Built-in")).toHaveLength(34);
+  });
+
+  it("should not show administrator tool details to a usage-only session", async () => {
+    session("internal_user");
+    gateway([]);
+    renderWidget();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Aria Agent" }));
+    await screen.findByPlaceholderText("Ask Aria…");
+
+    expect(screen.queryByRole("button", { name: "View Aria tools" })).not.toBeInTheDocument();
+  });
+
   it("should complete conversations and approved writes without crypto.randomUUID", async () => {
     const originalCrypto = globalThis.crypto;
     vi.stubGlobal("crypto", {
