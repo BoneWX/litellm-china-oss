@@ -1,5 +1,5 @@
 """
-Static checks on the root Dockerfile's apk repository configuration.
+Static checks on Docker packaging configuration.
 
 The base image (cgr.dev/chainguard/wolfi-base) only configures the
 authenticated Chainguard apk repo (https://apk.cgr.dev/chainguard) in
@@ -19,6 +19,16 @@ DOCKERFILE_PATH = os.path.join(
     "..",
     "..",
     "Dockerfile",
+)
+
+PRISMA_DOCKERFILES = (
+    "Dockerfile",
+    "backend/Dockerfile",
+    "gateway/Dockerfile",
+    "migrations/Dockerfile",
+    "docker/Dockerfile.non_root",
+    "docker/Dockerfile.database",
+    "docker/build_from_pip/Dockerfile.build_from_pip",
 )
 
 
@@ -50,3 +60,13 @@ def test_runtime_stage_adds_public_wolfi_repo():
         "so `apk add` works without Chainguard enterprise credentials. "
         "See https://github.com/BerriAI/litellm/issues/33518"
     )
+
+
+@pytest.mark.parametrize("relative_path", PRISMA_DOCKERFILES)
+def test_prisma_dockerfiles_use_python_3_12(relative_path: str):
+    path = os.path.join(os.path.dirname(__file__), "..", "..", relative_path)
+    with open(path, "r", encoding="utf-8") as f:
+        contents = f.read()
+
+    versions = set(re.findall(r"python(?:-|:)?(\d+\.\d+)", contents, flags=re.IGNORECASE))
+    assert versions == {"3.12"}, f"{relative_path} references Python versions {sorted(versions)}"

@@ -322,7 +322,7 @@ PostgreSQL 的 `DELETE` 只将行标记为可回收，不会缩小表文件，�
 - 支持通过代理参数完成依赖下载。
 - 支持 `UI_SOURCE_STAGE=ui-prebuilt` 使用已构建的静态 UI，避免重复执行前端构建。
 - 保留上游多阶段构建、依赖锁定和镜像摘要校验机制。
-- Dockerfile 已适配 Python 3.13 下的 Prisma Client Python 类型生成流程。
+- Docker 镜像固定使用 Python 3.12，避开 Python 3.13 下 Prisma 客户端生成模块的随机崩溃。
 - 前端当前使用 Next.js `16.4.6` 和更新后的 lockfile。
 
 ## OSS-only 发行范围
