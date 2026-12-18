@@ -65,11 +65,11 @@ function useLiteAdminSession() {
   const auth = useAuthorized();
   const [disabled] = useDisableLiteAdmin(auth.userId);
   const sessionReady = !auth.isLoading && auth.isAuthorized;
-  const admin = auth.premiumUser === true && !auth.isViewOnly && isProxyAdminRole(auth.userRole);
+  const admin = !auth.isViewOnly && isProxyAdminRole(auth.userRole);
   if (!sessionReady || (admin && disabled)) return null;
   if (!auth.token || !auth.accessToken || !auth.userId) return null;
   const access: LiteAdminSession["access"] = admin
-    ? { mode: "admin" }
+    ? { mode: "admin", licensed: auth.premiumUser === true }
     : {
         mode: "usage",
         scope: hasProxyWideSpendView(auth.userRole) ? { type: "global" } : { type: "user", userId: auth.userId },

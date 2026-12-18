@@ -31,7 +31,7 @@ export interface LiteAdminAction {
 export type ActionResult = { status: "completed"; key?: string } | { status: "unknown"; message: string };
 
 export type AriaAccess =
-  | { mode: "admin" }
+  | { mode: "admin"; licensed: boolean }
   | { mode: "usage"; scope: { type: "global" } | { type: "user"; userId: string } };
 
 export interface OperationContext {
@@ -327,6 +327,29 @@ export function createLiteAdminOperations(context: OperationContext) {
   ];
   if (context.access.mode === "usage") return usageOperations;
 
+  const licensedSpendOperations = context.access.licensed
+    ? [
+        operation("read", "spend")(
+          "spend_report",
+          "View spend by date and group (requires an enterprise license)",
+          dated(spendReportFields),
+          (a) => apiClient.get<unknown>("/global/spend/report", { ...auth, query: a }),
+        ),
+        operation("read", "spend")(
+          "team_spend_report",
+          "View a team's spend by model and key (requires an enterprise license)",
+          dated({ team_id: text }),
+          (a) => apiClient.get<unknown>("/team/spend/report", { ...auth, query: a }),
+        ),
+        operation("read", "spend")(
+          "key_spend_report",
+          "View a key's spend by model (requires an enterprise license)",
+          dated({ api_key: hash }),
+          (a) => apiClient.get<unknown>("/key/spend/report", { ...auth, query: a }),
+        ),
+      ]
+    : [];
+
   return [
     operation("read", "key")("keys_list", "List virtual keys", object(keysListFields), (a) =>
       apiClient.get<unknown>("/key/list", {
@@ -455,24 +478,7 @@ export function createLiteAdminOperations(context: OperationContext) {
     operation("delete", "budget")("budget_delete", "Delete a budget", object({ id: text }), (a) =>
       apiClient.post<unknown>("/budget/delete", { ...auth, body: a satisfies Schemas["BudgetDeleteRequest"] }),
     ),
-    operation("read", "spend")(
-      "spend_report",
-      "View spend by date and group (requires an enterprise license)",
-      dated(spendReportFields),
-      (a) => apiClient.get<unknown>("/global/spend/report", { ...auth, query: a }),
-    ),
-    operation("read", "spend")(
-      "team_spend_report",
-      "View a team's spend by model and key (requires an enterprise license)",
-      dated({ team_id: text }),
-      (a) => apiClient.get<unknown>("/team/spend/report", { ...auth, query: a }),
-    ),
-    operation("read", "spend")(
-      "key_spend_report",
-      "View a key's spend by model (requires an enterprise license)",
-      dated({ api_key: hash }),
-      (a) => apiClient.get<unknown>("/key/spend/report", { ...auth, query: a }),
-    ),
+    ...licensedSpendOperations,
     ...usageOperations,
     operation("read", "log")(
       "request_logs",

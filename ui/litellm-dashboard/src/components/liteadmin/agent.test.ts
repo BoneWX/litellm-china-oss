@@ -126,9 +126,9 @@ function chartSourceId(request: ChatCompletionCreateParamsNonStreaming): string 
   return result.source_id;
 }
 
-const options = () =>
+const options = (licensed = true) =>
   ({
-    access: { mode: "admin" as const },
+    access: { mode: "admin", licensed } as const,
     model: "selected-model",
     accessToken: "test-session",
     inferenceBaseUrl: "https://inference.example",
@@ -430,21 +430,25 @@ describe("fixed management operations", () => {
 });
 
 describe("Aria cost analysis tools", () => {
-  it("should advertise exactly the tools shown in the administrator catalog", async () => {
-    const model = transport([completion()]);
+  it.each([false, true])(
+    "should advertise exactly the tools shown in the administrator catalog when licensed is %s",
+    async (licensed) => {
+      const input = options(licensed);
+      const model = transport([completion()]);
 
-    await runLiteAdmin(options(), model.client);
+      await runLiteAdmin(input, model.client);
 
-    const names = model.requests[0].tools
-      ?.filter((tool) => tool.type === "function")
-      .map((tool) => tool.function.name)
-      .toSorted();
-    expect(names).toEqual(
-      getAriaToolCatalog({ mode: "admin" })
-        .map(({ name }) => name)
-        .toSorted(),
-    );
-  });
+      const names = model.requests[0].tools
+        ?.filter((tool) => tool.type === "function")
+        .map((tool) => tool.function.name)
+        .toSorted();
+      expect(names).toEqual(
+        getAriaToolCatalog({ mode: "admin", licensed })
+          .map(({ name }) => name)
+          .toSorted(),
+      );
+    },
+  );
 
   it("should analyze a user's spending through bounded metadata endpoints", async () => {
     const usage = (spend: number) => ({

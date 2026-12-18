@@ -193,7 +193,7 @@ const UserDropdown: React.FC<UserDropdownProps> = ({ onLogout, variant = "navbar
           aria-label={t("shell.account.hideBouncingIcon")}
         />
       </div>
-      {premiumUser === true && canUseLiteAdmin && (
+      {canUseLiteAdmin && (
         <div className="flex w-full items-center justify-between gap-2">
           <span className="text-muted-foreground">{t("shell.account.hideLiteAdmin", { name: ARIA_AGENT_LABEL })}</span>
           <Switch

@@ -11,6 +11,7 @@ export interface AriaToolCatalogEntry {
   origin: AriaToolOrigin;
   mode: AriaToolMode;
   availability: AriaToolAvailability;
+  requiresLicense?: boolean;
 }
 
 export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
@@ -261,6 +262,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
     origin: "builtin",
     mode: "read",
     availability: "admin",
+    requiresLicense: true,
   },
   {
     name: "team_spend_report",
@@ -269,6 +271,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
     origin: "builtin",
     mode: "read",
     availability: "admin",
+    requiresLicense: true,
   },
   {
     name: "key_spend_report",
@@ -277,6 +280,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
     origin: "builtin",
     mode: "read",
     availability: "admin",
+    requiresLicense: true,
   },
   {
     name: "request_logs",
@@ -318,5 +322,10 @@ function accessRank(access: AriaAccess): number {
 
 export function getAriaToolCatalog(access: AriaAccess): readonly AriaToolCatalogEntry[] {
   const rank = accessRank(access);
-  return ARIA_TOOL_CATALOG.filter((tool) => ACCESS_RANK[tool.availability] <= rank);
+  const licensed = access.mode === "admin" && access.licensed;
+  return ARIA_TOOL_CATALOG.filter((tool) => {
+    const hasAccess = ACCESS_RANK[tool.availability] <= rank;
+    const hasLicense = !tool.requiresLicense || licensed;
+    return hasAccess && hasLicense;
+  });
 }
