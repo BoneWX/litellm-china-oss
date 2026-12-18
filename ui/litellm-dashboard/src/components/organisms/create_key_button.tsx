@@ -58,6 +58,12 @@ import { CreateUserButton } from "../CreateUserButton";
 import { BudgetFallbacksEditor } from "../key_team_helpers/BudgetFallbacksEditor";
 import { END_USER_BUDGET_HINT, EndUserBudgetSelect } from "../key_team_helpers/EndUserBudgetSelect";
 import { BudgetWindowEntry, BudgetWindowsEditor } from "../key_team_helpers/BudgetWindowsEditor";
+import { KeyBudgetNoticeField } from "../key_team_helpers/KeyBudgetNoticeField";
+import {
+  type BudgetNoticeThresholdRow,
+  normalizeBudgetNoticeThresholds,
+  TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
+} from "../key_team_helpers/budgetNoticeThresholds";
 import { ModelMaxBudget, ModelMaxBudgetEditor } from "../key_team_helpers/ModelMaxBudgetEditor";
 import { TagRateLimitEditor, TagRateLimitEntry } from "../key_team_helpers/TagRateLimitEditor";
 import {
@@ -296,6 +302,8 @@ const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOp
   const [routerSettings, setRouterSettings] = useState<RouterSettingsAccordionValue | null>(null);
   const routerSettingsRef = useRef<RouterSettingsAccordionRef>(null);
   const [budgetLimits, setBudgetLimits] = useState<BudgetWindowEntry[]>([]);
+  const [budgetNoticeThresholds, setBudgetNoticeThresholds] = useState<BudgetNoticeThresholdRow[]>([]);
+  const [inheritTeamBudgetNotice, setInheritTeamBudgetNotice] = useState(Boolean(team));
   const [modelMaxBudget, setModelMaxBudget] = useState<ModelMaxBudget>({});
   const [tagRateLimits, setTagRateLimits] = useState<TagRateLimitEntry[]>([]);
   const [budgetFallbacks, setBudgetFallbacks] = useState<Record<string, string[]>>({});
@@ -304,6 +312,9 @@ const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOp
   const [agentsList, setAgentsList] = useState<{ agent_id: string; agent_name: string }[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const selectedModels: string[] = (useWatch({ control: form.control, name: "models" }) as string[] | undefined) ?? [];
+  const teamBudgetNoticeThresholds = normalizeBudgetNoticeThresholds(
+    selectedCreateKeyTeam?.metadata?.[TEAM_BUDGET_NOTICE_THRESHOLDS_KEY],
+  );
   const teamAdminEditableFields = parseTeamAdminEditableFields(uiSettingsData?.values);
   const keyOwnerViewer = { userRole, userId: userID, teamAdminEditableFields, teams };
   const ownerScope = anotherUserScope(keyOwnerViewer);
@@ -333,10 +344,16 @@ const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOp
     setSelectedOrganizationId(null);
     setSelectedProjectId(null);
     setBudgetLimits([]);
+    setBudgetNoticeThresholds([]);
+    setInheritTeamBudgetNotice(false);
     setTagRateLimits([]);
     setBudgetFallbacks({});
     setBudgetFallbacksKey((k) => k + 1);
   };
+
+  useEffect(() => {
+    setInheritTeamBudgetNotice(Boolean(selectedCreateKeyTeam));
+  }, [selectedCreateKeyTeam]);
 
   useEffect(() => {
     if (userID && userRole && accessToken) {
@@ -472,6 +489,8 @@ const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOp
         modelAliases,
         routerSettings: routerSettingsRef.current?.getValue() ?? routerSettings,
         budgetLimits,
+        budgetNoticeThresholds,
+        inheritTeamBudgetNotice: selectedCreateKeyTeam ? inheritTeamBudgetNotice : false,
         modelMaxBudget,
         tagRateLimits,
         budgetFallbacks,
@@ -1113,6 +1132,15 @@ const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOp
                         </FieldLabel>
                         <BudgetWindowsEditor value={budgetLimits} onChange={setBudgetLimits} />
                       </Field>
+                      <KeyBudgetNoticeField
+                        className="mt-4"
+                        hasTeam={Boolean(selectedCreateKeyTeam)}
+                        inheritTeamDefault={inheritTeamBudgetNotice}
+                        onInheritTeamDefaultChange={setInheritTeamBudgetNotice}
+                        teamThresholds={teamBudgetNoticeThresholds}
+                        customThresholds={budgetNoticeThresholds}
+                        onCustomThresholdsChange={setBudgetNoticeThresholds}
+                      />
                       <Field className="mt-4">
                         <FieldLabel>
                           <span>

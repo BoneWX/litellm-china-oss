@@ -652,6 +652,25 @@ class TestChangedKeyFields:
         existing = _key(metadata={"tag_rpm_limit": {"fast": 3}})
         assert changed_key_fields(data, existing) == frozenset({"tag_rpm_limit"})
 
+    @pytest.mark.parametrize(
+        ("data", "field"),
+        [
+            (
+                UpdateKeyRequest.model_validate({"key": "sk-1", "budget_notice_thresholds": [100]}),
+                "budget_notice_thresholds",
+            ),
+            (UpdateKeyRequest(key="sk-1", inherit_team_budget_notice=False), "inherit_team_budget_notice"),
+        ],
+    )
+    def test_budget_notice_settings_are_budget_fields_for_team_admin_key_edits(
+        self,
+        data: UpdateKeyRequest,
+        field: str,
+    ) -> None:
+        assert team_admin_key_edit_verdict(data, _key(), enabled=True) == TeamAdminKeyEditAllowed(
+            changed=frozenset({field})
+        )
+
     def test_budget_limits_echo_ignores_order_and_reset_at(self):
         windows = [
             {"budget_duration": "1d", "max_budget": 5.0, "reset_at": "2030-01-01T00:00:00"},

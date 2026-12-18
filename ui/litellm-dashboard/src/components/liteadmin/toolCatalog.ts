@@ -3,10 +3,19 @@ import type { AriaAccess } from "./operations";
 export type AriaToolOrigin = "builtin" | "custom";
 export type AriaToolMode = "read" | "write" | "delete";
 export type AriaToolAvailability = "user" | "global" | "admin";
+export type AriaToolGroup =
+  | "usage"
+  | "virtualKeys"
+  | "teams"
+  | "users"
+  | "budgets"
+  | "spending"
+  | "requestLogs"
+  | "costAnalysis";
 
 export interface AriaToolCatalogEntry {
   name: string;
-  group: string;
+  group: AriaToolGroup;
   description: string;
   origin: AriaToolOrigin;
   mode: AriaToolMode;
@@ -17,7 +26,7 @@ export interface AriaToolCatalogEntry {
 export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   {
     name: "render_usage_chart",
-    group: "Usage",
+    group: "usage",
     description: "Render a chart from a usage lookup already completed in the current turn.",
     origin: "builtin",
     mode: "read",
@@ -25,7 +34,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "get_usage_data",
-    group: "Usage",
+    group: "usage",
     description: "View dated usage totals, daily trends and top models, providers and keys.",
     origin: "builtin",
     mode: "read",
@@ -33,7 +42,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "get_team_usage_data",
-    group: "Usage",
+    group: "usage",
     description: "View dated usage across teams, including model and provider breakdowns.",
     origin: "builtin",
     mode: "read",
@@ -41,7 +50,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "get_tag_usage_data",
-    group: "Usage",
+    group: "usage",
     description: "View dated usage grouped by request tags.",
     origin: "builtin",
     mode: "read",
@@ -49,7 +58,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "keys_list",
-    group: "Virtual keys",
+    group: "virtualKeys",
     description: "List virtual keys with pagination, search and team or user filters.",
     origin: "builtin",
     mode: "read",
@@ -57,7 +66,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "key_info",
-    group: "Virtual keys",
+    group: "virtualKeys",
     description: "View one virtual key and its policy.",
     origin: "builtin",
     mode: "read",
@@ -65,7 +74,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "key_create",
-    group: "Virtual keys",
+    group: "virtualKeys",
     description: "Create a virtual key after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -73,7 +82,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "key_update",
-    group: "Virtual keys",
+    group: "virtualKeys",
     description: "Update a virtual key after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -81,7 +90,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "key_detach_from_team",
-    group: "Virtual keys",
+    group: "virtualKeys",
     description: "Remove a key from its team without deleting the key.",
     origin: "builtin",
     mode: "write",
@@ -89,7 +98,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "key_delete",
-    group: "Virtual keys",
+    group: "virtualKeys",
     description: "Delete virtual keys after administrator review.",
     origin: "builtin",
     mode: "delete",
@@ -97,7 +106,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "key_block",
-    group: "Virtual keys",
+    group: "virtualKeys",
     description: "Block a virtual key after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -105,7 +114,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "key_unblock",
-    group: "Virtual keys",
+    group: "virtualKeys",
     description: "Unblock a virtual key after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -113,7 +122,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "teams_list",
-    group: "Teams",
+    group: "teams",
     description: "List teams with pagination, search and organization filtering.",
     origin: "builtin",
     mode: "read",
@@ -121,7 +130,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "team_info",
-    group: "Teams",
+    group: "teams",
     description: "View a team, its policy and its members.",
     origin: "builtin",
     mode: "read",
@@ -129,7 +138,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "team_create",
-    group: "Teams",
+    group: "teams",
     description: "Create a team after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -137,7 +146,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "team_update",
-    group: "Teams",
+    group: "teams",
     description: "Update a team after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -145,7 +154,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "team_delete",
-    group: "Teams",
+    group: "teams",
     description: "Delete teams after administrator review.",
     origin: "builtin",
     mode: "delete",
@@ -153,7 +162,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "team_member_add",
-    group: "Teams",
+    group: "teams",
     description: "Add a member to a team after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -161,7 +170,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "team_member_update",
-    group: "Teams",
+    group: "teams",
     description: "Update a team member after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -169,7 +178,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "team_member_delete",
-    group: "Teams",
+    group: "teams",
     description: "Remove a team member after administrator review.",
     origin: "builtin",
     mode: "delete",
@@ -177,7 +186,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "users_list",
-    group: "Users",
+    group: "users",
     description: "List users with pagination and search.",
     origin: "builtin",
     mode: "read",
@@ -185,7 +194,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "user_info",
-    group: "Users",
+    group: "users",
     description: "View a user and their policy.",
     origin: "builtin",
     mode: "read",
@@ -193,7 +202,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "user_create",
-    group: "Users",
+    group: "users",
     description: "Create a user without a key after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -201,7 +210,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "user_update",
-    group: "Users",
+    group: "users",
     description: "Update a user after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -209,7 +218,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "user_delete",
-    group: "Users",
+    group: "users",
     description: "Delete users after administrator review.",
     origin: "builtin",
     mode: "delete",
@@ -217,7 +226,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "budgets_list",
-    group: "Budgets",
+    group: "budgets",
     description: "List budgets with pagination and search.",
     origin: "builtin",
     mode: "read",
@@ -225,7 +234,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "budget_info",
-    group: "Budgets",
+    group: "budgets",
     description: "View one or more budgets.",
     origin: "builtin",
     mode: "read",
@@ -233,7 +242,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "budget_create",
-    group: "Budgets",
+    group: "budgets",
     description: "Create a budget after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -241,7 +250,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "budget_update",
-    group: "Budgets",
+    group: "budgets",
     description: "Update a budget after administrator review.",
     origin: "builtin",
     mode: "write",
@@ -249,7 +258,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "budget_delete",
-    group: "Budgets",
+    group: "budgets",
     description: "Delete a budget after administrator review.",
     origin: "builtin",
     mode: "delete",
@@ -257,7 +266,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "spend_report",
-    group: "Spending",
+    group: "spending",
     description: "View enterprise spend grouped by team, customer or API key.",
     origin: "builtin",
     mode: "read",
@@ -266,7 +275,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "team_spend_report",
-    group: "Spending",
+    group: "spending",
     description: "View enterprise spend for a team by model and key.",
     origin: "builtin",
     mode: "read",
@@ -275,7 +284,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "key_spend_report",
-    group: "Spending",
+    group: "spending",
     description: "View enterprise spend for a key by model.",
     origin: "builtin",
     mode: "read",
@@ -284,7 +293,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "request_logs",
-    group: "Request logs",
+    group: "requestLogs",
     description: "List request cost, tokens, timing, status and cache metadata without prompts or responses.",
     origin: "builtin",
     mode: "read",
@@ -292,7 +301,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "analyze_user_spend_anomalies",
-    group: "Cost analysis",
+    group: "costAnalysis",
     description:
       "Analyze one user's spending against the preceding period using aggregates and bounded request metadata.",
     origin: "custom",
@@ -301,7 +310,7 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
   },
   {
     name: "get_session_cost_summary",
-    group: "Cost analysis",
+    group: "costAnalysis",
     description: "Rank costly sessions or inspect one session's token, cache, model, status and cost pattern.",
     origin: "custom",
     mode: "read",

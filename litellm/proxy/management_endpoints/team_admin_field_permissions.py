@@ -69,7 +69,16 @@ SUPPORTED_TEAM_ADMIN_PERMISSIONS: Final[frozenset[str]] = SUPPORTED_TEAM_ADMIN_E
 
 # spend is deliberately excluded: the stored row lags the live cross-pod counter, so a value-diff gate
 # would let a team admin overwrite real usage.
-KEY_BUDGET_FIELDS: Final[frozenset[str]] = frozenset({"max_budget", "budget_duration", "soft_budget", "budget_limits"})
+KEY_BUDGET_FIELDS: Final[frozenset[str]] = frozenset(
+    {
+        "max_budget",
+        "budget_duration",
+        "soft_budget",
+        "budget_limits",
+        "budget_notice_thresholds",
+        "inherit_team_budget_notice",
+    }
+)
 _KEY_REQUEST_IDENTITY: Final[frozenset[str]] = frozenset({"key", "token", "metadata"})
 
 _FIELD_LIST: Final = TypeAdapter(list[str])

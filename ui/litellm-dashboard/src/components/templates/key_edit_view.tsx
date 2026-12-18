@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- the existing key settings form was already near the 800-line limit; notice controls live in KeyBudgetNoticeField */
 import { canDetachKeyProject, KeyProjectField } from "./KeyProjectField";
 import GuardrailSelector from "@/components/guardrails/GuardrailSelector";
 import { useOrganizations } from "@/app/(dashboard)/hooks/organizations/useOrganizations";
@@ -58,6 +59,17 @@ import {
 import { ModelMaxBudgetField } from "../key_team_helpers/ModelMaxBudgetEditor";
 import { useModelMaxBudgetField } from "../key_team_helpers/useModelMaxBudgetField";
 import { BudgetWindowEntry, BudgetWindowsEditor } from "../key_team_helpers/BudgetWindowsEditor";
+import { KeyBudgetNoticeField } from "../key_team_helpers/KeyBudgetNoticeField";
+import {
+  budgetNoticeRowsToThresholds,
+  budgetNoticeThresholdsToRows,
+  type BudgetNoticeThresholdRow,
+  INHERIT_TEAM_BUDGET_NOTICE_KEY,
+  KEY_BUDGET_NOTICE_THRESHOLDS_KEY,
+  normalizeBudgetNoticeThresholds,
+  readBudgetNoticeThresholds,
+  TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
+} from "../key_team_helpers/budgetNoticeThresholds";
 import {
   TagRateLimitEditor,
   TagRateLimitEntry,
@@ -88,6 +100,7 @@ interface KeyEditViewProps {
   userID: string | null;
   userRole: string | null;
   premiumUser?: boolean;
+  teamMetadata?: Record<string, unknown> | null;
 }
 
 const sessionKey = (keyData: KeyResponse) => keyData.token || keyData.token_id;
@@ -103,6 +116,7 @@ function KeyEditSession({
   userID,
   userRole,
   premiumUser = false,
+  teamMetadata,
 }: KeyEditViewProps) {
   const canEditGuardrails = premiumUser || (userRole != null && rolesWithWriteAccess.includes(userRole));
   const canViewPolicies = hasCapability(userRole, "viewPolicies");
@@ -117,6 +131,20 @@ function KeyEditSession({
   const [promptsList, setPromptsList] = useState<string[]>([]);
   const [tagsList, setTagsList] = useState<Record<string, Tag>>({});
   const team = teams?.find((team) => team.team_id === keyData.team_id);
+  const selectedTeamId = form.watch("team_id") ?? null;
+  const selectedTeam = teams?.find((candidate) => candidate.team_id === selectedTeamId);
+  const effectiveTeamMetadata = selectedTeam?.metadata ?? (selectedTeamId === keyData.team_id ? teamMetadata : null);
+  const hasTeam = Boolean(selectedTeamId);
+  const storedBudgetNoticeThresholds = readBudgetNoticeThresholds(keyData.metadata, KEY_BUDGET_NOTICE_THRESHOLDS_KEY);
+  const storedInheritTeamBudgetNotice =
+    Boolean(keyData.team_id) && keyData.metadata?.[INHERIT_TEAM_BUDGET_NOTICE_KEY] !== false;
+  const [budgetNoticeThresholds, setBudgetNoticeThresholds] = useState<BudgetNoticeThresholdRow[]>(
+    budgetNoticeThresholdsToRows(storedBudgetNoticeThresholds),
+  );
+  const [inheritTeamBudgetNotice, setInheritTeamBudgetNotice] = useState(storedInheritTeamBudgetNotice);
+  const teamBudgetNoticeThresholds = normalizeBudgetNoticeThresholds(
+    effectiveTeamMetadata?.[TEAM_BUDGET_NOTICE_THRESHOLDS_KEY],
+  );
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [disabledCallbacks, setDisabledCallbacks] = useState<string[]>(
     Array.isArray(keyData.metadata?.litellm_disabled_callbacks)
@@ -314,12 +342,25 @@ function KeyEditSession({
         values.router_settings = routerSettings;
       }
 
+      const submittedBudgetNoticeThresholds = budgetNoticeRowsToThresholds(budgetNoticeThresholds);
+      const submittedInheritTeamBudgetNotice = hasTeam ? inheritTeamBudgetNotice : false;
+      const budgetNoticeDirtyFields = [
+        ...(JSON.stringify(submittedBudgetNoticeThresholds) === JSON.stringify(storedBudgetNoticeThresholds)
+          ? []
+          : ["budget_notice_thresholds"]),
+        ...(submittedInheritTeamBudgetNotice === storedInheritTeamBudgetNotice ? [] : ["inherit_team_budget_notice"]),
+      ];
+
       await onSubmit(
         withNormalizedEstimates({
           ...values,
           ...(detachProject && enableProjectsUI && canDetachProject ? { project_id: null } : {}),
         }),
-        [...Object.keys(form.formState.dirtyFields), ...(budgetLimitsUnchanged ? [] : ["budget_limits"])],
+        [
+          ...Object.keys(form.formState.dirtyFields),
+          ...(budgetLimitsUnchanged ? [] : ["budget_limits"]),
+          ...budgetNoticeDirtyFields,
+        ],
       );
     } finally {
       setIsKeySaving(false);
@@ -375,7 +416,11 @@ function KeyEditSession({
         onSubmit={(event) => {
           moveMetadataTagsToTagsField(form);
           return form.handleSubmit((values) =>
-            handleSubmit(toSubmittedValues(values, { canViewPolicies, canViewPrompts })),
+            handleSubmit({
+              ...toSubmittedValues(values, { canViewPolicies, canViewPrompts }),
+              budget_notice_thresholds: budgetNoticeRowsToThresholds(budgetNoticeThresholds),
+              inherit_team_budget_notice: hasTeam ? inheritTeamBudgetNotice : false,
+            }),
           )(event);
         }}
       >
@@ -483,6 +528,15 @@ function KeyEditSession({
             </FieldLabel>
             <BudgetWindowsEditor value={budgetLimits} onChange={setBudgetLimits} />
           </Field>
+
+          <KeyBudgetNoticeField
+            hasTeam={hasTeam}
+            inheritTeamDefault={inheritTeamBudgetNotice}
+            onInheritTeamDefaultChange={setInheritTeamBudgetNotice}
+            teamThresholds={teamBudgetNoticeThresholds}
+            customThresholds={budgetNoticeThresholds}
+            onCustomThresholdsChange={setBudgetNoticeThresholds}
+          />
 
           <ModelMaxBudgetField
             key={keyData.token}

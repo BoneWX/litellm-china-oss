@@ -23,6 +23,7 @@ import KeySavingsTab from "./KeySavingsTab";
 import KeyAutoRouterUsageTab from "./KeyAutoRouterUsageTab";
 import { useActivityDateRange } from "@/app/(dashboard)/cost-optimization/_components/useDailyActivityRange";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   hasProxyWideSpendView,
   isProxyAdminRole,
@@ -60,6 +61,8 @@ import { KeyEditView } from "./key_edit_view";
 import { keyOrganizationId } from "./keyEditFieldNormalizers";
 import { isTeamAdminEditingMemberKey, teamAdminMemberKeyPayload } from "./teamAdminMemberKeyPayload";
 import { BudgetPeriodTooltip } from "@/components/shared/BudgetPeriodTooltip";
+import { BudgetNoticeThresholdsList } from "../key_team_helpers/BudgetNoticeThresholdsEditor";
+import { resolveBudgetNoticeSettings } from "../key_team_helpers/budgetNoticeThresholds";
 
 export function needsLifetimeSpendBackfill(spend: number, totalSpend: number | null | undefined): boolean {
   return (totalSpend ?? 0) < spend;
@@ -104,6 +107,7 @@ export default function KeyInfoView({
   onDelete,
   backButtonText = "Back to Keys",
 }: KeyInfoViewProps) {
+  const { t } = useTranslation();
   const { accessToken, userId: userID, userRole, premiumUser } = useAuthorized();
   const accessGroupNames = useModelAccessGroupNames();
   const activityDateRange = useActivityDateRange();
@@ -553,7 +557,20 @@ export default function KeyInfoView({
 
   const lastConfiguredAt = currentKeyData.settings_updated_at || currentKeyData.created_at;
 
-  const parentTeam = currentKeyData.team_id ? teamsData?.find((team) => team.team_id === currentKeyData.team_id) : null;
+  const parentTeam = currentKeyData.team_id
+    ? teamsData?.find((team) => team.team_id === currentKeyData.team_id) ??
+      teams?.find((team) => team.team_id === currentKeyData.team_id)
+    : null;
+  const budgetNotice = resolveBudgetNoticeSettings({
+    keyMetadata: currentKeyData.metadata,
+    teamMetadata: parentTeam?.metadata,
+    hasTeam: Boolean(currentKeyData.team_id),
+  });
+  const budgetNoticeSourceLabel = (() => {
+    if (budgetNotice.source === "team") return t("apiKeys.budgetNotice.sourceTeam");
+    if (budgetNotice.source === "key") return t("apiKeys.budgetNotice.sourceKey");
+    return t("apiKeys.budgetNotice.sourceNone");
+  })();
   const orgId = keyOrganizationId(currentKeyData) || parentTeam?.organization_id || "";
   const parentOrg = orgId ? organizations?.find((org) => org.organization_id === orgId) : null;
 
@@ -947,6 +964,7 @@ export default function KeyInfoView({
                   userID={userID}
                   userRole={userRole}
                   premiumUser={premiumUser}
+                  teamMetadata={parentTeam?.metadata}
                 />
               ) : (
                 <div className="space-y-4">
@@ -1068,6 +1086,13 @@ export default function KeyInfoView({
                         ? `${currentKeyData.budget_duration ? `Every ${currentKeyData.budget_duration}, next ` : ""}${formatTimestamp(currentKeyData.budget_reset_at)}`
                         : "Never"}
                     </p>
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-medium">{t("apiKeys.budgetNotice.sourceLabel")}</p>
+                    <p className="text-sm">{budgetNoticeSourceLabel}</p>
+                    <p className="mt-1 text-sm font-medium">{t("apiKeys.budgetNotice.thresholdsLabel")}</p>
+                    <BudgetNoticeThresholdsList thresholds={budgetNotice.thresholds} />
                   </div>
 
                   {currentKeyData.budget_fallbacks && Object.keys(currentKeyData.budget_fallbacks).length > 0 && (

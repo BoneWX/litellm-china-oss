@@ -178,9 +178,41 @@ API 参考、AI 中心、响应缓存和其它开发工具不受影响。
 
 单 worker 可以继续使用纯内存状态。存在多个 worker、多个副本或严格全局预算控制时，仍建议配置 Redis。
 
+### Key 金额档位响应提醒
+
+管理后台可以在团队设置中配置成员 Key 的默认响应提醒档位，在单个 Key 上选择继承团队默认值或设置自己的多档金额。每个档位包含 CNY 金额和可选的补充内容，使用与 Key 花费相同的数值口径，达到档位后仍允许继续调用接口。旧版纯数字档位继续兼容，读取时视为补充内容为空。
+
+每个预算周期内，每个档位默认提示一次。下一次成功请求会返回以下响应头
+
+```text
+x-litellm-budget-notice: 100
+x-litellm-budget-notice-code: notice
+x-litellm-budget-notice-content: %E8%AF%B7%E5%85%B3%E6%B3%A8%E4%BD%99%E9%A2%9D
+x-litellm-budget-notice-spend: 103.45
+x-litellm-budget-notice-source: team
+```
+
+`code` 固定为 `notice`。`content` 是补充内容的 UTF-8 百分号编码，内容为空时不返回该响应头。调用方可以按 `当前 Key 已达到 ￥${threshold} 金额档位` 开头展示，存在补充内容时再拼接中文逗号和内容。`source` 为 `team` 时表示使用团队默认档位，为 `key` 时表示使用 Key 自定义档位。Key 自定义档位会完全覆盖团队档位，两者不会合并。`max_budget` 仍然是独立的硬预算上限，达到后继续按原有规则返回 `budget_exceeded`。
+
+补充内容最多 120 个字符，不能包含换行或控制字符。
+
+当前实现不要求 Redis。每档一次的状态保存在 LiteLLM 进程内，适合单 worker 部署。进程重启或切换 worker 后，仍处于阈值以上的 Key 可能再次收到一次提示。多 worker 或需要跨进程共享通知状态时，应再引入共享缓存。
+
+管理界面在创建和更新 Key 时提交以下顶级字段
+
+```text
+budget_notice_thresholds
+inherit_team_budget_notice
+```
+
+后端会把它们保存到 `key.metadata.budget_notice_thresholds` 和 `key.metadata.inherit_team_budget_notice`。团队默认档位保存在 `team.metadata.key_budget_notice_thresholds`。
+
+代理的默认 CORS 配置会暴露上述响应头。如果部署覆盖了 CORS 配置，需要保留这些响应头。非浏览器调用方可以解码补充内容并在自己的产品中展示提示。
+
 ### Aria 管理员工具目录与用户成本分析
 
 - 管理员可以在 Aria 面板中打开 Tools 目录，查看当前账号实际可用的全部内置和自定义工具、用途、读写属性以及执行前是否需要确认。
+- Aria 工具目录支持中英文界面，技术标识保留原名。每个工具名称旁带有说明图标，中文界面下悬停或键盘聚焦可查看详细中文释义，英文界面显示对应英文说明，便于管理员在让 Aria 执行前确认工具用途、权限范围和是否需要审批。
 - 自托管和个人版不要求企业授权，非只读 Proxy Admin 即可进入管理员 Aria 工具模式，只读查看者仍保持用量查询模式。依赖企业授权的三份费用报表仅在授权可用时提供给模型和 Tools 目录。
 - 自定义工具带有 Custom 标签，便于区分上游内置能力和本项目新增能力。
 - 新增只读工具 `analyze_user_spend_anomalies`，对比指定用户当前周期与上一等长周期，分析费用增长、上下文规模、输入输出比、缓存复用、失败率、费用集中度和多 provider 分流。

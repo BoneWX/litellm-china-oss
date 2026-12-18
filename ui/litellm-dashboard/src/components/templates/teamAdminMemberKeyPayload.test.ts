@@ -78,6 +78,31 @@ describe("teamAdminMemberKeyPayload", () => {
     expect(result).toEqual({ kind: "ok", payload: { key: "sk-1", budget_limits: windows } });
   });
 
+  it("keeps budget notice settings when present", () => {
+    const result = teamAdminMemberKeyPayload(
+      {
+        key: "sk-1",
+        budget_notice_thresholds: [
+          { amount: 100, content: "请关注余额" },
+          { amount: 300, content: "请及时充值" },
+        ],
+        inherit_team_budget_notice: false,
+      },
+      ["budget_notice_thresholds", "inherit_team_budget_notice"],
+    );
+    expect(result).toEqual({
+      kind: "ok",
+      payload: {
+        key: "sk-1",
+        budget_notice_thresholds: [
+          { amount: 100, content: "请关注余额" },
+          { amount: 300, content: "请及时充值" },
+        ],
+        inherit_team_budget_notice: false,
+      },
+    });
+  });
+
   it("is blocked when a dirty field is not a budget field, naming it", () => {
     const result = teamAdminMemberKeyPayload({ key: "sk-1", key_alias: "renamed" }, ["key_alias", "max_budget"]);
     expect(result).toEqual({ kind: "blocked", fields: ["key_alias"] });
@@ -90,7 +115,14 @@ describe("teamAdminMemberKeyPayload", () => {
 
   it("covers exactly the backend budget field set", () => {
     expect([...KEY_BUDGET_FIELDS].sort()).toEqual(
-      ["budget_duration", "budget_limits", "max_budget", "soft_budget"].sort(),
+      [
+        "budget_duration",
+        "budget_limits",
+        "budget_notice_thresholds",
+        "inherit_team_budget_notice",
+        "max_budget",
+        "soft_budget",
+      ].sort(),
     );
   });
 });

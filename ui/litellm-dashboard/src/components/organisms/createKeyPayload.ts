@@ -2,6 +2,10 @@ import { mapDisplayToInternalNames } from "../callback_info_helpers";
 import { NEVER_RESETS_BUDGET_DURATION } from "../common_components/budget_duration_dropdown";
 import type { RouterSettingsAccordionValue } from "../common_components/RouterSettingsAccordion";
 import type { BudgetWindowEntry } from "../key_team_helpers/BudgetWindowsEditor";
+import {
+  budgetNoticeRowsToThresholds,
+  type BudgetNoticeThresholdRow,
+} from "../key_team_helpers/budgetNoticeThresholds";
 import type { ModelMaxBudget } from "../key_team_helpers/ModelMaxBudgetEditor";
 import { tagRowsToLimits, type TagRateLimitEntry } from "../key_team_helpers/TagRateLimitEditor";
 
@@ -27,6 +31,8 @@ export interface KeyCreateInput {
   readonly modelAliases: Record<string, string>;
   readonly routerSettings: RouterSettingsAccordionValue | null;
   readonly budgetLimits: BudgetWindowEntry[];
+  readonly budgetNoticeThresholds?: readonly BudgetNoticeThresholdRow[];
+  readonly inheritTeamBudgetNotice?: boolean;
   readonly tagRateLimits: TagRateLimitEntry[];
   readonly budgetFallbacks: Record<string, string[]>;
   readonly modelMaxBudget: ModelMaxBudget;
@@ -213,6 +219,12 @@ export const buildKeyCreatePayload = (input: KeyCreateInput): KeyPayloadResult =
       ...(Object.keys(input.modelAliases).length > 0 && { aliases: JSON.stringify(input.modelAliases) }),
       ...(configuredRouterSettings && { router_settings: configuredRouterSettings }),
       ...(validWindows.length > 0 && { budget_limits: validWindows }),
+      ...(input.budgetNoticeThresholds !== undefined && {
+        budget_notice_thresholds: budgetNoticeRowsToThresholds(input.budgetNoticeThresholds),
+      }),
+      ...(input.inheritTeamBudgetNotice !== undefined && {
+        inherit_team_budget_notice: input.inheritTeamBudgetNotice,
+      }),
       ...(Object.keys(tag_rpm_limit).length > 0 && { tag_rpm_limit }),
       ...(Object.keys(input.budgetFallbacks).length > 0 && { budget_fallbacks: input.budgetFallbacks }),
       ...(Object.keys(input.modelMaxBudget).length > 0 && { model_max_budget: input.modelMaxBudget }),

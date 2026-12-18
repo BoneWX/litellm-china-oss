@@ -605,3 +605,36 @@ describe("model_max_budget", () => {
     expect(payloadOf(build({}))).not.toHaveProperty("model_max_budget");
   });
 });
+
+describe("budget notice thresholds", () => {
+  it("submits normalized thresholds and inheritance as top-level request fields", () => {
+    const payload = payloadOf(
+      build(
+        {},
+        {
+          budgetNoticeThresholds: [
+            { amount: 300, content: " 请及时充值 " },
+            { amount: null, content: "" },
+            { amount: 100, content: "旧内容" },
+            { amount: 100, content: "请关注余额" },
+            { amount: -1, content: "ignored" },
+          ],
+          inheritTeamBudgetNotice: false,
+        },
+      ),
+    );
+    expect(payload.budget_notice_thresholds).toEqual([
+      { amount: 100, content: "请关注余额" },
+      { amount: 300, content: "请及时充值" },
+    ]);
+    expect(payload.inherit_team_budget_notice).toBe(false);
+    expect(JSON.parse(payload.metadata as string)).not.toHaveProperty("budget_notice_thresholds");
+    expect(JSON.parse(payload.metadata as string)).not.toHaveProperty("inherit_team_budget_notice");
+  });
+
+  it("sends an empty thresholds list so the backend can clear saved thresholds", () => {
+    const payload = payloadOf(build({}, { budgetNoticeThresholds: [], inheritTeamBudgetNotice: true }));
+    expect(payload.budget_notice_thresholds).toEqual([]);
+    expect(payload.inherit_team_budget_notice).toBe(true);
+  });
+});

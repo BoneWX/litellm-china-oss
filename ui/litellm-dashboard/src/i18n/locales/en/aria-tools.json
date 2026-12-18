@@ -1,0 +1,175 @@
+{
+  "ariaTools": {
+    "trigger": "Tools",
+    "openLabel": "View Aria tools",
+    "title": "Aria tools",
+    "description": "Tools available to this administrator. Custom tools maintained in this repository: {{count}}.",
+    "listLabel": "Available Aria tools",
+    "helpLabel": "View help for {{tool}}",
+    "origins": {
+      "custom": "Custom",
+      "builtin": "Built-in"
+    },
+    "modes": {
+      "read": "Read-only",
+      "write": "Needs approval",
+      "delete": "Delete with approval"
+    },
+    "groups": {
+      "usage": "Usage",
+      "virtualKeys": "Virtual keys",
+      "teams": "Teams",
+      "users": "Users",
+      "budgets": "Budgets",
+      "spending": "Spending",
+      "requestLogs": "Request logs",
+      "costAnalysis": "Cost analysis"
+    },
+    "tools": {
+      "render_usage_chart": {
+        "description": "Render a chart from a usage lookup already completed in the current turn.",
+        "help": "Builds a chart from a usage lookup already completed in the current turn. Use the lookup's source_id. Chart types cover spend, model and provider costs, requests, tokens, and token composition. A later chart replaces the previous chart in the same answer."
+      },
+      "get_usage_data": {
+        "description": "View dated usage totals, daily trends and top models, providers and keys.",
+        "help": "Reads dated usage within the current account's permission scope, including total spend, requests, token counts, daily trends, and the top models, providers, and keys. Cache token counts are reported separately and are not added to total tokens."
+      },
+      "get_team_usage_data": {
+        "description": "View dated usage across teams, including model and provider breakdowns.",
+        "help": "Reads dated usage for one or more teams, with model and provider breakdowns. Administrators can omit team filters to view all teams or pass team_ids to narrow the result. No configuration is changed."
+      },
+      "get_tag_usage_data": {
+        "description": "View dated usage grouped by request tags.",
+        "help": "Reads dated usage grouped by request tag, including model and provider breakdowns. Administrators can omit tags to view all tags or filter by tag values. No configuration is changed."
+      },
+      "keys_list": {
+        "description": "List virtual keys with pagination, search and team or user filters.",
+        "help": "Lists virtual keys with pagination, keyword search, and optional team or user filters. Use the returned identifiers and policy details to choose a key for follow-up queries. This tool does not change any key."
+      },
+      "key_info": {
+        "description": "View one virtual key and its policy.",
+        "help": "Reads one virtual key by its key hash and returns its ownership, model access, budget, rate limits, and current status. It never needs a plaintext key and makes no changes."
+      },
+      "key_create": {
+        "description": "Create a virtual key after administrator review.",
+        "help": "Creates a new virtual key with optional alias, owner or team, allowed models, budget, expiration, and RPM or TPM limits. The administrator must review and confirm the request. The generated key is shown only for this result."
+      },
+      "key_update": {
+        "description": "Update a virtual key after administrator review.",
+        "help": "Changes an existing virtual key's alias, ownership, model access, budget, expiration, or rate limits. Omitted or null fields remain unchanged, and nothing is submitted until the administrator confirms."
+      },
+      "key_detach_from_team": {
+        "description": "Remove a key from its team without deleting the key.",
+        "help": "Clears a virtual key's team association while keeping the key and its other settings active. This team membership change requires administrator confirmation."
+      },
+      "key_delete": {
+        "description": "Delete virtual keys after administrator review.",
+        "help": "Permanently deletes one to twenty virtual keys by hash. The credentials stop working after deletion. This destructive change requires administrator confirmation and cannot be undone by the tool."
+      },
+      "key_block": {
+        "description": "Block a virtual key after administrator review.",
+        "help": "Blocks a virtual key from making inference requests while preserving its configuration. The change takes effect only after administrator confirmation and can later be reversed with key_unblock."
+      },
+      "key_unblock": {
+        "description": "Unblock a virtual key after administrator review.",
+        "help": "Removes the blocked state from a virtual key so it can be used again with its existing settings. The change requires administrator confirmation."
+      },
+      "teams_list": {
+        "description": "List teams with pagination, search and organization filtering.",
+        "help": "Lists teams with pagination, keyword search, and optional organization filtering. Results provide team identifiers and policy summaries for follow-up queries without changing configuration."
+      },
+      "team_info": {
+        "description": "View a team, its policy and its members.",
+        "help": "Reads a team's metadata, model access, budget, rate limits, and members. It is read-only and does not alter membership or team policy."
+      },
+      "team_create": {
+        "description": "Create a team after administrator review.",
+        "help": "Creates a team with optional alias, organization, allowed models, budget, duration, and rate limits. The administrator must review and confirm before the team is created."
+      },
+      "team_update": {
+        "description": "Update a team after administrator review.",
+        "help": "Updates an existing team's alias, organization, models, budget, duration, or rate limits. Null fields stay unchanged, and the administrator confirms before submission."
+      },
+      "team_delete": {
+        "description": "Delete teams after administrator review.",
+        "help": "Permanently deletes one to twenty teams by identifier. This destructive change requires administrator confirmation and cannot be reversed by the tool."
+      },
+      "team_member_add": {
+        "description": "Add a member to a team after administrator review.",
+        "help": "Adds a user to a team with a team role and optional per-team budget or budget duration. The administrator must confirm the membership change."
+      },
+      "team_member_update": {
+        "description": "Update a team member after administrator review.",
+        "help": "Changes a team member's role, per-team budget, duration, or rate limits. Omitted fields stay unchanged, and the administrator confirms the update."
+      },
+      "team_member_delete": {
+        "description": "Remove a team member after administrator review.",
+        "help": "Removes a user from a team without deleting the user account or virtual keys. The membership change requires administrator confirmation."
+      },
+      "users_list": {
+        "description": "List users with pagination and search.",
+        "help": "Lists users with pagination and keyword search, returning identifiers and policy summaries for follow-up queries. No user data is modified."
+      },
+      "user_info": {
+        "description": "View a user and their policy.",
+        "help": "Reads one user's profile, role, allowed models, budget, and rate-limit policy. The tool is read-only."
+      },
+      "user_create": {
+        "description": "Create a user without a key after administrator review.",
+        "help": "Creates a user account without automatically issuing a virtual key. Role, model access, budget, and rate limits can be set. Administrator confirmation is required."
+      },
+      "user_update": {
+        "description": "Update a user after administrator review.",
+        "help": "Updates a user's role, alias, email, model access, budget, or rate limits. Omitted fields stay unchanged, and administrator confirmation is required."
+      },
+      "user_delete": {
+        "description": "Delete users after administrator review.",
+        "help": "Permanently deletes one to twenty user accounts by identifier. This destructive change requires administrator confirmation and cannot be reversed by the tool."
+      },
+      "budgets_list": {
+        "description": "List budgets with pagination and search.",
+        "help": "Lists budgets with pagination and keyword search. Results expose budget identifiers and limits for follow-up lookups without changing configuration."
+      },
+      "budget_info": {
+        "description": "View one or more budgets.",
+        "help": "Reads one or more budgets by identifier, including their maximum spend, duration, and rate-limit settings. The tool makes no changes."
+      },
+      "budget_create": {
+        "description": "Create a budget after administrator review.",
+        "help": "Creates a budget with an optional identifier plus maximum spend, duration, RPM, and TPM limits. Administrator confirmation is required before creation."
+      },
+      "budget_update": {
+        "description": "Update a budget after administrator review.",
+        "help": "Updates an existing budget's maximum spend, duration, RPM, or TPM limits. Omitted fields stay unchanged, and the administrator confirms before submission."
+      },
+      "budget_delete": {
+        "description": "Delete a budget after administrator review.",
+        "help": "Permanently deletes a budget by identifier. This destructive change requires administrator confirmation and cannot be reversed by the tool."
+      },
+      "spend_report": {
+        "description": "View enterprise spend grouped by team, customer or API key.",
+        "help": "Reads enterprise spend for a date range grouped by team, customer, or API key, with optional filters for the chosen grouping. This tool requires an Enterprise license and is not advertised on a standard deployment."
+      },
+      "team_spend_report": {
+        "description": "View enterprise spend for a team by model and key.",
+        "help": "Reads one team's dated spend broken down by model and API key. This tool requires an Enterprise license and is not advertised on a standard deployment."
+      },
+      "key_spend_report": {
+        "description": "View enterprise spend for a key by model.",
+        "help": "Reads one API key's dated spend broken down by model. Provide the key hash rather than a plaintext key. This tool requires an Enterprise license and is not advertised on a standard deployment."
+      },
+      "request_logs": {
+        "description": "List request cost, tokens, timing, status and cache metadata without prompts or responses.",
+        "help": "Lists request cost, token, timing, status, and cache metadata for a date range. Filters cover user, team, model, request ID, and success or failure. Prompts and responses are always excluded."
+      },
+      "analyze_user_spend_anomalies": {
+        "description": "Analyze one user's spending against the preceding period using aggregates and bounded request metadata.",
+        "help": "Compares one user's current period with the immediately preceding period of equal length using usage aggregates and bounded request metadata. It highlights spend growth, context size, input/output mix, cache reuse, failures, spend concentration, and provider routing. Signals are leads for review, not proof of misuse, and prompts or responses are not read."
+      },
+      "get_session_cost_summary": {
+        "description": "Rank costly sessions or inspect one session's token, cache, model, status and cost pattern.",
+        "help": "Ranks a user's most expensive sessions in a date range, or inspects one exact session_id. Detail summaries cover request count, spend, input and output tokens, cache reuse, failures, model or provider switching, and a bounded request timeline, always excluding prompts and responses."
+      }
+    }
+  }
+}

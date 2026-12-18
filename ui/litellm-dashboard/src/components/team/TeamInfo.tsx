@@ -138,6 +138,17 @@ import { customBudgetMemberUserIds, shouldPromptMemberBudgetReset } from "./memb
 import { useMemberBudgetReset } from "./useMemberBudgetReset";
 import { fetchClient } from "@/lib/http/api";
 import { BudgetPeriodTooltip } from "@/components/shared/BudgetPeriodTooltip";
+import {
+  BudgetNoticeThresholdsEditor,
+  BudgetNoticeThresholdsList,
+} from "../key_team_helpers/BudgetNoticeThresholdsEditor";
+import {
+  budgetNoticeThresholdsToRows,
+  type BudgetNoticeThresholdRow,
+  readBudgetNoticeThresholds,
+  TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
+  withTeamBudgetNoticeMetadata,
+} from "../key_team_helpers/budgetNoticeThresholds";
 
 const UI_MANAGED_METADATA_KEYS: ReadonlySet<string> = new Set([
   "logging",
@@ -153,6 +164,7 @@ const UI_MANAGED_METADATA_KEYS: ReadonlySet<string> = new Set([
   "opted_out_global_guardrails",
   "disable_global_guardrails",
   "require_trace_id",
+  TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
 ]);
 
 const TEAM_MODEL_BADGE_TONES: Record<TeamModelBadgeKind, StatusTone> = {
@@ -640,6 +652,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
     remove: removeMemberBudgetAlertRow,
   } = useFieldArray({ control: form.control, name: "team_member_max_budget_alert_emails" });
   const [teamMemberSettingsOpen, setTeamMemberSettingsOpen] = useState(false);
+  const [teamBudgetNoticeThresholds, setTeamBudgetNoticeThresholds] = useState<BudgetNoticeThresholdRow[]>([]);
   const [searchToolSettingsOpen, setSearchToolSettingsOpen] = useState(false);
   const [isEditMemberModalVisible, setIsEditMemberModalVisible] = useState(false);
   const [selectedEditMember, setSelectedEditMember] = useState<Member | null>(null);
@@ -710,6 +723,11 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
 
   const startEditing = () => {
     form.reset(teamFormValues());
+    setTeamBudgetNoticeThresholds(
+      budgetNoticeThresholdsToRows(
+        readBudgetNoticeThresholds(teamData?.team_info.metadata, TEAM_BUDGET_NOTICE_THRESHOLDS_KEY),
+      ),
+    );
     setTeamModelMaxBudget((teamData?.team_info?.model_max_budget ?? {}) as ModelMaxBudget);
     setTeamMemberModelMaxBudget(
       (teamData?.team_info?.team_member_budget_table?.model_max_budget ?? {}) as ModelMaxBudget,
@@ -1085,6 +1103,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
         canEditAsProxyAdmin && values.require_trace_id !== (info.metadata?.require_trace_id === true)
           ? { require_trace_id: values.require_trace_id === true }
           : storedRequireTraceIdMetadata;
+      const metadataWithBudgetNotice = withTeamBudgetNoticeMetadata(parsedMetadata, teamBudgetNoticeThresholds);
 
       const updateData: any = {
         team_id: teamId,
@@ -1099,7 +1118,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
         soft_budget: numberOrNull(values.soft_budget),
         budget_duration: values.budget_duration ?? null,
         metadata: {
-          ...parsedMetadata,
+          ...metadataWithBudgetNotice,
           ...passthroughRoutesMetadata,
           guardrails: (values.guardrails || []).filter((n: string) => !globalGuardrailNames.has(n)),
           opted_out_global_guardrails: optedOutGlobalGuardrails,
@@ -1802,6 +1821,18 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
                             />
                           )}
                         </FormField>
+                        <Field>
+                          <FieldLabel>
+                            {labelWithHint(
+                              t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeThresholds"),
+                              t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeThresholdsHint"),
+                            )}
+                          </FieldLabel>
+                          <BudgetNoticeThresholdsEditor
+                            value={teamBudgetNoticeThresholds}
+                            onChange={setTeamBudgetNoticeThresholds}
+                          />
+                        </Field>
                         <ModelMaxBudgetField
                           label={t("teams.teamInfo.editForm.teamMemberSettings.defaultPerModelBudget")}
                           premiumUser={premiumUser}
@@ -2573,6 +2604,12 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
                 <div>
                   {t("teams.teamInfo.settingsView.teamMemberSettings.budgetDuration")}
                   {info.team_member_budget_table?.budget_duration || t("teams.teamInfo.settingsView.noLimit")}
+                </div>
+                <div>
+                  {t("teams.teamInfo.settingsView.teamMemberSettings.keyBudgetNoticeThresholds")}
+                  <BudgetNoticeThresholdsList
+                    thresholds={readBudgetNoticeThresholds(info.metadata, TEAM_BUDGET_NOTICE_THRESHOLDS_KEY)}
+                  />
                 </div>
                 {modelMaxBudgetToEntries(
                   info.team_member_budget_table?.model_max_budget as ModelMaxBudget | null | undefined,

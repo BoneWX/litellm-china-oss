@@ -27836,6 +27836,16 @@ export interface components {
              */
             tpm_limit?: number | null;
         };
+        /** BudgetNoticeThreshold */
+        BudgetNoticeThreshold: {
+            /** Amount */
+            amount: number;
+            /**
+             * Content
+             * @default
+             */
+            content: string;
+        };
         /** BudgetRequest */
         BudgetRequest: {
             /** Budgets */
@@ -29385,8 +29395,6 @@ export interface components {
             created_at: string;
             /** Finding Id */
             finding_id: string;
-            /** Evidence */
-            evidence?: Record<string, unknown> | null;
             /** Guardrail Name */
             guardrail_name: string;
             /** Location */
@@ -32919,6 +32927,8 @@ export interface components {
             budget_id?: string | null;
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
+            /** Budget Notice Thresholds */
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -32946,6 +32956,8 @@ export interface components {
             enforced_params?: string[] | null;
             /** Guardrails */
             guardrails?: string[] | null;
+            /** Inherit Team Budget Notice */
+            inherit_team_budget_notice?: boolean | null;
             /** Key */
             key?: string | null;
             /** Key Alias */
@@ -33083,6 +33095,8 @@ export interface components {
             budget_id?: string | null;
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
+            /** Budget Notice Thresholds */
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -33116,6 +33130,8 @@ export interface components {
             expires?: string | null;
             /** Guardrails */
             guardrails?: string[] | null;
+            /** Inherit Team Budget Notice */
+            inherit_team_budget_notice?: boolean | null;
             /** Key */
             key: string;
             /** Key Alias */
@@ -38864,6 +38880,8 @@ export interface components {
             budget_id?: string | null;
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
+            /** Budget Notice Thresholds */
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -38897,6 +38915,8 @@ export interface components {
             expires?: string | null;
             /** Guardrails */
             guardrails?: string[] | null;
+            /** Inherit Team Budget Notice */
+            inherit_team_budget_notice?: boolean | null;
             /** Key */
             key: string;
             /** Key Alias */
@@ -41576,6 +41596,8 @@ export interface components {
             budget_id?: string | null;
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
+            /** Budget Notice Thresholds */
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -41605,6 +41627,8 @@ export interface components {
             grace_period?: string | null;
             /** Guardrails */
             guardrails?: string[] | null;
+            /** Inherit Team Budget Notice */
+            inherit_team_budget_notice?: boolean | null;
             /** Key */
             key?: string | null;
             /** Key Alias */
@@ -47424,6 +47448,8 @@ export interface components {
             budget_id?: string | null;
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
+            /** Budget Notice Thresholds */
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -47451,6 +47477,8 @@ export interface components {
             enforced_params?: string[] | null;
             /** Guardrails */
             guardrails?: string[] | null;
+            /** Inherit Team Budget Notice */
+            inherit_team_budget_notice?: boolean | null;
             /** Key */
             key?: string | null;
             /** Key Alias */
@@ -71291,6 +71319,14 @@ export interface operations {
             query: {
                 /** @description Get all spend logs for a particular session */
                 session_id: string;
+                /** @description Filter session logs by user_id */
+                user_id?: string | null;
+                /** @description Inclusive UTC start date (YYYY-MM-DD) */
+                start_date?: string | null;
+                /** @description Inclusive UTC end date (YYYY-MM-DD) */
+                end_date?: string | null;
+                /** @description Include full-window session aggregates alongside the paginated metadata rows */
+                include_summary?: boolean;
                 /** @description Page number for pagination */
                 page?: number;
                 /** @description Number of items per page */
@@ -71377,6 +71413,10 @@ export interface operations {
                 exclude_internal_health_checks?: boolean;
                 /** @description Paginate over sessions instead of raw logs: one representative row per session, total counts sessions */
                 group_by_session?: boolean;
+                /** @description Aggregate enriched session totals within the current filters. Honored when group_by_session=true */
+                scope_session_totals?: boolean;
+                /** @description Exclude rows without a real session_id. Honored when group_by_session=true */
+                require_session_id?: boolean;
                 /** @description Keyset cursor '<last_activity>|<api_key>|<session_key>' from a previous group_by_session page. UI route only, honored when sorting by startTime */
                 session_cursor?: string | null;
                 /** @description Match a log whose request_id, litellm_call_id, api_key (hash), team_id, user, end_user, session_id, or model_id equals this value. request_id matches across all time; the other columns match inside start_date/end_date, which stay required */
@@ -71499,6 +71539,10 @@ export interface operations {
                 exclude_internal_health_checks?: boolean;
                 /** @description Paginate over sessions instead of raw logs: one representative row per session, total counts sessions */
                 group_by_session?: boolean;
+                /** @description Aggregate enriched session totals within the current filters. Honored when group_by_session=true */
+                scope_session_totals?: boolean;
+                /** @description Exclude rows without a real session_id. Honored when group_by_session=true */
+                require_session_id?: boolean;
                 /** @description Keyset cursor '<last_activity>|<api_key>|<session_key>' from a previous group_by_session page. UI route only, honored when sorting by startTime */
                 session_cursor?: string | null;
                 /** @description Match a log whose request_id, litellm_call_id, api_key (hash), team_id, user, end_user, session_id, or model_id equals this value. request_id matches across all time; the other columns match inside start_date/end_date, which stay required */

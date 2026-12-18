@@ -111,9 +111,11 @@ def test_cors_exposes_cache_key_header_to_browser_js():
     from fastapi.middleware.cors import CORSMiddleware
 
     from litellm.constants import LITELLM_UI_ALLOW_HEADERS
+    from litellm.types.proxy.budget_notice import BUDGET_NOTICE_RESPONSE_HEADERS
 
     cors_middleware = next(m for m in app.user_middleware if m.cls is CORSMiddleware)
     assert set(LITELLM_UI_ALLOW_HEADERS) <= set(cors_middleware.kwargs["expose_headers"])
+    assert set(BUDGET_NOTICE_RESPONSE_HEADERS) <= set(cors_middleware.kwargs["expose_headers"])
     assert "x-litellm-cache-key" in cors_middleware.kwargs["expose_headers"]
 
 

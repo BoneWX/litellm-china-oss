@@ -1,7 +1,14 @@
 import { Member } from "@/components/networking";
 import { isProxyAdminRole, isUserTeamAdminForSingleTeam } from "@/utils/roles";
 
-export const KEY_BUDGET_FIELDS = ["max_budget", "soft_budget", "budget_duration", "budget_limits"] as const;
+export const KEY_BUDGET_FIELDS = [
+  "max_budget",
+  "soft_budget",
+  "budget_duration",
+  "budget_limits",
+  "budget_notice_thresholds",
+  "inherit_team_budget_notice",
+] as const;
 
 export const isTeamAdminEditingMemberKey = (args: {
   userRole: string;

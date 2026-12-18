@@ -79,6 +79,10 @@ from litellm.types.proxy.auth.special_headers import (
 from litellm.types.proxy.auth.user_api_key_auth import (
     is_jwt as is_jwt,  # noqa: PLC0414  # public re-export
 )
+from litellm.types.proxy.budget_notice import (
+    TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
+    normalize_budget_notice_thresholds,
+)
 from litellm.types.proxy.carried_budget_state import (
     OrgBudgetSnapshot as OrgBudgetSnapshot,  # noqa: PLC0414  # public re-export
 )
@@ -1882,6 +1886,19 @@ RouterSettingsDict = Annotated[
 ]
 
 
+def _normalize_team_budget_notice_metadata(metadata: dict | None) -> dict | None:
+    if metadata is None or TEAM_BUDGET_NOTICE_THRESHOLDS_KEY not in metadata:
+        return metadata
+    raw_thresholds: Final = metadata[TEAM_BUDGET_NOTICE_THRESHOLDS_KEY]
+    if raw_thresholds is None:
+        return metadata
+    thresholds: Final = normalize_budget_notice_thresholds(raw_thresholds)
+    return {
+        **metadata,
+        TEAM_BUDGET_NOTICE_THRESHOLDS_KEY: [threshold.model_dump(mode="json") for threshold in thresholds],
+    }
+
+
 class NewTeamRequest(TeamBase):
     tpm_limit: int | None = Field(default=None, ge=0)
     rpm_limit: int | None = Field(default=None, ge=0)
@@ -1927,6 +1944,11 @@ class NewTeamRequest(TeamBase):
     enforced_file_expires_after: dict | None = None
 
     model_config = ConfigDict(protected_namespaces=())
+
+    @field_validator("metadata", mode="after")
+    @classmethod
+    def normalize_budget_notice_metadata(cls, metadata: dict | None) -> dict | None:
+        return _normalize_team_budget_notice_metadata(metadata)
 
     @field_validator("team_id", mode="before")
     @classmethod
@@ -2008,6 +2030,11 @@ class UpdateTeamRequest(LiteLLMPydanticObjectBase):
             "(e.g. {'gpt-4o': {'max_budget': 10, 'budget_duration': '1d'}})"
         ),
     )
+
+    @field_validator("metadata", mode="after")
+    @classmethod
+    def normalize_budget_notice_metadata(cls, metadata: dict | None) -> dict | None:
+        return _normalize_team_budget_notice_metadata(metadata)
 
 
 class PatchTeamRequest(UpdateTeamRequest):
@@ -4681,6 +4708,8 @@ LiteLLM_ManagementEndpoint_MetadataFields: Final = [
     "enforced_batch_output_expires_after",
     "enforced_file_expires_after",
     "throttle_on_budget_exceeded",
+    "budget_notice_thresholds",
+    "inherit_team_budget_notice",
     "enable_prompt_caching",
     "end_user_budget_id",
     "require_trace_id",

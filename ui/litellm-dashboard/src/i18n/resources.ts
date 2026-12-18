@@ -1,4 +1,5 @@
 import apiKeysEn from "./locales/en/api-keys.json";
+import ariaToolsEn from "./locales/en/aria-tools.json";
 import authEn from "./locales/en/auth.json";
 import codeAuditEn from "./locales/en/code-audit.json";
 import chatEn from "./locales/en/chat.json";
@@ -17,6 +18,7 @@ import baseEn from "./locales/en.json";
 import agentsZhCN from "./locales/zh-CN/agents.json";
 import accessGroupsZhCN from "./locales/zh-CN/access-groups.json";
 import apiKeysZhCN from "./locales/zh-CN/api-keys.json";
+import ariaToolsZhCN from "./locales/zh-CN/aria-tools.json";
 import adminPanelZhCN from "./locales/zh-CN/admin-panel.json";
 import authZhCN from "./locales/zh-CN/auth.json";
 import codeAuditZhCN from "./locales/zh-CN/code-audit.json";
@@ -59,6 +61,7 @@ export type SupportedLanguage = (typeof supportedLanguages)[number];
 export const enResources = {
   ...baseEn,
   ...apiKeysEn,
+  ...ariaToolsEn,
   ...authEn,
   ...codeAuditEn,
   ...chatEn,
@@ -80,6 +83,7 @@ export const zhCNResources = {
   ...agentsZhCN,
   ...accessGroupsZhCN,
   ...apiKeysZhCN,
+  ...ariaToolsZhCN,
   ...authZhCN,
   ...codeAuditZhCN,
   ...budgetScheduleZhCN,

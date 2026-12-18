@@ -94,6 +94,7 @@ from litellm.proxy.auth.auth_checks import (  # noqa: F401  # legacy module expo
     route_skips_budget_checks,
     stamp_matched_model_access_groups,
     team_member_max_budget_alert_check,
+    virtual_key_budget_notice_check,
     virtual_key_max_budget_alert_check,
     virtual_key_max_budget_check,
     virtual_key_soft_budget_check,
@@ -3978,6 +3979,19 @@ async def run_centralized_common_checks(
                     proxy_logging_obj=proxy_logging_obj,
                     user_obj=user_object,
                 )
+
+        if (
+            not skip_budget_checks
+            and RouteChecks.is_llm_api_route(route=route)
+            and not user_api_key_auth_obj.budget_notice_resolved
+        ):
+            if team_object is not None:
+                user_api_key_auth_obj.team_metadata = team_object.metadata
+            await virtual_key_budget_notice_check(
+                valid_token=user_api_key_auth_obj,
+                route=route,
+                spend=user_api_key_auth_obj.budget_check_spend,
+            )
 
         await _reserve_budget_after_common_checks(
             user_api_key_auth_obj=user_api_key_auth_obj,
