@@ -82,7 +82,10 @@ describe("teamAdminMemberKeyPayload", () => {
     const result = teamAdminMemberKeyPayload(
       {
         key: "sk-1",
-        budget_notice_thresholds: [100, 300],
+        budget_notice_thresholds: [
+          { amount: 100, content: "请关注余额" },
+          { amount: 300, content: "请及时充值" },
+        ],
         inherit_team_budget_notice: false,
       },
       ["budget_notice_thresholds", "inherit_team_budget_notice"],
@@ -91,7 +94,10 @@ describe("teamAdminMemberKeyPayload", () => {
       kind: "ok",
       payload: {
         key: "sk-1",
-        budget_notice_thresholds: [100, 300],
+        budget_notice_thresholds: [
+          { amount: 100, content: "请关注余额" },
+          { amount: 300, content: "请及时充值" },
+        ],
         inherit_team_budget_notice: false,
       },
     });

@@ -5,14 +5,14 @@ import { Info } from "lucide-react";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { BudgetNoticeThresholdsEditor, BudgetNoticeThresholdsList } from "./BudgetNoticeThresholdsEditor";
-import type { BudgetNoticeThresholdRow } from "./budgetNoticeThresholds";
+import type { BudgetNoticeThreshold, BudgetNoticeThresholdRow } from "./budgetNoticeThresholds";
 
 interface KeyBudgetNoticeFieldProps {
   readonly className?: string;
   readonly hasTeam: boolean;
   readonly inheritTeamDefault: boolean;
   readonly onInheritTeamDefaultChange: (value: boolean) => void;
-  readonly teamThresholds: readonly number[];
+  readonly teamThresholds: readonly BudgetNoticeThreshold[];
   readonly customThresholds: readonly BudgetNoticeThresholdRow[];
   readonly onCustomThresholdsChange: (value: BudgetNoticeThresholdRow[]) => void;
 }

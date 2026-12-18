@@ -107,7 +107,7 @@
     },
     "budgetNotice": {
       "title": "使用金额响应提醒（CNY）",
-      "hint": "达到档位后仍允许调用，下一次成功响应会返回命中的金额，供调用方应用展示提示。",
+      "hint": "达到档位后仍允许调用，下一次成功响应会返回命中的金额、固定事件码 notice 和管理员填写的补充内容。",
       "inheritLabel": "继承团队默认提醒",
       "inheritHint": "开启后仅使用团队默认档位。关闭后可为该 Key 单独配置档位。",
       "teamDefaults": "团队默认档位",
@@ -120,13 +120,23 @@
       "sourceNone": "未启用",
       "thresholdsLabel": "提醒档位",
       "notEnabled": "未启用",
-      "listSeparator": "、",
+      "amountLabel": "金额",
       "amountPlaceholder": "金额",
       "amountAriaLabel": "提醒档位 {{index}}",
+      "eventCodeLabel": "事件码",
+      "eventCodeAriaLabel": "提醒事件码 {{index}}",
+      "contentLabel": "补充提示内容",
+      "contentPlaceholder": "请及时充值或联系管理员",
+      "contentAriaLabel": "补充提示内容 {{index}}",
+      "previewLabel": "最终提示预览：",
+      "previewIncomplete": "填写金额后显示最终提示",
+      "previewPrefix": "当前 Key 已达到 ￥{{threshold}} 金额档位",
+      "previewWithContent": "当前 Key 已达到 ￥{{threshold}} 金额档位，{{content}}",
       "addThreshold": "添加档位",
       "removeThreshold": "移除档位 {{index}}",
       "limitHint": "最多可配置 {{count}} 个档位",
-      "limitReached": "已达到 {{count}} 个档位的上限"
+      "limitReached": "已达到 {{count}} 个档位的上限",
+      "contentLimitHint": "最多 {{count}} 个字符，不支持换行"
     }
   }
 }

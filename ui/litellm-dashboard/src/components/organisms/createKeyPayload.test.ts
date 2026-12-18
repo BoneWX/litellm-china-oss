@@ -612,12 +612,21 @@ describe("budget notice thresholds", () => {
       build(
         {},
         {
-          budgetNoticeThresholds: [300, null, 100, 100, -1],
+          budgetNoticeThresholds: [
+            { amount: 300, content: " 请及时充值 " },
+            { amount: null, content: "" },
+            { amount: 100, content: "旧内容" },
+            { amount: 100, content: "请关注余额" },
+            { amount: -1, content: "ignored" },
+          ],
           inheritTeamBudgetNotice: false,
         },
       ),
     );
-    expect(payload.budget_notice_thresholds).toEqual([100, 300]);
+    expect(payload.budget_notice_thresholds).toEqual([
+      { amount: 100, content: "请关注余额" },
+      { amount: 300, content: "请及时充值" },
+    ]);
     expect(payload.inherit_team_budget_notice).toBe(false);
     expect(JSON.parse(payload.metadata as string)).not.toHaveProperty("budget_notice_thresholds");
     expect(JSON.parse(payload.metadata as string)).not.toHaveProperty("inherit_team_budget_notice");

@@ -28,10 +28,16 @@ def _prepare_metadata_fields(
 
 
 def test_generate_key_folds_budget_notice_fields_into_metadata() -> None:
-    request: Final = GenerateKeyRequest(
-        metadata={"preserved": True},
-        budget_notice_thresholds=[300, 100, 100],
-        inherit_team_budget_notice=False,
+    request: Final = GenerateKeyRequest.model_validate(
+        {
+            "metadata": {"preserved": True},
+            "budget_notice_thresholds": [
+                300,
+                {"amount": 100, "content": " 请关注余额 "},
+                {"amount": 300, "content": "请及时充值"},
+            ],
+            "inherit_team_budget_notice": False,
+        }
     )
 
     effective_key = _effective_key_for_generate(
@@ -42,17 +48,26 @@ def test_generate_key_folds_budget_notice_fields_into_metadata() -> None:
     effective_metadata: Final[object] = effective_key.metadata  # pyright: ignore[reportUnknownMemberType,reportUnknownVariableType]  # legacy untyped metadata field
     assert _OBJECT_DICT.validate_python(effective_metadata) == {
         "preserved": True,
-        "budget_notice_thresholds": [100.0, 300.0],
+        "budget_notice_thresholds": [
+            {"amount": 100.0, "content": "请关注余额"},
+            {"amount": 300.0, "content": "请及时充值"},
+        ],
         "inherit_team_budget_notice": False,
     }
     assert request.metadata == {"preserved": True}
 
 
 def test_update_key_managed_fields_override_metadata_input() -> None:
-    request: Final = UpdateKeyRequest(
-        key="sk-test",
-        budget_notice_thresholds=[300, 100, 100],
-        inherit_team_budget_notice=False,
+    request: Final = UpdateKeyRequest.model_validate(
+        {
+            "key": "sk-test",
+            "budget_notice_thresholds": [
+                300,
+                {"amount": 100, "content": "请关注余额"},
+                {"amount": 300, "content": "请及时充值"},
+            ],
+            "inherit_team_budget_notice": False,
+        }
     )
 
     prepared: Final = _prepare_metadata_fields(
@@ -67,7 +82,10 @@ def test_update_key_managed_fields_override_metadata_input() -> None:
 
     assert _OBJECT_DICT.validate_python(prepared) == {
         "metadata": {
-            "budget_notice_thresholds": [100.0, 300.0],
+            "budget_notice_thresholds": [
+                {"amount": 100.0, "content": "请关注余额"},
+                {"amount": 300.0, "content": "请及时充值"},
+            ],
             "inherit_team_budget_notice": False,
             "other": "new",
         }
@@ -77,7 +95,10 @@ def test_update_key_managed_fields_override_metadata_input() -> None:
 def test_update_key_preserves_managed_notice_fields_when_metadata_is_replaced() -> None:
     request: Final = UpdateKeyRequest(key="sk-test")
     stored: Final[dict[str, object]] = {
-        "budget_notice_thresholds": [100.0, 300.0],
+        "budget_notice_thresholds": [
+            {"amount": 100.0, "content": ""},
+            {"amount": 300.0, "content": ""},
+        ],
         "inherit_team_budget_notice": False,
         "other": "old",
     }
@@ -91,7 +112,10 @@ def test_update_key_preserves_managed_notice_fields_when_metadata_is_replaced() 
     assert _OBJECT_DICT.validate_python(prepared) == {
         "metadata": {
             "other": "new",
-            "budget_notice_thresholds": [100.0, 300.0],
+            "budget_notice_thresholds": [
+                {"amount": 100.0, "content": ""},
+                {"amount": 300.0, "content": ""},
+            ],
             "inherit_team_budget_notice": False,
         }
     }
@@ -123,7 +147,7 @@ def test_update_key_metadata_null_keeps_existing_behavior() -> None:
 
 
 def test_update_key_metadata_null_with_notice_field_builds_metadata() -> None:
-    request: Final = UpdateKeyRequest(key="sk-test", budget_notice_thresholds=[100])
+    request: Final = UpdateKeyRequest.model_validate({"key": "sk-test", "budget_notice_thresholds": [100]})
     non_default_values: Final[dict[str, object]] = {"metadata": None}
 
     prepared: Final = _prepare_metadata_fields(
@@ -132,4 +156,6 @@ def test_update_key_metadata_null_with_notice_field_builds_metadata() -> None:
         existing_metadata={},
     )
 
-    assert _OBJECT_DICT.validate_python(prepared) == {"metadata": {"budget_notice_thresholds": [100.0]}}
+    assert _OBJECT_DICT.validate_python(prepared) == {
+        "metadata": {"budget_notice_thresholds": [{"amount": 100.0, "content": ""}]}
+    }

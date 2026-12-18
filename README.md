@@ -180,17 +180,21 @@ API 参考、AI 中心、响应缓存和其它开发工具不受影响。
 
 ### Key 金额档位响应提醒
 
-管理后台可以在团队设置中配置成员 Key 的默认响应提醒金额，在单个 Key 上选择继承团队默认值或设置自己的多档金额。档位使用与 Key 花费相同的 CNY 数值口径，达到档位后仍允许继续调用接口。
+管理后台可以在团队设置中配置成员 Key 的默认响应提醒档位，在单个 Key 上选择继承团队默认值或设置自己的多档金额。每个档位包含 CNY 金额和可选的补充内容，使用与 Key 花费相同的数值口径，达到档位后仍允许继续调用接口。旧版纯数字档位继续兼容，读取时视为补充内容为空。
 
 每个预算周期内，每个档位默认提示一次。下一次成功请求会返回以下响应头
 
 ```text
 x-litellm-budget-notice: 100
+x-litellm-budget-notice-code: notice
+x-litellm-budget-notice-content: %E8%AF%B7%E5%85%B3%E6%B3%A8%E4%BD%99%E9%A2%9D
 x-litellm-budget-notice-spend: 103.45
 x-litellm-budget-notice-source: team
 ```
 
-`source` 为 `team` 时表示使用团队默认档位，为 `key` 时表示使用 Key 自定义档位。Key 自定义档位会完全覆盖团队档位，两者不会合并。`max_budget` 仍然是独立的硬预算上限，达到后继续按原有规则返回 `budget_exceeded`。
+`code` 固定为 `notice`。`content` 是补充内容的 UTF-8 百分号编码，内容为空时不返回该响应头。调用方可以按 `当前 Key 已达到 ￥${threshold} 金额档位` 开头展示，存在补充内容时再拼接中文逗号和内容。`source` 为 `team` 时表示使用团队默认档位，为 `key` 时表示使用 Key 自定义档位。Key 自定义档位会完全覆盖团队档位，两者不会合并。`max_budget` 仍然是独立的硬预算上限，达到后继续按原有规则返回 `budget_exceeded`。
+
+补充内容最多 120 个字符，不能包含换行或控制字符。
 
 当前实现不要求 Redis。每档一次的状态保存在 LiteLLM 进程内，适合单 worker 部署。进程重启或切换 worker 后，仍处于阈值以上的 Key 可能再次收到一次提示。多 worker 或需要跨进程共享通知状态时，应再引入共享缓存。
 
@@ -203,7 +207,7 @@ inherit_team_budget_notice
 
 后端会把它们保存到 `key.metadata.budget_notice_thresholds` 和 `key.metadata.inherit_team_budget_notice`。团队默认档位保存在 `team.metadata.key_budget_notice_thresholds`。
 
-代理的默认 CORS 配置会暴露上述响应头。如果部署覆盖了 CORS 配置，需要保留这三个响应头。非浏览器调用方可以从 HTTP 响应头读取并在自己的产品中展示提示。
+代理的默认 CORS 配置会暴露上述响应头。如果部署覆盖了 CORS 配置，需要保留这些响应头。非浏览器调用方可以解码补充内容并在自己的产品中展示提示。
 
 ### Aria 管理员工具目录与用户成本分析
 

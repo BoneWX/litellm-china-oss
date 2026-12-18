@@ -447,11 +447,16 @@ describe("TeamInfoView - member budget reset prompt", () => {
     expect(await screen.findByDisplayValue("100")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /add threshold/i }));
     await user.type(screen.getByLabelText("Notice threshold 2"), "300");
+    await user.type(screen.getByLabelText("Additional notice content 2"), "请及时充值");
+    expect(screen.getByText("The current Key has reached the ￥300 amount tier. 请及时充值")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() => expect(networking.teamUpdateCall).toHaveBeenCalledTimes(1));
     expect(vi.mocked(networking.teamUpdateCall).mock.calls[0][1].metadata).toMatchObject({
-      key_budget_notice_thresholds: [100, 300],
+      key_budget_notice_thresholds: [
+        { amount: 100, content: "" },
+        { amount: 300, content: "请及时充值" },
+      ],
     });
   });
 

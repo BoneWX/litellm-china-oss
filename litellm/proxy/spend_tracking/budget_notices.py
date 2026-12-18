@@ -4,12 +4,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Protocol, cast
+from urllib.parse import quote
 
 from litellm.caching.in_memory_cache import InMemoryCache
 from litellm.types.proxy.auth.user_api_key_auth import UserAPIKeyAuth
 from litellm.types.proxy.budget_notice import (
+    BUDGET_NOTICE_CODE,
     BudgetNotice,
     BudgetNoticeCandidate,
+    BudgetNoticeThreshold,
     format_budget_notice_amount,
     resolve_budget_notice_rule,
 )
@@ -98,8 +101,8 @@ def claim_budget_notice(
     spend_reset: Final = candidate.spend < previous_state.max_spend
     effective_notified: Final[frozenset[float]] = frozenset() if spend_reset else previous_state.notified_thresholds
     max_spend: Final = max(candidate.spend, previous_state.max_spend) if not spend_reset else candidate.spend
-    crossed: Final = tuple(threshold for threshold in candidate.thresholds if threshold <= candidate.spend)
-    pending: Final = tuple(threshold for threshold in crossed if threshold not in effective_notified)
+    crossed: Final = tuple(threshold for threshold in candidate.thresholds if threshold.amount <= candidate.spend)
+    pending: Final = tuple(threshold for threshold in crossed if threshold.amount not in effective_notified)
 
     if not pending:
         if spend_reset or max_spend != previous_state.max_spend:
@@ -109,13 +112,18 @@ def claim_budget_notice(
             )
         return None
 
-    threshold: Final = max(pending)
-    updated_notified: Final = effective_notified.union(crossed)
+    threshold: Final[BudgetNoticeThreshold] = max(pending, key=lambda item: item.amount)
+    updated_notified: Final = effective_notified.union(item.amount for item in crossed)
     _BUDGET_NOTICE_STATE.set_cache(
         key=state_key,
         value=_BudgetNoticeState(max_spend=max_spend, notified_thresholds=updated_notified),
     )
-    return BudgetNotice(threshold=threshold, spend=candidate.spend, source=candidate.source)
+    return BudgetNotice(
+        threshold=threshold.amount,
+        spend=candidate.spend,
+        source=candidate.source,
+        content=threshold.content,
+    )
 
 
 def resolve_budget_notice(valid_token: UserAPIKeyAuth) -> BudgetNotice | None:
@@ -139,4 +147,6 @@ def budget_notice_headers(valid_token: UserAPIKeyAuth) -> dict[str, str]:
         "x-litellm-budget-notice": format_budget_notice_amount(notice.threshold),
         "x-litellm-budget-notice-spend": format_budget_notice_amount(notice.spend),
         "x-litellm-budget-notice-source": notice.source,
+        "x-litellm-budget-notice-code": BUDGET_NOTICE_CODE,
+        **({"x-litellm-budget-notice-content": quote(notice.content, safe="")} if notice.content else {}),
     }

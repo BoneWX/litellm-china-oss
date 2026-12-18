@@ -1893,7 +1893,10 @@ def _normalize_team_budget_notice_metadata(metadata: dict | None) -> dict | None
     if raw_thresholds is None:
         return metadata
     thresholds: Final = normalize_budget_notice_thresholds(raw_thresholds)
-    return {**metadata, TEAM_BUDGET_NOTICE_THRESHOLDS_KEY: list(thresholds)}
+    return {
+        **metadata,
+        TEAM_BUDGET_NOTICE_THRESHOLDS_KEY: [threshold.model_dump(mode="json") for threshold in thresholds],
+    }
 
 
 class NewTeamRequest(TeamBase):

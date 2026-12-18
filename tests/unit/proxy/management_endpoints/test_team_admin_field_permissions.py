@@ -655,7 +655,10 @@ class TestChangedKeyFields:
     @pytest.mark.parametrize(
         ("data", "field"),
         [
-            (UpdateKeyRequest(key="sk-1", budget_notice_thresholds=[100]), "budget_notice_thresholds"),
+            (
+                UpdateKeyRequest.model_validate({"key": "sk-1", "budget_notice_thresholds": [100]}),
+                "budget_notice_thresholds",
+            ),
             (UpdateKeyRequest(key="sk-1", inherit_team_budget_notice=False), "inherit_team_budget_notice"),
         ],
     )

@@ -27836,6 +27836,16 @@ export interface components {
              */
             tpm_limit?: number | null;
         };
+        /** BudgetNoticeThreshold */
+        BudgetNoticeThreshold: {
+            /** Amount */
+            amount: number;
+            /**
+             * Content
+             * @default
+             */
+            content: string;
+        };
         /** BudgetRequest */
         BudgetRequest: {
             /** Budgets */
@@ -32918,7 +32928,7 @@ export interface components {
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
             /** Budget Notice Thresholds */
-            budget_notice_thresholds?: number[] | null;
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -33086,7 +33096,7 @@ export interface components {
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
             /** Budget Notice Thresholds */
-            budget_notice_thresholds?: number[] | null;
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -38871,7 +38881,7 @@ export interface components {
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
             /** Budget Notice Thresholds */
-            budget_notice_thresholds?: number[] | null;
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -41587,7 +41597,7 @@ export interface components {
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
             /** Budget Notice Thresholds */
-            budget_notice_thresholds?: number[] | null;
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}
@@ -47439,7 +47449,7 @@ export interface components {
             /** Budget Limits */
             budget_limits?: components["schemas"]["BudgetLimitEntry"][] | null;
             /** Budget Notice Thresholds */
-            budget_notice_thresholds?: number[] | null;
+            budget_notice_thresholds?: components["schemas"]["BudgetNoticeThreshold"][] | null;
             /**
              * Config
              * @default {}

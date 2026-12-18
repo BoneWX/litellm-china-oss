@@ -13,7 +13,7 @@ from litellm.proxy.auth.auth_checks import (
 from litellm.proxy.common_utils.user_api_key_cache import UserApiKeyCache
 from litellm.proxy.spend_tracking.budget_notices import budget_notice_headers, prepare_budget_notice_candidate
 from litellm.proxy.utils import ProxyLogging
-from litellm.types.proxy.budget_notice import BudgetNotice, BudgetNoticeCandidate
+from litellm.types.proxy.budget_notice import BudgetNotice, BudgetNoticeCandidate, BudgetNoticeThreshold
 
 
 @pytest.mark.asyncio
@@ -56,8 +56,17 @@ def test_copy_for_cache_strips_request_scoped_budget_notice_state() -> None:
     valid_token: Final = UserAPIKeyAuth(
         token="budget-notice-cache-copy",
     )
-    valid_token.budget_notice_candidate = BudgetNoticeCandidate(spend=150.0, thresholds=(100.0,), source="key")
-    valid_token.budget_notice = BudgetNotice(threshold=100.0, spend=150.0, source="key")
+    valid_token.budget_notice_candidate = BudgetNoticeCandidate(
+        spend=150.0,
+        thresholds=(BudgetNoticeThreshold(amount=100.0),),
+        source="key",
+    )
+    valid_token.budget_notice = BudgetNotice(
+        threshold=100.0,
+        spend=150.0,
+        source="key",
+        content="",
+    )
     valid_token.budget_notice_resolved = True
     valid_token.budget_check_spend = 150.0
 

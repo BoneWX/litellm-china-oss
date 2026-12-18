@@ -7,7 +7,7 @@ from typing import Any, Final, Literal  # noqa: TID251  # allowed_routes and met
 from pydantic import Field, PositiveInt, field_validator, model_validator
 from typing_extensions import TypeIs  # noqa: TID251  # narrows the raw payload a before-validator receives
 
-from litellm.types.proxy.budget_notice import normalize_budget_notice_thresholds
+from litellm.types.proxy.budget_notice import BudgetNoticeThreshold, normalize_budget_notice_thresholds
 from litellm.types.proxy.management_endpoints.request_base import GenerateRequestBase
 from litellm.types.router import ContentPolicyFallbackRules, UpdateRouterConfig
 from litellm.types.utils import LiteLLMPydanticObjectBase
@@ -35,7 +35,7 @@ class KeyRequestBase(GenerateRequestBase):
     disable_global_guardrails: bool | None = None
     enable_prompt_caching: bool | None = None
     throttle_on_budget_exceeded: bool | None = None
-    budget_notice_thresholds: list[float] | None = None
+    budget_notice_thresholds: list[BudgetNoticeThreshold] | None = None
     inherit_team_budget_notice: bool | None = None
     enforced_params: list[str] | None = None
     allowed_routes: list[Any] | None = []
@@ -53,7 +53,7 @@ class KeyRequestBase(GenerateRequestBase):
 
     @field_validator("budget_notice_thresholds", mode="before")
     @classmethod
-    def normalize_budget_notice_thresholds_value(cls, value: object) -> list[float] | None:
+    def normalize_budget_notice_thresholds_value(cls, value: object) -> list[BudgetNoticeThreshold] | None:
         if value is None:
             return None
         return list(normalize_budget_notice_thresholds(value))

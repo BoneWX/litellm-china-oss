@@ -2630,7 +2630,12 @@ describe("KeyEditView", () => {
 
     it("shows inherited team notice thresholds and submits a key override after inheritance is disabled", async () => {
       const onSubmitMock = vi.fn().mockResolvedValue(undefined);
-      const teamMetadata = { key_budget_notice_thresholds: [100, 300] };
+      const teamMetadata = {
+        key_budget_notice_thresholds: [
+          { amount: 100, content: "请关注余额" },
+          { amount: 300, content: "请及时充值" },
+        ],
+      };
       renderForPayload(
         onSubmitMock,
         { ...MOCK_KEY_DATA, team_id: "team-notice", metadata: {} },
@@ -2641,16 +2646,19 @@ describe("KeyEditView", () => {
 
       const inheritSwitch = screen.getByRole("switch", { name: /inherit team default notices/i });
       expect(inheritSwitch).toBeChecked();
-      expect(screen.getByText(/￥100, ￥300/)).toBeInTheDocument();
+      expect(screen.getByText("The current Key has reached the ￥100 amount tier. 请关注余额")).toBeInTheDocument();
+      expect(screen.getByText("The current Key has reached the ￥300 amount tier. 请及时充值")).toBeInTheDocument();
 
       await userEvent.click(inheritSwitch);
       await userEvent.click(screen.getByRole("button", { name: /add threshold/i }));
       await userEvent.type(screen.getByLabelText("Notice threshold 1"), "200");
+      await userEvent.type(screen.getByLabelText("Additional notice content 1"), "请及时充值");
+      expect(screen.getByText("The current Key has reached the ￥200 amount tier. 请及时充值")).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
       await waitFor(() => expect(onSubmitMock).toHaveBeenCalledTimes(1));
       expect(onSubmitMock.mock.calls[0][0]).toMatchObject({
-        budget_notice_thresholds: [200],
+        budget_notice_thresholds: [{ amount: 200, content: "请及时充值" }],
         inherit_team_budget_notice: false,
       });
       expect(onSubmitMock.mock.calls[0][1]).toEqual(
