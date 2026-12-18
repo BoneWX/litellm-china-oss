@@ -57,7 +57,11 @@ export const stripTagsFromMetadata = (metadata: any) => {
   if (!metadata || typeof metadata !== "object") {
     return metadata;
   }
-  // Remove tags key from metadata shown in textarea to avoid duplication
-  const { tags, ...rest } = metadata as Record<string, any>;
+  const {
+    tags,
+    budget_notice_thresholds: _thresholds,
+    inherit_team_budget_notice: _inherit,
+    ...rest
+  } = metadata as Record<string, any>;
   return rest;
 };

@@ -4422,6 +4422,10 @@ def copy_user_api_key_auth_for_cache(
     copied_key_obj: Final = user_api_key_obj.model_copy()
     copied_key_obj.budget_reservation = None
     copied_key_obj.budget_throttle_pct = None
+    copied_key_obj.budget_notice_candidate = None
+    copied_key_obj.budget_notice = None
+    copied_key_obj.budget_notice_resolved = False
+    copied_key_obj.budget_check_spend = None
     copied_key_obj.parent_otel_span = None
     copied_key_obj.request_route = None
     return copied_key_obj
@@ -6712,7 +6716,7 @@ async def virtual_key_max_budget_check(
     valid_token: UserAPIKeyAuth,
     proxy_logging_obj: ProxyLogging,
     user_obj: LiteLLM_UserTable | None = None,
-) -> None:
+) -> float | None:
     """
     Raises:
         BudgetExceededError if the token is over it's max budget.
@@ -6731,6 +6735,7 @@ async def virtual_key_max_budget_check(
             fallback_spend=fallback_spend,
             max_budget=valid_token.max_budget,
         )
+        valid_token.budget_check_spend = spend
 
         ####################################
         # collect information for alerting #
@@ -6769,7 +6774,7 @@ async def virtual_key_max_budget_check(
         # non-finite max_budget as "no configured limit" rather than as a bypass.
         if math.isfinite(valid_token.max_budget) and spend >= valid_token.max_budget:
             if _apply_budget_exceeded_throttle(valid_token):
-                return
+                return spend
             # This message is returned to the caller, and key_name has no enforced
             # shape (a direct DB write bypasses abbreviate_api_key), so echo it only
             # when it still looks masked and fall back to the alias otherwise.
@@ -6786,6 +6791,26 @@ async def virtual_key_max_budget_check(
                 entity_type=Litellm_EntityType.KEY.value,
                 entity_id=valid_token.token,
             )
+        return spend
+    return None
+
+
+async def virtual_key_budget_notice_check(
+    valid_token: UserAPIKeyAuth,
+    route: str,
+    spend: float | None = None,
+) -> None:
+    if not RouteChecks.is_llm_api_route(route=route):
+        return
+    from litellm.proxy.spend_tracking.budget_notices import prepare_budget_notice_candidate
+
+    candidate: Final = await prepare_budget_notice_candidate(
+        valid_token=valid_token,
+        spend=spend,
+    )
+    valid_token.budget_notice_candidate = candidate
+    valid_token.budget_notice = None
+    valid_token.budget_notice_resolved = False
 
 
 _virtual_key_max_budget_check: Final = virtual_key_max_budget_check

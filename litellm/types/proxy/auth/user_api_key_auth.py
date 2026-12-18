@@ -15,6 +15,7 @@ from litellm.models.verification_token import LiteLLM_VerificationToken
 from litellm.types.agents import AgentCaller, AgentResponse
 from litellm.types.proxy.agent_identity import ManagedAgentContext
 from litellm.types.proxy.auth.user_roles import LitellmUserRoles
+from litellm.types.proxy.budget_notice import BudgetNotice, BudgetNoticeCandidate
 from litellm.types.proxy.carried_budget_state import (
     OrgBudgetSnapshot,
     TeamBudgetSnapshot,
@@ -208,6 +209,10 @@ class UserAPIKeyAuth(LiteLLM_VerificationTokenView):  # the expected response ob
     org_budget_snapshot: OrgBudgetSnapshot | None = Field(default=None, exclude=True)
     matched_model_access_groups: list[str] | None = Field(default=None, exclude=True)
     budget_throttle_pct: float | None = Field(default=None, exclude=True)
+    budget_notice_candidate: BudgetNoticeCandidate | None = Field(default=None, exclude=True)
+    budget_notice: BudgetNotice | None = Field(default=None, exclude=True)
+    budget_notice_resolved: bool = Field(default=False, exclude=True)
+    budget_check_spend: float | None = Field(default=None, exclude=True)
     user: object | None = None  # Expanded user object when expand=user is used
     created_by_user: object | None = None  # Expanded created_by user when expand=user is used
     end_user_object_permission: LiteLLM_ObjectPermissionTable | None = None
@@ -245,6 +250,10 @@ class UserAPIKeyAuth(LiteLLM_VerificationTokenView):  # the expected response ob
         values.pop("invoked_agent_policy", None)
         values.pop("agent_invocation_cost", None)
         values.pop("billing_agent_policy", None)
+        values.pop("budget_notice_candidate", None)
+        values.pop("budget_notice", None)
+        values.pop("budget_notice_resolved", None)
+        values.pop("budget_check_spend", None)
         api_key: Final = values.get("api_key")
         if api_key is not None:
             values.update({"token": cls._safe_hash_litellm_api_key(api_key)})  # pyright: ignore[reportArgumentType]  # non-str fails in the hasher

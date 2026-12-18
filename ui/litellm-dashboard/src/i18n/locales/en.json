@@ -8385,7 +8385,9 @@
           "thresholdPlaceholder": "% of budget",
           "recipientsPlaceholder": "Additional recipients, e.g. finance@example.com",
           "removeThreshold": "Remove budget alert threshold",
-          "addThreshold": "Add Budget Alert Threshold"
+          "addThreshold": "Add Budget Alert Threshold",
+          "keyBudgetNoticeThresholds": "Member Key Default Response Notices (CNY)",
+          "keyBudgetNoticeThresholdsHint": "Applied to team keys that inherit the team default. Reaching a threshold keeps requests enabled and returns a notice on the next successful response."
         },
         "resetBudget": "Reset Budget",
         "resetBudgetPlaceholder": "Never resets",
@@ -8475,6 +8477,7 @@
           "tpmLimit": "TPM Limit: ",
           "rpmLimit": "RPM Limit: ",
           "budgetAlertThresholds": "Budget Alert Thresholds: ",
+          "keyBudgetNoticeThresholds": "Member Key Response Notice Thresholds: ",
           "none": "None",
           "defaultPerModelBudget": "Default Per-Model Budget ({{model}}): {{limit}} per {{period}}"
         },

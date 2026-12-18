@@ -1070,6 +1070,7 @@ from litellm.types.llms.openai import (
     ResponseInProgressEvent,
     ResponsesAPIResponse,
 )
+from litellm.types.proxy.budget_notice import BUDGET_NOTICE_RESPONSE_HEADERS
 from litellm.types.proxy.control_plane_endpoints import WorkerRegistryEntry
 from litellm.types.proxy.management_endpoints.model_management_endpoints import (
     ModelGroupInfoProxy,
@@ -2913,7 +2914,11 @@ app.add_middleware(
     allow_credentials=allow_cors_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=[*LITELLM_UI_ALLOW_HEADERS, *trace_response_expose_headers()],
+    expose_headers=[
+        *LITELLM_UI_ALLOW_HEADERS,
+        *trace_response_expose_headers(),
+        *BUDGET_NOTICE_RESPONSE_HEADERS,
+    ],
 )
 
 app.add_middleware(PrometheusAuthMiddleware)

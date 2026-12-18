@@ -2590,12 +2590,16 @@ describe("KeyEditView", () => {
     auto_rotate: false,
     rotation_interval: undefined,
     tag_rpm_limit: {},
+    budget_notice_thresholds: [],
+    inherit_team_budget_notice: false,
   };
 
   describe("submit payload contract", () => {
     const renderForPayload = (
       onSubmit: (values: Record<string, unknown>) => Promise<void>,
       keyData: KeyResponse = MOCK_KEY_DATA,
+      teams: any[] | null = null,
+      teamMetadata: Record<string, unknown> | null = null,
     ) =>
       renderWithProviders(
         <KeyEditView
@@ -2606,6 +2610,8 @@ describe("KeyEditView", () => {
           userID={"test-user"}
           userRole={"Admin"}
           premiumUser={true}
+          teams={teams}
+          teamMetadata={teamMetadata}
         />,
       );
 
@@ -2620,6 +2626,36 @@ describe("KeyEditView", () => {
         expect(onSubmitMock).toHaveBeenCalled();
       });
       expect(onSubmitMock.mock.calls[0][0]).toStrictEqual(UNTOUCHED_SAVE_PAYLOAD);
+    });
+
+    it("shows inherited team notice thresholds and submits a key override after inheritance is disabled", async () => {
+      const onSubmitMock = vi.fn().mockResolvedValue(undefined);
+      const teamMetadata = { key_budget_notice_thresholds: [100, 300] };
+      renderForPayload(
+        onSubmitMock,
+        { ...MOCK_KEY_DATA, team_id: "team-notice", metadata: {} },
+        [{ team_id: "team-notice", team_alias: "Notice Team", models: [], metadata: teamMetadata }],
+        teamMetadata,
+      );
+      await screen.findByRole("button", { name: /save changes/i });
+
+      const inheritSwitch = screen.getByRole("switch", { name: /inherit team default notices/i });
+      expect(inheritSwitch).toBeChecked();
+      expect(screen.getByText(/￥100, ￥300/)).toBeInTheDocument();
+
+      await userEvent.click(inheritSwitch);
+      await userEvent.click(screen.getByRole("button", { name: /add threshold/i }));
+      await userEvent.type(screen.getByLabelText("Notice threshold 1"), "200");
+      await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
+
+      await waitFor(() => expect(onSubmitMock).toHaveBeenCalledTimes(1));
+      expect(onSubmitMock.mock.calls[0][0]).toMatchObject({
+        budget_notice_thresholds: [200],
+        inherit_team_budget_notice: false,
+      });
+      expect(onSubmitMock.mock.calls[0][1]).toEqual(
+        expect.arrayContaining(["budget_notice_thresholds", "inherit_team_budget_notice"]),
+      );
     });
 
     it("drops the policy and prompt keys entirely for a role that cannot see those fields", async () => {

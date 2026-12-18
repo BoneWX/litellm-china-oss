@@ -104,6 +104,29 @@
         "fullAccess": "Full Access",
         "fullAccessHint": "Can call all routes (AI APIs, Management, and read-only)"
       }
+    },
+    "budgetNotice": {
+      "title": "Spend Response Notices (CNY)",
+      "hint": "Reaching a threshold keeps requests enabled. The next successful response includes the matched amount for the calling application to display.",
+      "inheritLabel": "Inherit team default notices",
+      "inheritHint": "When enabled, this key uses only the team defaults. Turn it off to configure key-specific thresholds.",
+      "teamDefaults": "Team default thresholds",
+      "teamDefaultMissing": "The team has no default notice thresholds configured",
+      "customThresholds": "Key custom thresholds",
+      "customHint": "Leave empty to disable response notices for this key",
+      "sourceLabel": "Response notice source",
+      "sourceTeam": "Team default",
+      "sourceKey": "Key custom",
+      "sourceNone": "Not enabled",
+      "thresholdsLabel": "Notice thresholds",
+      "notEnabled": "Not enabled",
+      "listSeparator": ", ",
+      "amountPlaceholder": "Amount",
+      "amountAriaLabel": "Notice threshold {{index}}",
+      "addThreshold": "Add threshold",
+      "removeThreshold": "Remove threshold {{index}}",
+      "limitHint": "Up to {{count}} thresholds",
+      "limitReached": "You have reached the limit of {{count}} thresholds"
     }
   }
 }

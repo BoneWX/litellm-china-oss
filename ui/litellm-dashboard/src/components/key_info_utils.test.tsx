@@ -56,4 +56,13 @@ describe("stripTagsFromMetadata", () => {
     // Ensure original input is not mutated
     expect(input).toEqual(originalCopy);
   });
+
+  it("removes budget notice fields managed by dedicated controls while preserving other metadata", () => {
+    const input = {
+      budget_notice_thresholds: [100, 300],
+      inherit_team_budget_notice: false,
+      owner: "platform",
+    };
+    expect(stripTagsFromMetadata(input)).toEqual({ owner: "platform" });
+  });
 });

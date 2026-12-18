@@ -104,6 +104,29 @@
         "fullAccess": "完全访问",
         "fullAccessHint": "可以调用 AI API、管理和其他只读路由"
       }
+    },
+    "budgetNotice": {
+      "title": "使用金额响应提醒（CNY）",
+      "hint": "达到档位后仍允许调用，下一次成功响应会返回命中的金额，供调用方应用展示提示。",
+      "inheritLabel": "继承团队默认提醒",
+      "inheritHint": "开启后仅使用团队默认档位。关闭后可为该 Key 单独配置档位。",
+      "teamDefaults": "团队默认档位",
+      "teamDefaultMissing": "团队尚未配置默认提醒档位",
+      "customThresholds": "Key 自定义档位",
+      "customHint": "留空表示该 Key 不启用响应提醒",
+      "sourceLabel": "响应提醒来源",
+      "sourceTeam": "团队默认",
+      "sourceKey": "Key 自定义",
+      "sourceNone": "未启用",
+      "thresholdsLabel": "提醒档位",
+      "notEnabled": "未启用",
+      "listSeparator": "、",
+      "amountPlaceholder": "金额",
+      "amountAriaLabel": "提醒档位 {{index}}",
+      "addThreshold": "添加档位",
+      "removeThreshold": "移除档位 {{index}}",
+      "limitHint": "最多可配置 {{count}} 个档位",
+      "limitReached": "已达到 {{count}} 个档位的上限"
     }
   }
 }

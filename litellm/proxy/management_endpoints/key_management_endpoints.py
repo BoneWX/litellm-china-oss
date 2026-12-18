@@ -191,6 +191,10 @@ from litellm.router import Router
 from litellm.secret_managers.base_secret_manager import raise_if_unsafe_secret_name
 from litellm.secret_managers.main import get_secret
 from litellm.types.llms.base import LiteLLMBaseModel
+from litellm.types.proxy.budget_notice import (
+    KEY_BUDGET_NOTICE_THRESHOLDS_KEY,
+    KEY_INHERIT_TEAM_BUDGET_NOTICE_KEY,
+)
 from litellm.types.proxy.management_endpoints.key_management_endpoints import (
     BulkUpdateKeyRequest,
     BulkUpdateKeyResponse,
@@ -2736,7 +2740,28 @@ def prepare_metadata_fields(data: BaseModel, non_default_values: dict, existing_
     if "metadata" not in non_default_values:  # allow user to set metadata to none
         non_default_values["metadata"] = existing_metadata.copy()
 
-    casted_metadata: Final = cast(dict, non_default_values["metadata"])
+    raw_metadata: Final = non_default_values["metadata"]
+    managed_notice_fields: Final = (
+        KEY_BUDGET_NOTICE_THRESHOLDS_KEY,
+        KEY_INHERIT_TEAM_BUDGET_NOTICE_KEY,
+    )
+    casted_metadata: Final = (
+        {}
+        if raw_metadata is None and any(field in data.model_fields_set for field in managed_notice_fields)
+        else cast(dict, raw_metadata)
+    )
+    if casted_metadata is not None:
+        for field in managed_notice_fields:
+            casted_metadata.pop(field, None)
+        casted_metadata.update(
+            {
+                field: existing_metadata[field]
+                for field in managed_notice_fields
+                if field in existing_metadata
+                and existing_metadata[field] is not None
+                and field not in data.model_fields_set
+            }
+        )
 
     # Reserved metadata fields are immutable once set. Preserve the existing value
     # when omitted, reject any explicit attempt to change it (including null).
