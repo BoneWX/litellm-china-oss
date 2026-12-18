@@ -141,6 +141,12 @@ Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, sim
 
 Before requesting maintainer review, verify the current PR tip passes required CI and code coverage and has acceptable reviews from the review bots on the PR, such as Veria and Bugbot. Inspect warnings and findings, fix actionable issues, and rerun the affected checks and reviewers after changes. Record evidence for any false positive or unavailable review. Never treat a pending or missing bot result as a pass. Do not lower coverage thresholds or raise `ANY_CAPS` to satisfy a check
 
+## UI localization
+
+- New or updated user-facing UI copy in this fork must use the existing i18n resources, with English source entries and complete `zh-CN` translations. Do not add hardcoded labels in components
+- Preserve technical identifiers, product names, API fields, configuration keys, and established acronyms when translating them would create ambiguity. Add a concise Chinese explanation when readers need context
+- For capability and tool lists, add a small help icon beside each item and show a specific explanation on hover and keyboard focus, in addition to the primary localized label and description. Every `zh-CN` explanation must be complete Chinese detail, while English uses the corresponding English copy
+
 ## Documentation updates
 
 Every user-facing feature, configuration option, API, or workflow change must update the relevant documentation in the same commit or PR.

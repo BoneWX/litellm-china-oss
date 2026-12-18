@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getAriaToolCatalog } from "./toolCatalog";
+import { enResources, zhCNResources } from "@/i18n/resources";
+import { ARIA_TOOL_CATALOG, getAriaToolCatalog } from "./toolCatalog";
+
+const CHINESE_TEXT = /[\u3400-\u9fff]/u;
 
 describe("Aria tool catalog", () => {
   it("should expose only the signed-in user's two usage tools", () => {
@@ -48,6 +51,36 @@ describe("Aria tool catalog", () => {
     );
     for (const name of ["spend_report", "team_spend_report", "key_spend_report"]) {
       expect(names).not.toContain(name);
+    }
+  });
+});
+
+describe("Aria tool catalog localization", () => {
+  it("provides English and Chinese descriptions and detailed help for every administrator tool", () => {
+    for (const tool of getAriaToolCatalog({ mode: "admin", licensed: true })) {
+      const english = enResources.ariaTools.tools[tool.name as keyof typeof enResources.ariaTools.tools];
+      const chinese = zhCNResources.ariaTools.tools[tool.name as keyof typeof zhCNResources.ariaTools.tools];
+
+      expect(english, tool.name).toBeDefined();
+      expect(chinese, tool.name).toBeDefined();
+      expect(english?.description, tool.name).toBe(tool.description);
+      expect(english?.help, tool.name).not.toBe(tool.description);
+      expect(chinese?.description, tool.name).toMatch(CHINESE_TEXT);
+      expect(chinese?.help, tool.name).toMatch(CHINESE_TEXT);
+      expect(chinese?.description, tool.name).not.toBe(english?.description);
+      expect(chinese?.help, tool.name).not.toBe(english?.help);
+    }
+  });
+
+  it("localizes every catalog group and access label", () => {
+    const groups = new Set(ARIA_TOOL_CATALOG.map(({ group }) => group));
+
+    for (const group of groups) expect(zhCNResources.ariaTools.groups[group]).toMatch(CHINESE_TEXT);
+    for (const origin of ["builtin", "custom"] as const) {
+      expect(zhCNResources.ariaTools.origins[origin]).toMatch(CHINESE_TEXT);
+    }
+    for (const mode of ["read", "write", "delete"] as const) {
+      expect(zhCNResources.ariaTools.modes[mode]).toMatch(CHINESE_TEXT);
     }
   });
 });
