@@ -7,6 +7,7 @@ import { TerminologyProvider } from "@/contexts/TerminologyContext";
 import { setGlobalLitellmHeaderName, switchToWorkerUrl } from "@/components/networking";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "@/lib/toast";
+import { CURRENCY_SYMBOL } from "@/utils/currency";
 import userEvent from "@testing-library/user-event";
 import { Fragment, useEffect, type ComponentType } from "react";
 import SidebarAccountMenu from "@/components/SidebarAccountMenu/SidebarAccountMenu";
@@ -605,13 +606,13 @@ describe("Aria Agent in the gateway", () => {
 
   it.each([
     ["proxy_admin", true, "global", true],
-    ["proxy_admin", false, "global", false],
+    ["proxy_admin", false, "global", true],
     ["proxy_admin_viewer", true, "global", false],
     ["internal_user", true, "user", false],
     ["internal_user_viewer", false, "user", false],
     ["org_admin", true, "user", false],
   ] as const)(
-    "should use the shared agent with scoped tools for %s with enterprise access %s",
+    "should use the shared agent with scoped tools for %s with premium metadata %s",
     async (role, premiumUser, scope, writable) => {
       session(role, "first-admin", { premium_user: premiumUser });
       const dates = { start_date: "2026-10-01", end_date: "2026-10-23" };
@@ -644,6 +645,23 @@ describe("Aria Agent in the gateway", () => {
             ? ["render_usage_chart", "get_usage_data", "get_team_usage_data", "get_tag_usage_data"]
             : ["render_usage_chart", "get_usage_data"];
         expect(completions[0].body.tools).toEqual(names.map(tool));
+      } else {
+        expect(completions[0].body.tools).toEqual(
+          expect.arrayContaining([
+            tool("key_create"),
+            tool("request_logs"),
+            tool("analyze_user_spend_anomalies"),
+            tool("get_session_cost_summary"),
+          ]),
+        );
+        const toolNames = completions[0].body.tools
+          ?.filter((item) => item.type === "function")
+          .map((item) => item.function.name);
+        if (premiumUser) {
+          expect(toolNames).toContain("spend_report");
+        } else {
+          expect(toolNames).not.toContain("spend_report");
+        }
       }
       expect(requests.some((request) => request.url.includes("/usage/ai/chat"))).toBe(false);
       expect(requests.some((request) => request.url.endsWith("/key/generate"))).toBe(false);
@@ -659,7 +677,7 @@ describe("Aria Agent in the gateway", () => {
     await user.click(screen.getByRole("button", { name: "Open Aria Agent" }));
     expect(await screen.findByRole("dialog", { name: "Aria Agent" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /account menu/i }));
-    const hideToggle = await screen.findByRole("switch", { name: "Toggle hide Aria Agent" });
+    const hideToggle = await screen.findByRole("switch", { name: "Hide Aria Agent" });
     await user.click(hideToggle);
     expect(screen.queryByRole("button", { name: "Open Aria Agent" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aria Agent" })).not.toBeInTheDocument();
@@ -936,13 +954,13 @@ describe("Aria Agent in the gateway", () => {
   it.each([
     ["sidebar", SidebarAccountMenu],
     ["navbar", UserDropdown],
-  ] as const)("persists Hide Aria Agent only for enterprise users in the %s account menu", async (_name, Menu) => {
+  ] as const)("persists Hide Aria Agent for non-view-only proxy admins in the %s account menu", async (_name, Menu) => {
     gateway([]);
     const user = userEvent.setup();
     const view = renderWidget(Menu, true);
     await screen.findByRole("button", { name: "Aria Agent" });
     await user.click(screen.getByRole("button", { name: /account menu/i }));
-    const toggle = await screen.findByRole("switch", { name: "Toggle hide Aria Agent" });
+    const toggle = await screen.findByRole("switch", { name: "Hide Aria Agent" });
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
     expect(toggle).toBeChecked();
@@ -955,7 +973,7 @@ describe("Aria Agent in the gateway", () => {
     await waitFor(() => expect(restored.client.isFetching()).toBe(0));
     expect(screen.queryByRole("button", { name: "Aria Agent" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /account menu/i }));
-    const savedToggle = await screen.findByRole("switch", { name: "Toggle hide Aria Agent" });
+    const savedToggle = await screen.findByRole("switch", { name: "Hide Aria Agent" });
     expect(savedToggle).toBeChecked();
     await user.click(savedToggle);
     expect(await screen.findByRole("button", { name: "Aria Agent" })).toBeInTheDocument();
@@ -965,61 +983,50 @@ describe("Aria Agent in the gateway", () => {
     for (const premiumUser of [false, null, undefined, "true"]) {
       session("proxy_admin", "first-admin", { premium_user: premiumUser });
       restored.refresh();
-      expect(screen.getByRole("switch", { name: "Toggle hide all prompts" })).toBeInTheDocument();
-      expect(screen.queryByRole("switch", { name: "Toggle hide Aria Agent" })).not.toBeInTheDocument();
+      expect(screen.getByRole("switch", { name: "Hide All Prompts" })).toBeInTheDocument();
+      expect(screen.getByRole("switch", { name: "Hide Aria Agent" })).toBeInTheDocument();
     }
   });
 
+  it.each([
+    ["sidebar", SidebarAccountMenu],
+    ["navbar", UserDropdown],
+  ] as const)(
+    "should let a standard-version proxy_admin clear a stored Aria hide preference in the %s menu",
+    async (_name, Menu) => {
+      session("proxy_admin", "first-admin", { premium_user: false });
+      localStorage.setItem(`disableLiteAdmin:${JSON.stringify([MANAGEMENT, "first-admin"])}`, "true");
+      gateway([]);
+      renderWidget(Menu, true);
+      await screen.findByText("Session ready");
+      expect(screen.queryByRole("button", { name: "Aria Agent" })).not.toBeInTheDocument();
+      await userEvent.setup().click(screen.getByRole("button", { name: /account menu/i }));
+      const toggle = await screen.findByRole("switch", { name: "Hide Aria Agent" });
+      expect(toggle).toBeChecked();
+      await userEvent.setup().click(toggle);
+      expect(await screen.findByRole("region", { name: "Ask Aria Agent" })).toBeVisible();
+    },
+  );
+
   it.each([false, null, undefined, "true"])(
-    "should offer the scoped header trigger without admin Home access when premium_user is %s",
+    "should give a non-view-only proxy_admin full Admin Aria access when premium_user is %s",
     async (premiumUser) => {
       session("proxy_admin", "first-admin", { premium_user: premiumUser });
-      const requests = gateway([]);
+      gateway([]);
       const { client } = renderWidget(undefined, true);
       await screen.findByText("Session ready");
       await waitFor(() => expect(client.isFetching()).toBe(0));
       expect(screen.getByRole("button", { name: "Aria Agent" })).toBeVisible();
-      expect(screen.queryByRole("region", { name: "Ask Aria Agent", hidden: true })).not.toBeInTheDocument();
-      expect(requests.every((request) => request.url.endsWith("/litellm-ui-config"))).toBe(true);
+      expect(screen.getByRole("region", { name: "Ask Aria Agent" })).toBeVisible();
       act(() => fireEvent.keyDown(document, { key: "j", metaKey: true }));
       expect(await screen.findByRole("dialog", { name: "Aria Agent" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Aria Agent" })).toHaveAttribute("aria-expanded", "true");
       act(() => fireEvent.keyDown(document, { key: "j", ctrlKey: true }));
       expect(screen.queryByRole("dialog", { name: "Aria Agent" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Aria Agent" })).toBeVisible();
+      expect(screen.getByRole("region", { name: "Ask Aria Agent" })).toBeVisible();
     },
   );
-
-  it("should discard admin state and preserve scoped header trigger access when enterprise access is lost", async () => {
-    const requests = gateway([answer("Your usage remains available.")]);
-    const view = renderWidget();
-    await openWidget();
-    fireEvent.change(screen.getByPlaceholderText("Ask Aria…"), { target: { value: "Previous enterprise draft" } });
-    await waitFor(() => expect(view.client.isFetching()).toBe(0));
-    session("proxy_admin", "first-admin", { premium_user: false });
-    view.refresh();
-    expect(screen.getByRole("button", { name: "Aria Agent" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("dialog", { name: "Aria Agent" })).not.toBeInTheDocument();
-    act(() => fireEvent.click(screen.getByRole("button", { name: "Aria Agent" })));
-    await waitFor(() => expect(screen.getByPlaceholderText("Ask Aria…")).toBeEnabled());
-    expect(screen.getByPlaceholderText("Ask Aria…")).toHaveValue("");
-    act(() => send("Show my usage"));
-    await screen.findByText("Your usage remains available.");
-    const completion = requests.find((request) => request.url.endsWith("/chat/completions"));
-    expect(completion?.body.tools).toEqual(
-      ["render_usage_chart", "get_usage_data", "get_team_usage_data", "get_tag_usage_data"].map((name) =>
-        expect.objectContaining({ function: expect.objectContaining({ name }) }),
-      ),
-    );
-
-    session();
-    view.refresh();
-    expect(await screen.findByRole("button", { name: "Aria Agent" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("dialog", { name: "Aria Agent" })).not.toBeInTheDocument();
-    fireEvent.keyDown(document, { key: "j", ctrlKey: true });
-    expect(await screen.findByRole("dialog", { name: "Aria Agent" })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Ask Aria…")).toHaveValue("");
-  });
 
   it("isolates Hide Aria Agent by admin and gateway and reacts to another tab clearing it", async () => {
     gateway([]);
@@ -1027,12 +1034,12 @@ describe("Aria Agent in the gateway", () => {
     const view = renderWidget(SidebarAccountMenu);
     await screen.findByRole("button", { name: "Aria Agent" });
     await user.click(screen.getByRole("button", { name: /account menu/i }));
-    await user.click(await screen.findByRole("switch", { name: "Toggle hide Aria Agent" }));
+    await user.click(await screen.findByRole("switch", { name: "Hide Aria Agent" }));
 
     session("proxy_admin", "second-admin");
     view.refresh();
     expect(await screen.findByRole("button", { name: "Aria Agent" })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Toggle hide Aria Agent" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Hide Aria Agent" })).not.toBeChecked();
     session();
     view.refresh();
     expect(screen.queryByRole("button", { name: "Aria Agent" })).not.toBeInTheDocument();
@@ -1040,7 +1047,7 @@ describe("Aria Agent in the gateway", () => {
     switchToWorkerUrl("https://other-gateway.test");
     view.refresh();
     expect(await screen.findByRole("button", { name: "Aria Agent" })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Toggle hide Aria Agent" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Hide Aria Agent" })).not.toBeChecked();
     switchToWorkerUrl(MANAGEMENT);
     view.refresh();
     expect(screen.queryByRole("button", { name: "Aria Agent" })).not.toBeInTheDocument();
@@ -1050,7 +1057,7 @@ describe("Aria Agent in the gateway", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: null }));
     });
     expect(await screen.findByRole("button", { name: "Aria Agent" })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Toggle hide Aria Agent" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Hide Aria Agent" })).not.toBeChecked();
   });
 
   it.each([
@@ -1063,8 +1070,8 @@ describe("Aria Agent in the gateway", () => {
     await screen.findByText("Session ready");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /account menu/i }));
-    expect(await screen.findByRole("switch", { name: "Toggle hide all prompts" })).toBeInTheDocument();
-    expect(screen.queryByRole("switch", { name: "Toggle hide Aria Agent" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "Hide All Prompts" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Hide Aria Agent" })).not.toBeInTheDocument();
   });
 
   it("keeps the page mounted and comes back closed after Hide Aria Agent is turned off", async () => {
@@ -1074,7 +1081,7 @@ describe("Aria Agent in the gateway", () => {
     renderWidget(SidebarAccountMenu);
     await screen.findByRole("button", { name: "Aria Agent" });
     await user.click(screen.getByRole("button", { name: /account menu/i }));
-    const toggle = await screen.findByRole("switch", { name: "Toggle hide Aria Agent" });
+    const toggle = await screen.findByRole("switch", { name: "Hide Aria Agent" });
     act(() => fireEvent.keyDown(document, { key: "j", metaKey: true }));
     expect(await screen.findByRole("dialog", { name: "Aria Agent" })).toBeInTheDocument();
     await user.click(toggle);
@@ -1121,7 +1128,7 @@ describe("Aria Agent in the gateway", () => {
     fireEvent.keyDown(document, { key: "j", ctrlKey: true });
     expect(screen.queryByRole("dialog", { name: "Aria Agent" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /account menu/i }));
-    await user.click(await screen.findByRole("switch", { name: "Toggle hide Aria Agent" }));
+    await user.click(await screen.findByRole("switch", { name: "Hide Aria Agent" }));
     expect(screen.queryByRole("button", { name: "Aria Agent" })).not.toBeInTheDocument();
     fireEvent.keyDown(document, { key: "j", metaKey: true });
     expect(screen.queryByPlaceholderText("Ask Aria…")).not.toBeInTheDocument();
@@ -1235,8 +1242,8 @@ describe("Aria Agent in the gateway", () => {
     expect(reply).toHaveTextContent("The primary model accounts for most of your spend.");
     const figure = within(reply).getByRole("figure", { name: "Spend by model" });
     const values = within(figure).getByRole("table", { name: "Spend by model values" });
-    expect(within(values).getByRole("row", { name: "primary-model $3.25" })).toBeInTheDocument();
-    expect(within(values).getByRole("row", { name: "fallback-model $0.75" })).toBeInTheDocument();
+    expect(within(values).getByRole("row", { name: `primary-model ${CURRENCY_SYMBOL}3.25` })).toBeInTheDocument();
+    expect(within(values).getByRole("row", { name: `fallback-model ${CURRENCY_SYMBOL}0.750000` })).toBeInTheDocument();
     expect(figure).toHaveTextContent("Your usage");
     expect(within(reply).getByRole("button", { name: "Export answer" })).toBeEnabled();
     expect(within(reply).queryByRole("button", { name: /copy/i })).not.toBeInTheDocument();

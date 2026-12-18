@@ -249,7 +249,7 @@ const SidebarAccountMenu: React.FC<SidebarAccountMenuProps> = ({ onLogout, colla
               />
             </div>
           ))}
-          {premiumUser === true && canUseLiteAdmin && (
+          {canUseLiteAdmin && (
             <div className="flex h-[38px] items-center justify-between gap-3 px-3">
               <span className="text-[13px] text-foreground">
                 {t("shell.account.hideLiteAdmin", { name: ARIA_AGENT_LABEL })}

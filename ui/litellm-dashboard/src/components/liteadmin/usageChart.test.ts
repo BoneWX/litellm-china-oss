@@ -8,7 +8,7 @@ import {
 } from "./usageChart";
 
 const query = { start_date: "2031-05-01", end_date: "2031-05-02" };
-const admin = { mode: "admin" } as const;
+const admin = { mode: "admin", licensed: true } as const;
 const report = { daily: [{ date: query.start_date, spend: 0 }], top_models: [], top_providers: [] };
 const source = (data: UsageChartSource["report"]): UsageChartSource => ({
   report: data,
