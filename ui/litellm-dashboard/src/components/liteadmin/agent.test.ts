@@ -10,6 +10,7 @@ import {
   type LiteAdminOptions,
 } from "./agent";
 import type { ActionResult, LiteAdminAction } from "./operations";
+import { getAriaToolCatalog } from "./toolCatalog";
 
 const { managementFetch } = vi.hoisted(() => ({ managementFetch: vi.fn<typeof fetch>() }));
 vi.mock("@/components/networking", async () => {
@@ -50,6 +51,32 @@ const call = (name: string, args: unknown, id = "call") => ({
   id,
   type: "function" as const,
   function: { name, arguments: JSON.stringify(args) },
+});
+const analysisLog = (requestId: string, overrides: Record<string, unknown> = {}) => ({
+  request_id: requestId,
+  model: "deepseek-flash",
+  model_id: "model-id",
+  custom_llm_provider: "openai",
+  user: "user-1",
+  session_id: "session-1",
+  call_type: "chat",
+  status: "success",
+  spend: 2,
+  total_tokens: 1_100,
+  prompt_tokens: 1_000,
+  completion_tokens: 100,
+  startTime: "2031-05-01T08:00:00Z",
+  endTime: "2031-05-01T08:00:01Z",
+  request_duration_ms: 1_000,
+  ttft_ms: 100,
+  cache_hit: false,
+  session_total_count: 2,
+  session_total_spend: 4,
+  session_total_prompt_tokens: 2_000,
+  session_total_completion_tokens: 200,
+  session_total_tokens: 2_200,
+  session_cache_hit_count: 1,
+  ...overrides,
 });
 const completion = (
   calls: ReturnType<typeof call>[] = [],
@@ -399,6 +426,244 @@ describe("fixed management operations", () => {
     expect(managementFetch).not.toHaveBeenCalled();
     expect(input.confirm).not.toHaveBeenCalled();
     expect(input.onResult).not.toHaveBeenCalled();
+  });
+});
+
+describe("Aria cost analysis tools", () => {
+  it("should advertise exactly the tools shown in the administrator catalog", async () => {
+    const model = transport([completion()]);
+
+    await runLiteAdmin(options(), model.client);
+
+    const names = model.requests[0].tools
+      ?.filter((tool) => tool.type === "function")
+      .map((tool) => tool.function.name)
+      .toSorted();
+    expect(names).toEqual(
+      getAriaToolCatalog({ mode: "admin" })
+        .map(({ name }) => name)
+        .toSorted(),
+    );
+  });
+
+  it("should analyze a user's spending through bounded metadata endpoints", async () => {
+    const usage = (spend: number) => ({
+      results: [
+        {
+          date: dates.start_date,
+          metrics: {
+            spend,
+            api_requests: 2,
+            total_tokens: 2_200,
+            prompt_tokens: 2_000,
+            completion_tokens: 200,
+            cache_read_input_tokens: 100,
+            cache_creation_input_tokens: 0,
+          },
+        },
+      ],
+      metadata: {
+        total_spend: spend,
+        total_api_requests: 2,
+        total_tokens: 2_200,
+        total_prompt_tokens: 2_000,
+        total_completion_tokens: 200,
+        total_cache_read_input_tokens: 100,
+        total_cache_creation_input_tokens: 0,
+        total_successful_requests: 2,
+        total_failed_requests: 0,
+      },
+    });
+    const logs = {
+      data: [
+        analysisLog("request-1", { prompt_tokens: 120_000, completion_tokens: 1_000, total_tokens: 121_000 }),
+        analysisLog("request-2", {
+          model: "deepseek/deepseek-flash",
+          custom_llm_provider: "deepseek",
+          session_id: "session-2",
+        }),
+      ],
+      total: 2,
+      page: 1,
+      page_size: 100,
+      total_pages: 1,
+    };
+    managementFetch.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/user/daily/activity/aggregated")) {
+        return json(usage(url.searchParams.get("start_date") === dates.start_date ? 20 : 10));
+      }
+      if (url.pathname.endsWith("/spend/logs/ui")) return json(logs);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const model = transport([
+      completion([call("analyze_user_spend_anomalies", { ...dates, user_id: "user-1" })]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(options(), model.client);
+
+    expect(managementFetch).toHaveBeenCalledTimes(6);
+    const urls = managementFetch.mock.calls.map(([input]) => new URL(String(input)));
+    expect(urls.filter(({ pathname }) => pathname.endsWith("/user/daily/activity/aggregated"))).toHaveLength(2);
+    expect(urls.find(({ searchParams }) => searchParams.get("sort_by") === "spend")?.searchParams.get("user_id")).toBe(
+      "user-1",
+    );
+    expect(
+      urls.find(({ searchParams }) => searchParams.get("sort_by") === "total_tokens")?.searchParams.get("page_size"),
+    ).toBe("100");
+    expect(urls.find(({ searchParams }) => searchParams.get("sort_by") === "spend")?.searchParams.get("end_date")).toBe(
+      `${dates.end_date} 23:59:59.999999`,
+    );
+    expect(urls.find(({ searchParams }) => searchParams.get("model") === "unknown-model")).toBeDefined();
+    const result = JSON.parse(String(model.requests[1].messages.at(-1)?.content));
+    expect(result).toMatchObject({
+      operation: "analyze_user_spend_anomalies",
+      success: true,
+      result: {
+        user_id: "user-1",
+        spend_change_percent: 100,
+        limitations: expect.any(Array),
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain("messages");
+  });
+
+  it("should rank expensive sessions without exposing prompts or responses", async () => {
+    managementFetch.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      const page = Number(url.searchParams.get("page"));
+      return json({
+        data: [
+          analysisLog(`request-${page}`, {
+            session_id: `session-${page}`,
+            spend: page * 10,
+            session_total_spend: page * 10,
+          }),
+        ],
+        total: 2,
+        page,
+        page_size: 200,
+        total_pages: 2,
+      });
+    });
+    const model = transport([
+      completion([call("get_session_cost_summary", { ...dates, user_id: "user-1", session_id: null })]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(options(), model.client);
+
+    expect(managementFetch).toHaveBeenCalledTimes(2);
+    const firstQuery = new URL(String(managementFetch.mock.calls[0][0])).searchParams;
+    expect(firstQuery.get("group_by_session")).toBe("true");
+    expect(firstQuery.get("scope_session_totals")).toBe("true");
+    expect(firstQuery.get("require_session_id")).toBe("true");
+    expect(firstQuery.get("sort_by")).toBe("startTime");
+    expect(firstQuery.get("page_size")).toBe("200");
+    const result = JSON.parse(String(model.requests[1].messages.at(-1)?.content));
+    expect(result.result).toMatchObject({
+      user_id: "user-1",
+      sessions_scanned: 2,
+      results_truncated: false,
+      top_sessions: [
+        { session_id: "session-2", spend_usd: 20 },
+        { session_id: "session-1", spend_usd: 10 },
+      ],
+    });
+  });
+
+  it("should inspect one exact session in chronological order", async () => {
+    managementFetch.mockImplementation(async () =>
+      json({
+        data: [
+          analysisLog("request-2", {
+            session_id: "session-1",
+            startTime: "2031-05-01T09:00:00Z",
+            prompt_tokens: 20_000,
+          }),
+          analysisLog("request-1", {
+            session_id: "session-1",
+            startTime: "2031-05-01T08:00:00Z",
+          }),
+        ],
+        total: 700,
+        page: 1,
+        page_size: 100,
+        total_pages: 7,
+        summary: {
+          request_count: 700,
+          spend_usd: 700,
+          total_tokens: 700_000,
+          prompt_tokens: 630_000,
+          completion_tokens: 70_000,
+          cache_hit_count: 70,
+          failure_count: 70,
+          start_time: "2031-05-01T08:00:00Z",
+          end_time: "2031-05-02T08:00:00Z",
+          models: ["deepseek-flash", "deepseek-pro"],
+          providers: ["deepseek", "openai"],
+        },
+      }),
+    );
+    const model = transport([
+      completion([call("get_session_cost_summary", { ...dates, user_id: "user-1", session_id: "session-1" })]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(options(), model.client);
+
+    const url = new URL(String(managementFetch.mock.calls[0][0]));
+    const query = url.searchParams;
+    expect(url.pathname).toBe("/root/spend/logs/session/ui");
+    expect(query.get("session_id")).toBe("session-1");
+    expect(query.get("user_id")).toBe("user-1");
+    expect(query.get("start_date")).toBe(dates.start_date);
+    expect(query.get("end_date")).toBe(dates.end_date);
+    expect(query.has("group_by_session")).toBe(false);
+    expect(query.get("page_size")).toBe("100");
+    expect(query.get("include_summary")).toBe("true");
+    expect(managementFetch).toHaveBeenCalledTimes(5);
+    expect(new URL(String(managementFetch.mock.calls[1][0])).searchParams.has("include_summary")).toBe(false);
+    const result = JSON.parse(String(model.requests[1].messages.at(-1)?.content));
+    expect(result.result).toMatchObject({
+      found: true,
+      session_id: "session-1",
+      request_count: 700,
+      requests_scanned: 2,
+      results_truncated: true,
+      metrics_complete: true,
+      spend_usd: 700,
+      failure_count: 70,
+      models: ["deepseek-flash", "deepseek-pro"],
+      providers: ["deepseek", "openai"],
+      timeline_sample: [{ request_id: "request-1" }, { request_id: "request-2" }],
+    });
+  });
+
+  it.each([
+    [null, "top_sessions", []],
+    ["session-empty", "found", false],
+  ] as const)("should return an empty session result for session_id=%s", async (sessionId, field, expected) => {
+    managementFetch.mockImplementation(async () =>
+      json({
+        data: [],
+        total: 0,
+        page: 1,
+        page_size: sessionId ? 100 : 200,
+        total_pages: 0,
+      }),
+    );
+    const model = transport([
+      completion([call("get_session_cost_summary", { ...dates, user_id: "user-1", session_id: sessionId })]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(options(), model.client);
+
+    const result = JSON.parse(String(model.requests[1].messages.at(-1)?.content));
+    expect(result).toMatchObject({ operation: "get_session_cost_summary", success: true });
+    expect(result.result[field]).toEqual(expected);
   });
 });
 

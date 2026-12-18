@@ -371,6 +371,24 @@ describe("model result privacy", () => {
     });
   });
 
+  it("should recursively redact and bound analysis strings", () => {
+    const result = projectToolResult(
+      "analysis",
+      {
+        session_id: "session-sk-very-secret",
+        nested: { note: "Bearer private-token", long_value: "x".repeat(500) },
+        values: ["secret-session-value"],
+      },
+      ["secret-session-value"],
+    );
+
+    expect(result).toEqual({
+      session_id: "session-[redacted]",
+      nested: { note: "[redacted]", long_value: "x".repeat(400) },
+      values: ["[redacted]"],
+    });
+  });
+
   it("extracts a generated key only from the explicit response field", () => {
     expect(generatedKey({ key: "private-generated-value", metadata: { key: "other" } })).toBe(
       "private-generated-value",

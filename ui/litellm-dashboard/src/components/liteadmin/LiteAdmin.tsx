@@ -37,6 +37,7 @@ import { hasProxyWideSpendView, isProxyAdminRole } from "@/utils/roles";
 import { getPreferredLiteAdminModel, MAX_INPUT_LENGTH, resolveInferenceTarget } from "./agent";
 import { AriaAvatar } from "./AriaAvatar";
 import { ARIA_AGENT_LABEL } from "./aria-brand";
+import { AriaToolCatalog } from "./AriaToolCatalog";
 import { LiteAdminConversation } from "./LiteAdminConversation";
 import { LiteAdminHomeComposer } from "./LiteAdminHomeComposer";
 import { useLiteAdmin, type ConversationEntry, type LiteAdminSession } from "./useLiteAdmin";
@@ -447,6 +448,7 @@ function LiteAdminChat({ session, open, close }: { session: LiteAdminSession; op
   return (
     <Panel open={open} close={close} initialFocus={reviewRef} composer={composer}>
       <PanelHeader>
+        <AriaToolCatalog access={session.access} />
         <Button
           variant="ghost"
           size="sm"

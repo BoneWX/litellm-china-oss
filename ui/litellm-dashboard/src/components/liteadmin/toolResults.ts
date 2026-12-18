@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export type ResultKind = "key" | "team" | "user" | "budget" | "spend" | "usage" | "log";
+export type ResultKind = "key" | "team" | "user" | "budget" | "spend" | "usage" | "log" | "analysis";
 
 const limitedList = <Schema extends z.ZodType<unknown>>(schema: Schema, limit = 50) =>
   z.preprocess((value) => (Array.isArray(value) ? value.slice(0, limit) : value), z.array(schema));
@@ -15,17 +15,22 @@ export function generatedKey(value: unknown): string | undefined {
 }
 
 export function projectToolResult(kind: ResultKind, value: unknown, secrets: readonly string[]): unknown {
-  const text = z
-    .string()
-    .transform((value) =>
-      secrets
-        .filter(Boolean)
-        .reduce((safe, secret) => safe.split(secret).join("[redacted]"), value)
-        .replace(/\bsk-[\w-]+/g, "[redacted]")
-        .replace(/\bBearer\s+\S+/gi, "[redacted]")
-        .slice(0, 400),
-    )
-    .nullish();
+  const redactText = (input: string): string =>
+    secrets
+      .filter(Boolean)
+      .reduce((safe, secret) => safe.split(secret).join("[redacted]"), input)
+      .replace(/\bsk-[\w-]+/g, "[redacted]")
+      .replace(/\bBearer\s+\S+/gi, "[redacted]")
+      .slice(0, 400);
+  const redactValue = (input: unknown): unknown => {
+    if (typeof input === "string") return redactText(input);
+    if (Array.isArray(input)) return input.map(redactValue);
+    if (input !== null && typeof input === "object") {
+      return Object.fromEntries(Object.entries(input).map(([key, item]) => [key, redactValue(item)]));
+    }
+    return input;
+  };
+  const text = z.string().transform(redactText).nullish();
   const number = z.number().finite().nullish();
   const hash = z
     .string()
@@ -122,8 +127,10 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
     request_id: text,
     model: text,
     model_id: text,
+    custom_llm_provider: text,
     team_id: text,
     user: text,
+    session_id: text,
     call_type: text,
     status: text,
     spend: number,
@@ -135,6 +142,13 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
     request_duration_ms: number,
     ttft_ms: number,
     cache_hit: z.union([text, z.boolean()]),
+    session_total_count: number,
+    session_total_spend: number,
+    session_total_duration_ms: number,
+    session_cache_hit_count: number,
+    session_total_prompt_tokens: number,
+    session_total_completion_tokens: number,
+    session_total_tokens: number,
   };
   const log = z.object(logFields);
   const usageMetricFields = {
@@ -249,6 +263,7 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
     spend: limitedList(spend),
     usage,
     log: z.object({ ...pagination, data: limitedList(log) }),
+    analysis: z.unknown().transform(redactValue),
   };
   const parsed = schemas[kind].safeParse(value);
   if (!parsed.success)

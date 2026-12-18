@@ -4,6 +4,13 @@ import { z } from "zod";
 import { apiClient } from "@/components/networking";
 import { ApiError } from "@/lib/http/client";
 import type { components } from "@/lib/http/schema";
+import {
+  analyzeUserSpendAnomalies,
+  previousPeriod,
+  sessionAggregateSchema,
+  summarizeSessionDetail,
+  summarizeSessionPortfolio,
+} from "./spendAnalysis";
 import { generatedKey, projectToolResult, type ResultKind } from "./toolResults";
 import {
   buildUsageChart,
@@ -118,6 +125,20 @@ const requestLogsFields = {
   model: optionalText,
   status_filter: optional(z.enum(["success", "failure"])),
 };
+const ANALYSIS_PAGE_SIZE = 200;
+const ANALYSIS_SESSION_PAGE_SIZE = 100;
+const MAX_SESSION_PAGES = 5;
+const sessionPageInfoSchema = z.object({
+  total_pages: z.number().int().nonnegative().nullish(),
+  summary: sessionAggregateSchema.nullish(),
+});
+
+function logWindow(range: { start_date: string; end_date: string }) {
+  return {
+    start_date: `${range.start_date} 00:00:00`,
+    end_date: `${range.end_date} 23:59:59.999999`,
+  };
+}
 
 export function createLiteAdminOperations(context: OperationContext) {
   const usageSources = new Map<string, UsageChartSource>();
@@ -126,6 +147,45 @@ export function createLiteAdminOperations(context: OperationContext) {
     context.assertCurrent();
   };
   const auth = { accessToken: context.accessToken, signal: context.signal };
+  const sessionLogPages = async (
+    range: { start_date: string; end_date: string },
+    userId: string,
+    sessionId: string | undefined,
+  ) => {
+    const endpoint = sessionId ? "/spend/logs/session/ui" : "/spend/logs/ui";
+    const query = sessionId
+      ? {
+          session_id: sessionId,
+          user_id: userId,
+          start_date: range.start_date,
+          end_date: range.end_date,
+          page_size: ANALYSIS_SESSION_PAGE_SIZE,
+        }
+      : {
+          ...logWindow(range),
+          user_id: userId,
+          page_size: ANALYSIS_PAGE_SIZE,
+          sort_by: "startTime",
+          sort_order: "desc",
+          group_by_session: true,
+          scope_session_totals: true,
+          require_session_id: true,
+        };
+    const first = await apiClient.get<unknown>(endpoint, {
+      ...auth,
+      query: { ...query, page: 1, ...(sessionId ? { include_summary: true } : {}) },
+    });
+    active();
+    const firstInfo = sessionPageInfoSchema.parse(first);
+    const pageCount = Math.min(MAX_SESSION_PAGES, Math.max(1, firstInfo.total_pages ?? 1));
+    const remaining = await Promise.all(
+      Array.from({ length: pageCount - 1 }, (_, index) =>
+        apiClient.get<unknown>(endpoint, { ...auth, query: { ...query, page: index + 2 } }),
+      ),
+    );
+    active();
+    return { pages: [first, ...remaining], summary: firstInfo.summary ?? null };
+  };
   const chartDefinition = {
     name: "render_usage_chart",
     description:
@@ -421,8 +481,89 @@ export function createLiteAdminOperations(context: OperationContext) {
       (a) =>
         apiClient.get<unknown>("/spend/logs/ui", {
           ...auth,
-          query: { ...a, start_date: `${a.start_date} 00:00:00`, end_date: `${a.end_date} 23:59:59` },
+          query: { ...a, ...logWindow(a) },
         }),
+    ),
+    operation("read", "analysis")(
+      "analyze_user_spend_anomalies",
+      "Analyze one user's spending against the preceding period of equal length using usage aggregates and bounded request metadata, excluding prompts and responses. Use this for cost growth, context size, cache reuse, concentration, failed requests and provider routing questions. Statistical signals are review prompts, not proof of misuse",
+      dated({ user_id: text }),
+      async (a) => {
+        const comparisonPeriod = previousPeriod(a);
+        const window = logWindow(a);
+        const baseLogQuery = {
+          ...window,
+          user_id: a.user_id,
+          page: 1,
+          sort_order: "desc",
+        };
+        const [currentUsage, previousUsage, topSpend, topTokens, recentLogs, invalidModelLogs] = await Promise.all([
+          apiClient.get<unknown>("/user/daily/activity/aggregated", {
+            ...auth,
+            query: { ...a, api_key_limit: 20 },
+          }),
+          apiClient.get<unknown>("/user/daily/activity/aggregated", {
+            ...auth,
+            query: { ...comparisonPeriod, user_id: a.user_id, api_key_limit: 20 },
+          }),
+          apiClient.get<unknown>("/spend/logs/ui", {
+            ...auth,
+            query: { ...baseLogQuery, sort_by: "spend", page_size: 100 },
+          }),
+          apiClient.get<unknown>("/spend/logs/ui", {
+            ...auth,
+            query: { ...baseLogQuery, sort_by: "total_tokens", page_size: 100 },
+          }),
+          apiClient.get<unknown>("/spend/logs/ui", {
+            ...auth,
+            query: { ...baseLogQuery, sort_by: "startTime", page_size: ANALYSIS_PAGE_SIZE },
+          }),
+          apiClient.get<unknown>("/spend/logs/ui", {
+            ...auth,
+            query: { ...baseLogQuery, sort_by: "spend", page_size: 50, model: "unknown-model" },
+          }),
+        ]);
+        active();
+        return analyzeUserSpendAnomalies({
+          userId: a.user_id,
+          period: { start_date: a.start_date, end_date: a.end_date },
+          comparisonPeriod,
+          currentUsage,
+          previousUsage,
+          topSpend,
+          topTokens,
+          recentLogs,
+          invalidModelLogs,
+        });
+      },
+    ),
+    operation("read", "analysis")(
+      "get_session_cost_summary",
+      "Rank a user's most expensive sessions in a date range, or inspect one exact session_id to summarize request count, spend, input and output tokens, cache reuse, failures, model or provider switching and a bounded request-metadata timeline. Omit session_id to rank sessions. Prompts and responses are excluded",
+      dated({ user_id: text, session_id: optionalText }),
+      async (a) => {
+        const { pages, summary } = await sessionLogPages(a, a.user_id, a.session_id);
+        if (a.session_id) {
+          return {
+            user_id: a.user_id,
+            period: { start_date: a.start_date, end_date: a.end_date },
+            ...summarizeSessionDetail(
+              pages,
+              a.session_id,
+              {
+                userId: a.user_id,
+                period: { start_date: a.start_date, end_date: a.end_date },
+              },
+              summary,
+            ),
+          };
+        }
+        return {
+          user_id: a.user_id,
+          period: { start_date: a.start_date, end_date: a.end_date },
+          ...summarizeSessionPortfolio(pages),
+        };
+      },
     ),
   ];
 }

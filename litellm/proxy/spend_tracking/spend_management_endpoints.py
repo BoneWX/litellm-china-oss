@@ -2628,6 +2628,14 @@ async def ui_view_spend_logs(
         default=False,
         description="Paginate over sessions instead of raw logs: one representative row per session, total counts sessions",
     ),
+    scope_session_totals: bool = fastapi.Query(
+        default=False,
+        description="Aggregate enriched session totals within the current filters. Honored when group_by_session=true",
+    ),
+    require_session_id: bool = fastapi.Query(
+        default=False,
+        description="Exclude rows without a real session_id. Honored when group_by_session=true",
+    ),
     session_cursor: str | None = fastapi.Query(
         default=None,
         description=(
@@ -2732,7 +2740,11 @@ async def ui_view_spend_logs(
                     param=None,
                     code=status.HTTP_400_BAD_REQUEST,
                 )
-            formats: Final = ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d"] if is_v2 else ["%Y-%m-%d %H:%M:%S"]
+            formats: Final = (
+                ["%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"]
+                if is_v2
+                else ["%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"]
+            )
 
             def parse_date(date_str: str) -> datetime:
                 date_str = date_str.strip()
@@ -2741,7 +2753,11 @@ async def ui_view_spend_logs(
                         return datetime.strptime(date_str, fmt).replace(tzinfo=timezone.utc)
                     except ValueError:
                         continue
-                expected: Final = "'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM:SS'" if is_v2 else "'YYYY-MM-DD HH:MM:SS'"
+                expected: Final = (
+                    "'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM:SS[.ffffff]'"
+                    if is_v2
+                    else "'YYYY-MM-DD HH:MM:SS[.ffffff]'"
+                )
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Invalid date format: {date_str}. Expected: {expected}",
@@ -2976,6 +2992,9 @@ async def ui_view_spend_logs(
             sql_params.append(json.dumps(used_client_oauth_token))
             p += 1
 
+        if require_session_id and group_by_session is True and not is_search_lookup:
+            sql_conditions.append("COALESCE(session_id, '') <> ''")
+
         if (
             group_by_session is True
             and not is_v2
@@ -2993,6 +3012,7 @@ async def ui_view_spend_logs(
                 page_size=page_size,
                 sort_desc=order_direction != "asc",
                 session_cursor=session_cursor,
+                scope_session_totals=scope_session_totals,
             )
 
         if status_filter is not None and group_by_session is True and not is_search_lookup:
@@ -3154,6 +3174,7 @@ async def _ui_session_grouped_spend_logs(
     page_size: int,
     sort_desc: bool,
     session_cursor: str | None,
+    scope_session_totals: bool,
 ) -> Mapping[str, object]:
     """One row per session, keyset-paginated by last activity. ``read_session_page`` picks and counts the sessions,
     and each is shown by its final agent outcome or newest non-MCP row."""
@@ -3192,6 +3213,8 @@ async def _ui_session_grouped_spend_logs(
         (session_page.total + page_size - 1) // page_size,
         enrich_session_counts=True,
         total_is_capped=session_page.total_is_capped,
+        session_scope_sql=where_clause if scope_session_totals else None,
+        session_scope_params=sql_params if scope_session_totals else (),
     )
     return {**response, "next_session_cursor": session_page.next_cursor, "has_more": session_page.has_more}
 
@@ -4479,6 +4502,13 @@ async def ui_view_session_spend_logs(
     session_id: str = fastapi.Query(
         description="Get all spend logs for a particular session",
     ),
+    user_id: str | None = fastapi.Query(default=None, description="Filter session logs by user_id"),
+    start_date: str | None = fastapi.Query(default=None, description="Inclusive UTC start date (YYYY-MM-DD)"),
+    end_date: str | None = fastapi.Query(default=None, description="Inclusive UTC end date (YYYY-MM-DD)"),
+    include_summary: bool = fastapi.Query(
+        default=False,
+        description="Include full-window session aggregates alongside the paginated metadata rows",
+    ),
     page: int = fastapi.Query(
         default=1,
         ge=1,
@@ -4513,6 +4543,32 @@ async def ui_view_session_spend_logs(
                 detail="Database not connected",
             )
 
+        if (start_date is None) != (end_date is None):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="start_date and end_date must be supplied together",
+            )
+        try:
+            start_obj: Final = (
+                datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                if start_date is not None
+                else None
+            )
+            end_exclusive: Final = (
+                datetime.strptime(end_date, "%Y-%m-%d").replace(tzinfo=timezone.utc) + timedelta(days=1)
+                if end_date is not None
+                else None
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="start_date and end_date must use YYYY-MM-DD",
+            ) from exc
+        if start_obj is not None and end_exclusive is not None and end_exclusive <= start_obj:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="end_date must not be before start_date"
+            )
+
         read_scope: Final = (
             AllRows()
             if is_admin_view_safe(user_api_key_dict=user_api_key_dict)
@@ -4520,9 +4576,22 @@ async def ui_view_session_spend_logs(
             if _can_user_view_spend_log(user_api_key_dict=user_api_key_dict)
             else OwnedRows(user_api_key_dict.user_id)
         )
-        scope_clause, scope_params = read_scope_sql(read_scope, 4)
-        scope_sql: Final = f" AND {scope_clause}" if scope_clause else ""
-        where_conditions: Final = {"session_id": session_id, **_read_scope_where(read_scope)}
+        scope_where: Final = _read_scope_where(read_scope)
+        request_where: Final = {
+            "session_id": session_id,
+            **({"user": user_id} if user_id is not None else {}),
+            **(
+                {
+                    "startTime": {
+                        "gte": start_obj.isoformat(),
+                        "lt": end_exclusive.isoformat(),
+                    }
+                }
+                if start_obj is not None and end_exclusive is not None
+                else {}
+            ),
+        }
+        where_conditions: Final = {"AND": [scope_where, request_where]} if scope_where else request_where
 
         # Calculate pagination offsets
         skip: Final = (page - 1) * page_size
@@ -4530,6 +4599,27 @@ async def ui_view_session_spend_logs(
         # Get total count for pagination metadata
         total_records: Final = await _count_spend_logs(prisma_client, where_conditions)
 
+        user_filters: Final = (('"user" = $4', user_id),) if user_id is not None else ()
+        date_start_index: Final = 4 + len(user_filters)
+        date_filters: Final = (
+            (
+                (f"\"startTime\" >= (${date_start_index}::timestamptz AT TIME ZONE 'UTC')", start_obj),
+                (f"\"startTime\" < (${date_start_index + 1}::timestamptz AT TIME ZONE 'UTC')", end_exclusive),
+            )
+            if start_obj is not None and end_exclusive is not None
+            else ()
+        )
+        filter_params: Final = (
+            *(value for _, value in user_filters),
+            *(value for _, value in date_filters),
+        )
+        scope_clause, scope_params = read_scope_sql(read_scope, 4 + len(filter_params))
+        sql_conditions: Final = (
+            "session_id = $1",
+            *(clause for clause, _ in user_filters),
+            *(clause for clause, _ in date_filters),
+            *((scope_clause,) if scope_clause else ()),
+        )
         # Query with raw SQL to exclude heavy columns (messages, response, proxy_server_request)
         sql_query: Final = f"""
             SELECT
@@ -4541,24 +4631,75 @@ async def ui_view_session_spend_logs(
                 organization_id, end_user, requester_ip_address,
                 session_id, status, mcp_namespaced_tool_name, agent_id
             FROM "LiteLLM_SpendLogs"
-            WHERE session_id = $1{scope_sql}
+            WHERE {" AND ".join(sql_conditions)}
             ORDER BY "startTime" DESC
             LIMIT $2 OFFSET $3
         """
         result: Final[Sequence[Mapping[str, object]]] = await _query_raw(
-            prisma_client, sql_query, session_id, page_size, skip, *scope_params
+            prisma_client, sql_query, session_id, page_size, skip, *filter_params, *scope_params
         )
         _hydrate_spend_log_metadata(result)
 
         total_pages: Final = (total_records + page_size - 1) // page_size
-
-        return {
+        response: Final = {
             "data": result,
             "total": total_records,
             "page": page,
             "page_size": page_size,
             "total_pages": total_pages,
         }
+        if include_summary:
+            summary_user_filters: Final = (('"user" = $2', user_id),) if user_id is not None else ()
+            summary_date_start: Final = 2 + len(summary_user_filters)
+            summary_date_filters: Final = (
+                (
+                    (f"\"startTime\" >= (${summary_date_start}::timestamptz AT TIME ZONE 'UTC')", start_obj),
+                    (f"\"startTime\" < (${summary_date_start + 1}::timestamptz AT TIME ZONE 'UTC')", end_exclusive),
+                )
+                if start_obj is not None and end_exclusive is not None
+                else ()
+            )
+            summary_scope_clause, summary_scope_params = read_scope_sql(read_scope, 2 + len(filter_params))
+            summary_conditions: Final = (
+                "session_id = $1",
+                *(clause for clause, _ in summary_user_filters),
+                *(clause for clause, _ in summary_date_filters),
+                *((summary_scope_clause,) if summary_scope_clause else ()),
+            )
+            summary_rows: Final[Sequence[Mapping[str, object]]] = await _query_raw(
+                prisma_client,
+                f"""
+                SELECT
+                    COUNT(*)::int AS request_count,
+                    COALESCE(SUM(spend), 0)::double precision AS spend_usd,
+                    COALESCE(SUM(total_tokens), 0)::bigint AS total_tokens,
+                    COALESCE(SUM(prompt_tokens), 0)::bigint AS prompt_tokens,
+                    COALESCE(SUM(completion_tokens), 0)::bigint AS completion_tokens,
+                    COUNT(*) FILTER (WHERE LOWER(cache_hit) = 'true')::int AS cache_hit_count,
+                    COUNT(*) FILTER (
+                        WHERE COALESCE(LOWER(status), 'success') NOT IN ('success', 'ok', 'completed')
+                    )::int AS failure_count,
+                    MIN("startTime") AS start_time,
+                    MAX(COALESCE("endTime", "startTime")) AS end_time,
+                    COALESCE(
+                        ARRAY_AGG(DISTINCT model) FILTER (WHERE model IS NOT NULL AND model <> ''),
+                        ARRAY[]::text[]
+                    ) AS models,
+                    COALESCE(
+                        ARRAY_AGG(DISTINCT custom_llm_provider) FILTER (
+                            WHERE custom_llm_provider IS NOT NULL AND custom_llm_provider <> ''
+                        ),
+                        ARRAY[]::text[]
+                    ) AS providers
+                FROM "LiteLLM_SpendLogs"
+                WHERE {" AND ".join(summary_conditions)}
+                """,
+                session_id,
+                *filter_params,
+                *summary_scope_params,
+            )
+            return {**response, "summary": summary_rows[0] if summary_rows else None}
+        return response
     except Exception as e:
         if isinstance(e, HTTPException):
             raise e
@@ -4578,6 +4719,8 @@ async def _build_ui_spend_logs_response(
     total_pages: int,
     enrich_session_counts: bool = True,
     total_is_capped: bool = False,
+    session_scope_sql: str | None = None,
+    session_scope_params: Sequence[object] = (),
 ) -> dict[str, object]:
     """
     Build the paginated response for the UI spend-logs endpoint.
@@ -4634,6 +4777,12 @@ async def _build_ui_spend_logs_response(
                     if (row.get("api_key") if isinstance(row, dict) else getattr(row, "api_key", None)) is not None
                 }
             )
+            scope_sql: Final = f" AND ({session_scope_sql})" if session_scope_sql else ""
+            scope_params: Final = tuple(session_scope_params)
+            session_ids_param: Final = len(scope_params) + 1
+            api_keys_param: Final = session_ids_param + 1
+            model_length_param: Final = api_keys_param + 1
+            model_limit_param: Final = model_length_param + 1
             rows: Final[Sequence[_SessionSpendRow]] = await _query_spend_logs(
                 prisma_client,
                 f"""
@@ -4663,23 +4812,26 @@ async def _build_ui_spend_logs_response(
                            COALESCE(SUM(completion_tokens), 0)::bigint AS session_total_completion_tokens,
                            COALESCE(SUM(total_tokens), 0)::bigint AS session_total_tokens
                     FROM "LiteLLM_SpendLogs"
-                    WHERE session_id = ANY($1::text[])
-                      AND api_key = ANY($2::text[])
+                    WHERE session_id = ANY(${session_ids_param}::text[])
+                      AND api_key = ANY(${api_keys_param}::text[])
+                      {scope_sql}
                     GROUP BY session_id, api_key
                 ) s
                 LEFT JOIN LATERAL (
                     SELECT ARRAY_AGG(d.model ORDER BY d.model) AS session_models
                     FROM (
-                        SELECT DISTINCT LEFT(model, $3::int) AS model
+                        SELECT DISTINCT LEFT(model, ${model_length_param}::int) AS model
                         FROM "LiteLLM_SpendLogs"
                         WHERE session_id = s.session_id
                           AND api_key = s.api_key
+                          {scope_sql}
                           AND model IS NOT NULL AND model <> ''
                         ORDER BY 1
-                        LIMIT $4::int
+                        LIMIT ${model_limit_param}::int
                     ) d
                 ) m ON TRUE
                 """,
+                *scope_params,
                 session_ids,
                 authorized_api_keys,
                 _SESSION_MODEL_NAME_MAX_LEN,

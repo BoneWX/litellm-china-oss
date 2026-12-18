@@ -2183,6 +2183,138 @@ async def test_ui_view_session_spend_logs_pagination(client, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_ui_view_session_spend_logs_filters_user_and_inclusive_date_range(client, monkeypatch):
+    class MockDB:
+        async def count(self, *args, **kwargs):
+            assert kwargs.get("where") == {
+                "session_id": "session-123",
+                "user": "user-1",
+                "startTime": {
+                    "gte": "2024-01-01T00:00:00+00:00",
+                    "lt": "2024-01-03T00:00:00+00:00",
+                },
+            }
+            return 1
+
+        async def query_raw(self, sql_query, *params):
+            if "AS request_count" in sql_query:
+                assert 'MAX(COALESCE("endTime", "startTime")) AS end_time' in sql_query
+                assert '"user" = $2' in sql_query
+                assert '"startTime" >= ($3::timestamptz AT TIME ZONE \'UTC\')' in sql_query
+                assert '"startTime" < ($4::timestamptz AT TIME ZONE \'UTC\')' in sql_query
+                assert params == (
+                    "session-123",
+                    "user-1",
+                    datetime.datetime(2024, 1, 1, tzinfo=timezone.utc),
+                    datetime.datetime(2024, 1, 3, tzinfo=timezone.utc),
+                )
+                return [
+                    {
+                        "request_count": 1,
+                        "spend_usd": 12.5,
+                        "total_tokens": 1100,
+                        "prompt_tokens": 1000,
+                        "completion_tokens": 100,
+                        "cache_hit_count": 0,
+                        "failure_count": 0,
+                        "start_time": "2024-01-01T01:00:00Z",
+                        "end_time": "2024-01-01T01:00:00Z",
+                        "models": ["chat-model"],
+                        "providers": ["openai"],
+                    }
+                ]
+            assert '"user" = $4' in sql_query
+            assert '"startTime" >= ($5::timestamptz AT TIME ZONE \'UTC\')' in sql_query
+            assert '"startTime" < ($6::timestamptz AT TIME ZONE \'UTC\')' in sql_query
+            assert params[0] == "session-123"
+            assert params[1:3] == (50, 0)
+            assert params[3] == "user-1"
+            assert params[4] == datetime.datetime(2024, 1, 1, tzinfo=timezone.utc)
+            assert params[5] == datetime.datetime(2024, 1, 3, tzinfo=timezone.utc)
+            return [{"request_id": "req1", "session_id": "session-123", "user": "user-1"}]
+
+    class MockPrismaClient:
+        read_db = property(lambda self: ReadTargetOf(self.db))
+
+        def __init__(self):
+            self.db = MockDB()
+            self.db.litellm_spendlogs = self.db
+
+    monkeypatch.setattr("litellm.proxy.proxy_server.prisma_client", MockPrismaClient())
+    app.dependency_overrides[ps.user_api_key_auth] = lambda: UserAPIKeyAuth(
+        user_role=LitellmUserRoles.PROXY_ADMIN, user_id="admin_user"
+    )
+
+    try:
+        response = client.get(
+            "/spend/logs/session/ui",
+            params={
+                "session_id": "session-123",
+                "user_id": "user-1",
+                "start_date": "2024-01-01",
+                "end_date": "2024-01-02",
+                "include_summary": "true",
+            },
+            headers={"Authorization": "Bearer sk-test"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["data"][0]["request_id"] == "req1"
+        assert response.json()["summary"]["request_count"] == 1
+        assert response.json()["summary"]["spend_usd"] == 12.5
+    finally:
+        app.dependency_overrides.pop(ps.user_api_key_auth, None)
+
+
+@pytest.mark.asyncio
+async def test_ui_view_session_spend_logs_combines_caller_scope_with_requested_user(client, monkeypatch):
+    class MockDB:
+        async def count(self, *args, **kwargs):
+            assert kwargs.get("where") == {
+                "AND": [
+                    {"user": "user-1"},
+                    {"session_id": "session-123", "user": "user-2"},
+                ]
+            }
+            return 0
+
+        async def query_raw(self, sql_query, *params):
+            assert '"user" = $4' in sql_query
+            assert '"user" = $5' in sql_query
+            assert params[:5] == ("session-123", 50, 0, "user-2", "user-1")
+            return []
+
+    class MockPrismaClient:
+        read_db = property(lambda self: ReadTargetOf(self.db))
+
+        def __init__(self):
+            self.db = MockDB()
+            self.db.litellm_spendlogs = self.db
+
+    monkeypatch.setattr("litellm.proxy.proxy_server.prisma_client", MockPrismaClient())
+
+    async def no_teams(*args, **kwargs):
+        return []
+
+    monkeypatch.setitem(app.dependency_overrides, get_log_team_lookup, lambda: no_teams)
+    app.dependency_overrides[ps.user_api_key_auth] = lambda: UserAPIKeyAuth(
+        user_role=LitellmUserRoles.INTERNAL_USER, user_id="user-1"
+    )
+    try:
+        response = client.get(
+            "/spend/logs/session/ui",
+            params={"session_id": "session-123", "user_id": "user-2"},
+            headers={"Authorization": "Bearer sk-test"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["total"] == 0
+        assert response.json()["data"] == []
+    finally:
+        app.dependency_overrides.pop(ps.user_api_key_auth, None)
+
+
+@pytest.mark.asyncio
 async def test_ui_view_session_spend_logs_rehydrates_metadata_jsonb_text(client, monkeypatch):
     """The session sidebar reads metadata fields as object properties, so this endpoint
     must re-hydrate the JSONB column that query_raw hands back as a string, exactly as
@@ -2229,10 +2361,14 @@ async def test_ui_view_session_spend_logs_includes_permitted_team_logs(client, m
     class MockDB:
         async def count(self, *args, **kwargs):
             assert kwargs.get("where") == {
-                "session_id": "session-123",
-                "OR": [
-                    {"user": "user-1"},
-                    {"team_id": {"in": ["team-9"]}},
+                "AND": [
+                    {
+                        "OR": [
+                            {"user": "user-1"},
+                            {"team_id": {"in": ["team-9"]}},
+                        ]
+                    },
+                    {"session_id": "session-123"},
                 ],
             }
             return 1
@@ -5040,6 +5176,64 @@ async def test_build_ui_spend_logs_response_dict_rows_session_counts():
 
 
 @pytest.mark.asyncio
+async def test_build_ui_spend_logs_response_scopes_session_totals_when_requested():
+    from litellm.proxy.spend_tracking.spend_management_endpoints import (
+        _build_ui_spend_logs_response,
+    )
+
+    session_id = "sess-scoped"
+    api_key = "hashed-key-scoped"
+    start = datetime.datetime(2024, 1, 1, tzinfo=timezone.utc)
+    mock_prisma = MagicMock()
+    mock_prisma.db.query_raw = AsyncMock(
+        return_value=[
+            {
+                "session_id": session_id,
+                "api_key": api_key,
+                "session_total_count": 1,
+                "session_total_spend": 2.5,
+                "session_total_duration_ms": 1000,
+                "mcp_tool_call_count": 0,
+                "mcp_tool_call_spend": 0.0,
+                "session_cache_hit_count": 0,
+                "session_llm_count": 1,
+                "session_agent_count": 0,
+                "session_total_prompt_tokens": 1000,
+                "session_total_completion_tokens": 100,
+                "session_total_tokens": 1100,
+                "session_models": ["chat-model"],
+            }
+        ]
+    )
+    statement_timeout_reads(mock_prisma, mock_prisma.db.query_raw)
+
+    result = await _build_ui_spend_logs_response(
+        prisma_client=mock_prisma,
+        data=[{"request_id": "req-1", "session_id": session_id, "api_key": api_key, "call_type": "chat"}],
+        total_records=1,
+        page=1,
+        page_size=50,
+        total_pages=1,
+        enrich_session_counts=True,
+        session_scope_sql='"user" = $1 AND "startTime" >= $2',
+        session_scope_params=("user-1", start),
+    )
+
+    call_args = mock_prisma.db.query_raw.await_args.args
+    sql_query = call_args[0]
+    assert '"user" = $1 AND "startTime" >= $2' in sql_query
+    assert "session_id = ANY($3::text[])" in sql_query
+    assert "api_key = ANY($4::text[])" in sql_query
+    assert call_args[1:3] == ("user-1", start)
+    assert call_args[3] == [session_id]
+    assert call_args[4] == [api_key]
+    row = result["data"][0]
+    assert row["session_total_count"] == 1
+    assert row["session_total_spend"] == 2.5
+    assert row["session_models"] == ["chat-model"]
+
+
+@pytest.mark.asyncio
 async def test_build_ui_spend_logs_response_caps_session_models():
     """The per-session model list is bounded server-side and flags when it was cut."""
     from litellm.proxy.spend_tracking.spend_management_endpoints import (
@@ -7372,6 +7566,47 @@ async def test_ui_view_spend_logs_group_by_session_first_page(client, monkeypatc
         ) in rep_call[0]
         assert rep_call[-2] == ["sess-1", "req-solo"]
         assert rep_call[-1] == ["hashed-key", "hashed-key"]
+    finally:
+        app.dependency_overrides.pop(ps.user_api_key_auth, None)
+
+
+@pytest.mark.asyncio
+async def test_ui_view_spend_logs_group_by_session_can_require_real_sessions_and_scope_totals(client, monkeypatch):
+    page_rows = [_session_page_row("sess-1", "2026-08-29 10:00:00")]
+    reps = [_session_representative_row("req-1", "sess-1")]
+    mock_prisma = _session_grouped_mock_prisma(page_rows, 1, reps)
+    monkeypatch.setattr("litellm.proxy.proxy_server.prisma_client", mock_prisma)
+    monkeypatch.setattr(
+        "litellm.proxy.spend_tracking.spend_management_endpoints._is_admin_view_safe",
+        lambda user_api_key_dict: True,
+    )
+    app.dependency_overrides[ps.user_api_key_auth] = lambda: UserAPIKeyAuth(
+        user_role=LitellmUserRoles.PROXY_ADMIN, user_id="admin_user"
+    )
+    try:
+        start_date, _ = _default_date_range()
+        end_date = datetime.datetime.now(timezone.utc).strftime("%Y-%m-%d 23:59:59.999999")
+        response = client.get(
+            "/spend/logs/ui",
+            params={
+                "start_date": start_date,
+                "end_date": end_date,
+                "user_id": "user-1",
+                "group_by_session": "true",
+                "require_session_id": "true",
+                "scope_session_totals": "true",
+                "page_size": 50,
+            },
+            headers={"Authorization": "Bearer sk-test"},
+        )
+
+        assert response.status_code == 200, response.text
+        emitted = [call.args for call in mock_prisma.db.query_raw.await_args_list]
+        assert "COALESCE(session_id, '') <> ''" in emitted[0][0]
+        totals_sql = emitted[-1][0]
+        assert '"user" = $' in totals_sql
+        assert '"startTime" >=' in totals_sql
+        assert "session_id = ANY($" in totals_sql
     finally:
         app.dependency_overrides.pop(ps.user_api_key_auth, None)
 
