@@ -14,8 +14,6 @@ KEY_INHERIT_TEAM_BUDGET_NOTICE_KEY: Final = "inherit_team_budget_notice"
 MAX_BUDGET_NOTICE_THRESHOLDS: Final = 20
 MAX_BUDGET_NOTICE_CONTENT_LENGTH: Final = 120
 BUDGET_NOTICE_CODE: Final = "notice"
-BUDGET_NOTICE_BEGIN_MARKER: Final = "<!-- litellm-budget-notice:begin -->"
-BUDGET_NOTICE_END_MARKER: Final = "<!-- litellm-budget-notice:end -->"
 BUDGET_NOTICE_RESPONSE_HEADERS: Final = (
     "x-litellm-budget-notice",
     "x-litellm-budget-notice-spend",
@@ -45,8 +43,6 @@ class BudgetNoticeThreshold(BaseModel):
             raise ValueError("budget notice content must be a string")
         if any(unicodedata.category(character) in {"Cc", "Zl", "Zp"} for character in value):
             raise ValueError("budget notice content cannot contain control characters")
-        if BUDGET_NOTICE_BEGIN_MARKER in value or BUDGET_NOTICE_END_MARKER in value:
-            raise ValueError("budget notice content cannot contain reserved notice markers")
         content: Final = value.strip()
         if len(content) > MAX_BUDGET_NOTICE_CONTENT_LENGTH:
             raise ValueError(f"budget notice content must be at most {MAX_BUDGET_NOTICE_CONTENT_LENGTH} characters")

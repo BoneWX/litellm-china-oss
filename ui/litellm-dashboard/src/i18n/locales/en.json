@@ -8387,7 +8387,7 @@
           "removeThreshold": "Remove budget alert threshold",
           "addThreshold": "Add Budget Alert Threshold",
           "keyBudgetNoticeThresholds": "Member Key Default Response Notices (CNY)",
-          "keyBudgetNoticeThresholdsHint": "Applied to team keys that inherit the team default. Each tier can include optional content shown with the fixed prefix at the start of the next assistant reply."
+          "keyBudgetNoticeThresholdsHint": "Applied to team keys that inherit the team default. Each tier can include optional notice content used in the fixed response notice template."
         },
         "resetBudget": "Reset Budget",
         "resetBudgetPlaceholder": "Never resets",

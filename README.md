@@ -182,15 +182,7 @@ API 参考、AI 中心、响应缓存和其它开发工具不受影响。
 
 管理后台可以在团队设置中配置成员 Key 的默认响应提醒档位，在单个 Key 上选择继承团队默认值或设置自己的多档金额。每个档位包含 CNY 金额和可选的补充内容，使用与 Key 花费相同的数值口径，达到档位后仍允许继续调用接口。旧版纯数字档位继续兼容，读取时视为补充内容为空。
 
-每个预算周期内，每个档位默认提示一次。下一次成功请求会把提醒显示在模型回复开头，覆盖 OpenAI Chat Completions、Responses API 和 Anthropic Messages 的流式与非流式响应，并覆盖 Responses API WebSocket 连接，例如
-
-```text
-当前 Key 已达到 ￥100 金额档位，请关注余额
-```
-
-Codex、Claude Code 和其他只展示模型回复的客户端无需安装本地 hook 或代理即可看到提示。提醒带有内部 HTML 注释标记 `<!-- litellm-budget-notice:begin -->` 和 `<!-- litellm-budget-notice:end -->`，后续请求回传历史时由 LiteLLM 自动剥离，模型上下文、护栏和路由不会收到合成提醒，用户消息或工具消息不受影响。纯文本补全 `/v1/completions` 不注入聊天格式的可见提醒，仍保留响应头。
-
-同一响应仍会返回以下响应头，供支持读取原始 HTTP 头的程序使用
+每个预算周期内，每个档位默认提示一次。下一次成功请求会返回以下响应头
 
 ```text
 x-litellm-budget-notice: 100
@@ -202,7 +194,7 @@ x-litellm-budget-notice-source: team
 
 `code` 固定为 `notice`。`content` 是补充内容的 UTF-8 百分号编码，内容为空时不返回该响应头。调用方可以按 `当前 Key 已达到 ￥${threshold} 金额档位` 开头展示，存在补充内容时再拼接中文逗号和内容。`source` 为 `team` 时表示使用团队默认档位，为 `key` 时表示使用 Key 自定义档位。Key 自定义档位会完全覆盖团队档位，两者不会合并。`max_budget` 仍然是独立的硬预算上限，达到后继续按原有规则返回 `budget_exceeded`。
 
-补充内容最多 120 个字符，不能包含换行、控制字符或上述保留标记。
+补充内容最多 120 个字符，不能包含换行或控制字符。
 
 当前实现不要求 Redis。每档一次的状态保存在 LiteLLM 进程内，适合单 worker 部署。进程重启或切换 worker 后，仍处于阈值以上的 Key 可能再次收到一次提示。多 worker 或需要跨进程共享通知状态时，应再引入共享缓存。
 
@@ -215,7 +207,7 @@ inherit_team_budget_notice
 
 后端会把它们保存到 `key.metadata.budget_notice_thresholds` 和 `key.metadata.inherit_team_budget_notice`。团队默认档位保存在 `team.metadata.key_budget_notice_thresholds`。
 
-代理的默认 CORS 配置会暴露上述响应头。如果部署覆盖了 CORS 配置，需要保留这些响应头。非浏览器调用方既可以展示模型回复中的可见提醒，也可以解码补充内容并自行展示。
+代理的默认 CORS 配置会暴露上述响应头。如果部署覆盖了 CORS 配置，需要保留这些响应头。非浏览器调用方可以解码补充内容并在自己的产品中展示提示。
 
 ### Aria 管理员工具目录与用户成本分析
 

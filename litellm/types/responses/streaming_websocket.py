@@ -2,10 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
-
-if TYPE_CHECKING:
-    from litellm.types.proxy.auth.user_api_key_auth import UserAPIKeyAuth
+from typing import Protocol
 
 
 class ResponsesClientWebSocket(Protocol):
@@ -24,21 +21,6 @@ class ResponsesBackendWebSocket(Protocol):
     async def send(self, message: str) -> None: ...
 
     async def close(self) -> None: ...
-
-
-class ResponsesBudgetNoticeTransformer(Protocol):
-    def transform_json_event(self, raw_event: str) -> tuple[str, ...]: ...
-
-
-class ResponsesBudgetNoticeFactory(Protocol):
-    async def __call__(
-        self,
-        user_api_key_dict: UserAPIKeyAuth | None,
-    ) -> ResponsesBudgetNoticeTransformer | None: ...
-
-
-class ResponsesBudgetNoticeFrameSanitizer(Protocol):
-    def __call__(self, raw_frame: str) -> str: ...
 
 
 class PiiGuardrailCallback(Protocol):
