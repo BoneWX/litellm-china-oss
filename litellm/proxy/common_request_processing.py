@@ -137,7 +137,12 @@ from litellm.proxy.route_llm_request import (
     endpoint_unsupported_by_model,
     route_request,
 )
-from litellm.proxy.spend_tracking.budget_notices import budget_notice_headers
+from litellm.proxy.spend_tracking.budget_notice_injection import (
+    inject_budget_notice_into_response,
+    strip_budget_notice_from_request_data,
+    wrap_budget_notice_stream,
+)
+from litellm.proxy.spend_tracking.budget_notices import budget_notice_headers, has_pending_budget_notice
 from litellm.proxy.spend_tracking.cost_finalization import finalize_proxy_response_cost, prepare_response_cost
 from litellm.proxy.spend_tracking.usage_capture import capture_proxy_response
 from litellm.proxy.telemetry.request_context import bind_call_id as bind_telemetry_call_id
@@ -2244,6 +2249,7 @@ class ProxyBaseLLMRequestProcessing:
         timeout: float | httpx.Timeout | None = None,
         litellm_logging_obj: LiteLLMLoggingObj | None = None,
         read_timing_from_logging_obj: bool = True,
+        should_resolve_budget_notice: bool = True,
         **kwargs,
     ) -> dict:
         exclude_values: Final = {"", None, "None"}
@@ -2289,7 +2295,7 @@ class ProxyBaseLLMRequestProcessing:
             "x-litellm-key-rpm-limit": str(user_api_key_dict.rpm_limit),
             "x-litellm-key-max-budget": str(user_api_key_dict.max_budget),
             "x-litellm-key-spend": str(updated_spend),
-            **budget_notice_headers(user_api_key_dict),
+            **budget_notice_headers(user_api_key_dict, resolve=should_resolve_budget_notice),
             "x-litellm-response-duration-ms": str(timing_values.get("_response_ms")),
             "x-litellm-overhead-duration-ms": str(timing_values.get("litellm_overhead_time_ms")),
             "x-litellm-callback-duration-ms": str(hidden_params.get("callback_duration_ms", None)),
@@ -2498,6 +2504,9 @@ class ProxyBaseLLMRequestProcessing:
                 param="model",
                 code=status.HTTP_400_BAD_REQUEST,
             )
+        self.data = strip_budget_notice_from_request_data(
+            request_data=self.data,  # pyright: ignore[reportArgumentType, reportUnknownArgumentType]  # legacy request dict is untyped
+        )
         self.data = await add_litellm_data_to_request(
             data=self.data,
             request=request,
@@ -2885,6 +2894,7 @@ class ProxyBaseLLMRequestProcessing:
         logging_obj: LiteLLMLoggingObj,
         version: str | None,
         callback_headers: Mapping[str, str],
+        should_resolve_budget_notice: bool = True,
     ) -> Mapping[str, str]:
         """The streaming response headers describing `hidden_params`' deployment."""
         return MappingProxyType(
@@ -2902,6 +2912,7 @@ class ProxyBaseLLMRequestProcessing:
                     request_data=self.data,
                     hidden_params=hidden_params,
                     litellm_logging_obj=logging_obj,
+                    should_resolve_budget_notice=should_resolve_budget_notice,
                     **(hidden_params.get("additional_headers") or MappingProxyType({})),
                 ),
                 **callback_headers,
@@ -3173,6 +3184,12 @@ class ProxyBaseLLMRequestProcessing:
                 data=self.data, is_streaming_request=is_streaming_request
             ) or self._is_streaming_response(response):  # use generate_responses to stream responses
                 selected_data_generator: AsyncGenerator[str, None] | None = None
+                stream_budget_notice: Final = route_type in {
+                    "acompletion",
+                    "aresponses",
+                    "aget_responses",
+                    "anthropic_messages",
+                } and has_pending_budget_notice(user_api_key_dict)
                 # Call response headers hook for streaming success
                 stream_callback_headers: Final = await proxy_logging_obj.post_call_response_headers_hook(
                     data=self.data,
@@ -3186,6 +3203,7 @@ class ProxyBaseLLMRequestProcessing:
                     logging_obj=logging_obj,
                     version=version,
                     callback_headers=stream_callback_headers or MappingProxyType({}),
+                    should_resolve_budget_notice=not stream_budget_notice,
                 )
 
                 async def refresh_stream_headers() -> Mapping[str, str]:
@@ -3200,6 +3218,7 @@ class ProxyBaseLLMRequestProcessing:
                         logging_obj=logging_obj,
                         version=version,
                         callback_headers=stream_callback_headers or MappingProxyType({}),
+                        should_resolve_budget_notice=not stream_budget_notice,
                     )
 
                 # Preserve the original client-requested model (pre-alias mapping) for downstream
@@ -3315,9 +3334,14 @@ class ProxyBaseLLMRequestProcessing:
                                 None if should_return_raw_model_name(self.data) else requested_model_from_client
                             ),
                         )
-                        selected_data_generator = wrap_sse_stream_with_keepalive_pings(
+                        keepalive_stream: Final = wrap_sse_stream_with_keepalive_pings(
                             stream=selected_data_generator,
                             ping_interval_seconds=litellm.anthropic_sse_ping_interval_seconds,
+                        )
+                        selected_data_generator = (
+                            wrap_budget_notice_stream(keepalive_stream, user_api_key_dict)
+                            if stream_budget_notice
+                            else keepalive_stream
                         )
                     # Non-streaming response - fall through to normal response handling
                 elif select_data_generator:
@@ -3337,7 +3361,11 @@ class ProxyBaseLLMRequestProcessing:
                         )
                 if selected_data_generator is not None:
                     return await create_response(
-                        generator=selected_data_generator,
+                        generator=(
+                            wrap_budget_notice_stream(selected_data_generator, user_api_key_dict)
+                            if stream_budget_notice
+                            else selected_data_generator
+                        ),
                         media_type="text/event-stream",
                         headers=custom_headers,
                         request=request,
@@ -3522,15 +3550,21 @@ class ProxyBaseLLMRequestProcessing:
         if callback_headers:
             fastapi_response.headers.update(callback_headers)
 
-        await check_response_size_is_safe(response=response)
+        response_with_notice: Final = inject_budget_notice_into_response(
+            response=response,
+            user_api_key_dict=user_api_key_dict,
+            route_type=route_type,
+        )
+
+        await check_response_size_is_safe(response=response_with_notice)
 
         if route_type in {"aresponses", "aget_responses"}:
             await ProxyBaseLLMRequestProcessing._record_container_owners_from_responses_if_needed(
-                response=response,
+                response=response_with_notice,
                 user_api_key_dict=user_api_key_dict,
             )
 
-        return response
+        return response_with_notice
 
     @staticmethod
     async def _record_container_owners_from_responses_if_needed(

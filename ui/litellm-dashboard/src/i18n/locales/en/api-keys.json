@@ -107,7 +107,7 @@
     },
     "budgetNotice": {
       "title": "Spend Response Notices (CNY)",
-      "hint": "Reaching a threshold keeps requests enabled. The next response carries the matched amount, a fixed notice code, and optional content entered by an administrator.",
+      "hint": "Reaching a threshold keeps requests enabled. The next assistant reply starts with a fixed notice and the optional content entered by an administrator, while response headers remain available for programmatic use.",
       "inheritLabel": "Inherit team default notices",
       "inheritHint": "When enabled, this key uses only the team defaults. Turn it off to configure key-specific thresholds.",
       "teamDefaults": "Team default thresholds",

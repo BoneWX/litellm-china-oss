@@ -86,6 +86,9 @@ if TYPE_CHECKING:
     from litellm.types.responses.streaming_websocket import (
         PiiGuardrailCallback,
         ResponsesBackendWebSocket,
+        ResponsesBudgetNoticeFactory,
+        ResponsesBudgetNoticeFrameSanitizer,
+        ResponsesBudgetNoticeTransformer,
         ResponsesClientWebSocket,
         ResponsesWebSocketRequestDefaults,
     )
@@ -2548,6 +2551,8 @@ class ResponsesWebSocketStreaming:
         request_defaults: ResponsesWebSocketRequestDefaults | None = None,
         turn_admission: ResponsesWsTurnAdmission | None = None,
         frame_guard: ResponsesWsFrameGuard | None = None,
+        budget_notice_factory: ResponsesBudgetNoticeFactory | None = None,
+        budget_notice_sanitizer: ResponsesBudgetNoticeFrameSanitizer | None = None,
     ):
         self.websocket = websocket
         self.backend_ws = backend_ws
@@ -2569,6 +2574,9 @@ class ResponsesWebSocketStreaming:
         self.authorized_model: str | None = authorized_model
         self.request_defaults: ResponsesWebSocketRequestDefaults | None = request_defaults
         self.turn_admission: ResponsesWsTurnAdmission | None = turn_admission
+        self.budget_notice_factory = budget_notice_factory
+        self.budget_notice_sanitizer = budget_notice_sanitizer
+        self._budget_notice_transformer: ResponsesBudgetNoticeTransformer | None = None
 
     def _start_turn(
         self,
@@ -2617,11 +2625,12 @@ class ResponsesWebSocketStreaming:
         Returns None when a guardrail rejects the frame: the client gets an ``error`` event and the
         frame is dropped while the connection stays open for the next turn.
         """
-        frame: Final = _json_object_or_none(message)
+        sanitized: Final = self._strip_budget_notice_frame(message)
+        frame: Final = _json_object_or_none(sanitized)
         if self.frame_guard is None or frame is None or frame.get("type") != "response.create":
-            return GuardedResponsesWsFrame(frame=message)
+            return GuardedResponsesWsFrame(frame=sanitized)
         try:
-            return await self.frame_guard(message)
+            return await self.frame_guard(sanitized)
         except Exception as e:  # noqa: BLE001  # any guardrail rejection maps to one client-facing error event
             verbose_logger.info("Responses WebSocket: pre_call guardrail rejected a response.create frame: %s", e)
             with contextlib.suppress(Exception):
@@ -2641,7 +2650,44 @@ class ResponsesWebSocketStreaming:
             self._remember_pii_tokens(guarded.pii_tokens)
         masked: Final = await self._mask_response_create(guarded.frame)
         self._record_client_frame(masked, guarded.guardrail_information, admitted.reservation)
+        await self._prepare_budget_notice_transformer(masked)
         await self.backend_ws.send(masked)
+
+    def _strip_budget_notice_frame(self, message: str) -> str:
+        if self.budget_notice_sanitizer is None:
+            return message
+        try:
+            return self.budget_notice_sanitizer(message)
+        except Exception as exc:  # noqa: BLE001  # notice hooks must not break the relay
+            verbose_logger.debug("Responses WS: failed to strip budget notice history: %s", exc)
+            return message
+
+    async def _prepare_budget_notice_transformer(self, message: str) -> None:
+        if self.budget_notice_factory is None:
+            return
+        frame: Final = _json_object_or_none(message)
+        if frame is None or frame.get("type") != "response.create":
+            return
+        nested: Final = frame.get("response")
+        source: Final = nested if _is_json_object(nested) else frame
+        if source.get("generate") is False:
+            self._budget_notice_transformer = None
+            return
+        try:
+            self._budget_notice_transformer = await self.budget_notice_factory(self.user_api_key_dict)
+        except Exception as exc:  # noqa: BLE001  # notice hooks must not break the relay
+            verbose_logger.debug("Responses WS: failed to prepare budget notice: %s", exc)
+            self._budget_notice_transformer = None
+
+    def _transform_budget_notice_event(self, event: str) -> tuple[str, ...]:
+        transformer: Final = self._budget_notice_transformer
+        if transformer is None:
+            return (event,)
+        try:
+            return transformer.transform_json_event(event)
+        except Exception as exc:  # noqa: BLE001  # notice hooks must not break the relay
+            verbose_logger.debug("Responses WS: failed to inject budget notice: %s", exc)
+            return (event,)
 
     def _remember_pii_tokens(self, pii_tokens: Mapping[str, str]) -> None:
         metadata: Final = self.request_data.get("metadata")
@@ -2750,7 +2796,8 @@ class ResponsesWebSocketStreaming:
                 # guardrails does not appear in success logs.
                 self._record_backend_event(wrapped_str)
 
-                await self.websocket.send_text(wrapped_str)
+                for outbound_event in self._transform_budget_notice_event(wrapped_str):
+                    await self.websocket.send_text(outbound_event)
 
         except websockets.exceptions.ConnectionClosed as e:
             verbose_logger.debug("Responses WS backend connection closed: %s", e)
@@ -3148,6 +3195,8 @@ class ManagedResponsesWebSocketHandler:
         turn_admission: ResponsesWsTurnAdmission | None = None,
         frame_guard: ResponsesWsFrameGuard | None = None,
         guardrail_callbacks: Sequence[PiiGuardrailCallback] | None = None,
+        budget_notice_factory: ResponsesBudgetNoticeFactory | None = None,
+        budget_notice_sanitizer: ResponsesBudgetNoticeFrameSanitizer | None = None,
         **kwargs: object,
     ) -> None:
         self.websocket = websocket
@@ -3168,6 +3217,8 @@ class ManagedResponsesWebSocketHandler:
         self.custom_llm_provider = custom_llm_provider
         self._connection_provider = self._resolve_provider(model) or custom_llm_provider
         self.first_message = first_message
+        self.budget_notice_factory = budget_notice_factory
+        self.budget_notice_sanitizer = budget_notice_sanitizer
         self.quota_callbacks: tuple[ProjectQuotaCallback, ...] = tuple(quota_callbacks) if quota_callbacks else ()
         self.turn_admission: ResponsesWsTurnAdmission | None = turn_admission
         self._failure: Exception | None = None
@@ -3465,14 +3516,46 @@ class ManagedResponsesWebSocketHandler:
 
     async def _guard_frame(self, raw_message: str) -> GuardedResponsesWsFrame | None:
         """Same per-frame pre_call guardrail walk as the native socket: a rejected frame errors and is not sent."""
+        sanitized: Final = self._strip_budget_notice_frame(raw_message)
         if self.frame_guard is None:
-            return GuardedResponsesWsFrame(frame=raw_message)
+            return GuardedResponsesWsFrame(frame=sanitized)
         try:
-            return await self.frame_guard(raw_message)
+            return await self.frame_guard(sanitized)
         except Exception as e:  # noqa: BLE001  # any guardrail rejection maps to one client-facing error event
             verbose_logger.info("ManagedResponsesWS: pre_call guardrail rejected a response.create frame: %s", e)
             await self._send_frame(_frame_rejection_event(e))
             return None
+
+    def _strip_budget_notice_frame(self, message: str) -> str:
+        if self.budget_notice_sanitizer is None:
+            return message
+        try:
+            return self.budget_notice_sanitizer(message)
+        except Exception as exc:  # noqa: BLE001  # notice hooks must not break the relay
+            verbose_logger.debug("ManagedResponsesWS: failed to strip budget notice history: %s", exc)
+            return message
+
+    async def _prepare_budget_notice_transformer(self) -> ResponsesBudgetNoticeTransformer | None:
+        if self.budget_notice_factory is None:
+            return None
+        try:
+            return await self.budget_notice_factory(self.user_api_key_dict)
+        except Exception as exc:  # noqa: BLE001  # notice hooks must not break the relay
+            verbose_logger.debug("ManagedResponsesWS: failed to prepare budget notice: %s", exc)
+            return None
+
+    @staticmethod
+    def _transform_budget_notice_event(
+        serialized: str,
+        transformer: ResponsesBudgetNoticeTransformer | None,
+    ) -> tuple[str, ...]:
+        if transformer is None:
+            return (serialized,)
+        try:
+            return transformer.transform_json_event(serialized)
+        except Exception as exc:  # noqa: BLE001  # notice hooks must not break the relay
+            verbose_logger.debug("ManagedResponsesWS: failed to inject budget notice: %s", exc)
+            return (serialized,)
 
     @staticmethod
     def _metadata_with_turn_guardrails(
@@ -3503,7 +3586,12 @@ class ManagedResponsesWebSocketHandler:
         call_kwargs["litellm_metadata"]["proxy_server_request"] = proxy_server_request
         call_kwargs["proxy_server_request"] = proxy_server_request
 
-    async def _stream_and_forward(self, model: str, call_kwargs: dict[str, object]) -> _MutableJsonObject | None:
+    async def _stream_and_forward(
+        self,
+        model: str,
+        call_kwargs: dict[str, object],
+        budget_notice_transformer: ResponsesBudgetNoticeTransformer | None = None,
+    ) -> _MutableJsonObject | None:
         """
         Stream ``litellm.aresponses`` and forward every chunk over the WebSocket.
 
@@ -3527,7 +3615,8 @@ class ManagedResponsesWebSocketHandler:
                 except Exception:
                     pass
             try:
-                await self.websocket.send_text(self._unmask_for_client(serialized))
+                for outbound_event in self._transform_budget_notice_event(serialized, budget_notice_transformer):
+                    await self.websocket.send_text(self._unmask_for_client(outbound_event))
             except Exception as send_exc:
                 verbose_logger.debug("ManagedResponsesWS: error sending chunk to client: %s", send_exc)
                 return terminal_event  # Client disconnected
@@ -3655,8 +3744,13 @@ class ManagedResponsesWebSocketHandler:
             RESPONSES_WEBSOCKET_CALL_ID_METADATA_KEY: self.logging_obj.litellm_call_id,
         }
 
+        budget_notice_transformer: Final = await self._prepare_budget_notice_transformer()
         try:
-            terminal_event: Final = await self._stream_and_forward(model, call_kwargs)
+            terminal_event: Final = await self._stream_and_forward(
+                model,
+                call_kwargs,
+                budget_notice_transformer,
+            )
         except Exception as exc:
             verbose_logger.exception("ManagedResponsesWS: error processing response.create: %s", exc)
             await self._send_error(str(exc))

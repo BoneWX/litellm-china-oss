@@ -57,6 +57,28 @@ def _read_state(state_key: str) -> _BudgetNoticeState:
     return _BudgetNoticeState(max_spend=0.0, notified_thresholds=frozenset())
 
 
+def _effective_notified_thresholds(
+    candidate: BudgetNoticeCandidate,
+    previous_state: _BudgetNoticeState,
+) -> frozenset[float]:
+    return frozenset() if candidate.spend < previous_state.max_spend else previous_state.notified_thresholds
+
+
+def has_pending_budget_notice(valid_token: UserAPIKeyAuth) -> bool:
+    candidate: Final = valid_token.budget_notice_candidate
+    if not isinstance(candidate, BudgetNoticeCandidate):
+        return False
+    state_key: Final = _state_key(valid_token)
+    if state_key is None:
+        return False
+    previous_state: Final = _read_state(state_key)
+    effective_notified: Final = _effective_notified_thresholds(candidate=candidate, previous_state=previous_state)
+    return any(
+        threshold.amount <= candidate.spend and threshold.amount not in effective_notified
+        for threshold in candidate.thresholds
+    )
+
+
 async def prepare_budget_notice_candidate(
     valid_token: UserAPIKeyAuth,
     spend: float | None,
@@ -99,7 +121,7 @@ def claim_budget_notice(
 
     previous_state: Final = _read_state(state_key)
     spend_reset: Final = candidate.spend < previous_state.max_spend
-    effective_notified: Final[frozenset[float]] = frozenset() if spend_reset else previous_state.notified_thresholds
+    effective_notified: Final = _effective_notified_thresholds(candidate=candidate, previous_state=previous_state)
     max_spend: Final = max(candidate.spend, previous_state.max_spend) if not spend_reset else candidate.spend
     crossed: Final = tuple(threshold for threshold in candidate.thresholds if threshold.amount <= candidate.spend)
     pending: Final = tuple(threshold for threshold in crossed if threshold.amount not in effective_notified)
@@ -139,8 +161,15 @@ def resolve_budget_notice(valid_token: UserAPIKeyAuth) -> BudgetNotice | None:
     return claimed_notice
 
 
-def budget_notice_headers(valid_token: UserAPIKeyAuth) -> dict[str, str]:
-    notice = resolve_budget_notice(valid_token)
+def _already_resolved_budget_notice(valid_token: UserAPIKeyAuth) -> BudgetNotice | None:
+    if valid_token.budget_notice_resolved is not True:
+        return None
+    notice: Final = valid_token.budget_notice
+    return notice if isinstance(notice, BudgetNotice) else None
+
+
+def budget_notice_headers(valid_token: UserAPIKeyAuth, *, resolve: bool = True) -> dict[str, str]:
+    notice: Final = resolve_budget_notice(valid_token) if resolve else _already_resolved_budget_notice(valid_token)
     if not isinstance(notice, BudgetNotice):
         return {}
     return {
