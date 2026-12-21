@@ -3,18 +3,36 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final, Protocol, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast
 from urllib.parse import quote
 
 from litellm.caching.in_memory_cache import InMemoryCache
 from litellm.types.proxy.auth.user_api_key_auth import UserAPIKeyAuth
 from litellm.types.proxy.budget_notice import (
     BUDGET_NOTICE_CODE,
+    BUDGET_NOTICE_ERROR_TYPE,
     BudgetNotice,
     BudgetNoticeCandidate,
     BudgetNoticeThreshold,
     format_budget_notice_amount,
     resolve_budget_notice_rule,
+)
+
+if TYPE_CHECKING:
+    from litellm.proxy._types import ProxyException
+
+
+BUDGET_NOTICE_INFERENCE_ROUTE_TYPES: Final[frozenset[str]] = frozenset(
+    {
+        "acompletion",
+        "aresponses",
+        "atext_completion",
+        "acompact_responses",
+        "agenerate_content",
+        "agenerate_content_stream",
+        "allm_passthrough_route",
+        "anthropic_messages",
+    }
 )
 
 
@@ -139,10 +157,12 @@ def resolve_budget_notice(valid_token: UserAPIKeyAuth) -> BudgetNotice | None:
     return claimed_notice
 
 
-def budget_notice_headers(valid_token: UserAPIKeyAuth) -> dict[str, str]:
-    notice = resolve_budget_notice(valid_token)
-    if not isinstance(notice, BudgetNotice):
-        return {}
+def format_budget_notice_message(notice: BudgetNotice) -> str:
+    prefix: Final = f"当前 Key 已达到 ￥{format_budget_notice_amount(notice.threshold)} 金额档位"
+    return f"{prefix}，{notice.content}" if notice.content else prefix
+
+
+def _budget_notice_headers(notice: BudgetNotice) -> dict[str, str]:
     return {
         "x-litellm-budget-notice": format_budget_notice_amount(notice.threshold),
         "x-litellm-budget-notice-spend": format_budget_notice_amount(notice.spend),
@@ -150,3 +170,39 @@ def budget_notice_headers(valid_token: UserAPIKeyAuth) -> dict[str, str]:
         "x-litellm-budget-notice-code": BUDGET_NOTICE_CODE,
         **({"x-litellm-budget-notice-content": quote(notice.content, safe="")} if notice.content else {}),
     }
+
+
+def budget_notice_headers(valid_token: UserAPIKeyAuth) -> dict[str, str]:
+    notice: Final = valid_token.budget_notice if valid_token.budget_notice_resolved is True else None
+    if not isinstance(notice, BudgetNotice):
+        return {}
+    return _budget_notice_headers(notice)
+
+
+def budget_notice_interruption(
+    valid_token: UserAPIKeyAuth,
+    *,
+    route_type: str,
+) -> "ProxyException | None":
+    if route_type not in BUDGET_NOTICE_INFERENCE_ROUTE_TYPES:
+        return None
+    notice: Final = resolve_budget_notice(valid_token)
+    if not isinstance(notice, BudgetNotice):
+        return None
+
+    from litellm.proxy._types import ProxyException
+
+    interruption: Final = ProxyException(
+        message=format_budget_notice_message(notice),
+        type=BUDGET_NOTICE_ERROR_TYPE,
+        param=None,
+        code=400,
+        headers={
+            **_budget_notice_headers(notice),
+            "x-should-retry": "false",
+        },
+        openai_code=BUDGET_NOTICE_CODE,
+    )
+    # Admin content may contain router error phrases. The client-facing notice must remain a non-retryable 400.
+    interruption.code = "400"
+    return interruption

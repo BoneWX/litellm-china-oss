@@ -7,7 +7,9 @@ from pydantic import TypeAdapter, ValidationError
 from litellm.proxy._types import NewTeamRequest, PatchTeamRequest, UpdateKeyRequest, UpdateTeamRequest, UserAPIKeyAuth
 from litellm.proxy.spend_tracking.budget_notices import (
     budget_notice_headers,
+    budget_notice_interruption,
     claim_budget_notice,
+    format_budget_notice_message,
     prepare_budget_notice_candidate,
 )
 from litellm.types.proxy.budget_notice import (
@@ -224,6 +226,7 @@ def test_headers_are_ascii_machine_readable_values() -> None:
         thresholds=(_tier(100), _tier(300, "，请及时充值")),
         source="team",
     )
+    assert budget_notice_interruption(valid_token, route_type="acompletion") is not None
 
     expected = {
         "x-litellm-budget-notice": "300",
@@ -243,11 +246,127 @@ def test_headers_omit_content_when_the_tier_has_no_extra_message() -> None:
         thresholds=(_tier(100),),
         source="key",
     )
+    assert budget_notice_interruption(valid_token, route_type="acompletion") is not None
 
     headers: Final = budget_notice_headers(valid_token)
 
     assert headers["x-litellm-budget-notice-code"] == "notice"
     assert "x-litellm-budget-notice-content" not in headers
+
+
+def test_building_headers_does_not_consume_an_unresolved_notice() -> None:
+    valid_token = _token()
+    valid_token.budget_notice_candidate = BudgetNoticeCandidate(
+        spend=150.0,
+        thresholds=(_tier(100),),
+        source="key",
+    )
+
+    assert budget_notice_headers(valid_token) == {}
+    assert valid_token.budget_notice_resolved is False
+    assert budget_notice_interruption(valid_token, route_type="acompletion") is not None
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("", "当前 Key 已达到 ￥1.5 金额档位"),
+        ("请及时充值", "当前 Key 已达到 ￥1.5 金额档位，请及时充值"),
+    ],
+)
+def test_message_starts_with_the_fixed_prefix_and_appends_admin_content(content: str, expected: str) -> None:
+    notice = BudgetNotice(threshold=1.5, spend=1.8, source="key", content=content)
+
+    assert format_budget_notice_message(notice) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route_type", ["aembedding", "aget_responses"])
+async def test_non_inference_routes_do_not_consume_the_notice(route_type: str) -> None:
+    valid_token = _token(metadata={"budget_notice_thresholds": [100]})
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=150.0)
+
+    assert budget_notice_interruption(valid_token, route_type=route_type) is None
+    assert valid_token.budget_notice_resolved is False
+    assert budget_notice_interruption(valid_token, route_type="acompletion") is not None
+
+
+@pytest.mark.asyncio
+async def test_interruption_returns_the_highest_pending_tier_once_with_retry_disabled() -> None:
+    valid_token = _token(
+        metadata={
+            "budget_notice_thresholds": [
+                {"amount": 1.0, "content": "请关注余额"},
+                {"amount": 1.5, "content": "请及时充值"},
+            ]
+        }
+    )
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=2.0)
+
+    interruption = budget_notice_interruption(valid_token, route_type="acompletion")
+
+    assert interruption is not None
+    assert interruption.code == "400"
+    assert interruption.openai_code == "notice"
+    assert interruption.type == "budget_notice"
+    assert interruption.param is None
+    assert interruption.message == "当前 Key 已达到 ￥1.5 金额档位，请及时充值"
+    assert interruption.headers == {
+        "x-litellm-budget-notice": "1.5",
+        "x-litellm-budget-notice-spend": "2",
+        "x-litellm-budget-notice-source": "key",
+        "x-litellm-budget-notice-code": "notice",
+        "x-litellm-budget-notice-content": "%E8%AF%B7%E5%8F%8A%E6%97%B6%E5%85%85%E5%80%BC",
+        "x-should-retry": "false",
+    }
+
+    valid_token.budget_notice_resolved = False
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=2.0)
+
+    assert budget_notice_interruption(valid_token, route_type="acompletion") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "route_type",
+    [
+        "acompletion",
+        "aresponses",
+        "atext_completion",
+        "acompact_responses",
+        "agenerate_content",
+        "agenerate_content_stream",
+        "allm_passthrough_route",
+        "anthropic_messages",
+    ],
+)
+async def test_each_model_route_returns_the_pending_notice(route_type: str) -> None:
+    valid_token = _token(metadata={"budget_notice_thresholds": [100]})
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=150.0)
+
+    interruption = budget_notice_interruption(valid_token, route_type=route_type)
+
+    assert interruption is not None
+    assert interruption.code == "400"
+    assert interruption.to_dict()["code"] == "notice"
+
+
+@pytest.mark.asyncio
+async def test_admin_content_cannot_change_the_interruption_status_code() -> None:
+    valid_token = _token(
+        metadata={
+            "budget_notice_thresholds": [
+                {"amount": 100, "content": "No healthy deployment available"},
+            ]
+        }
+    )
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=150.0)
+
+    interruption = budget_notice_interruption(valid_token, route_type="acompletion")
+
+    assert interruption is not None
+    assert interruption.code == "400"
+    assert interruption.message == "当前 Key 已达到 ￥100 金额档位，No healthy deployment available"
 
 
 def test_key_update_request_normalizes_managed_notice_fields() -> None:

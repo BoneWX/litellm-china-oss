@@ -741,7 +741,7 @@
           "removeThreshold": "移除预算告警阈值",
           "addThreshold": "添加预算告警阈值",
           "keyBudgetNoticeThresholds": "成员 Key 默认响应提醒档位（CNY）",
-          "keyBudgetNoticeThresholdsHint": "适用于选择继承团队默认档位的团队 Key。每个档位可填写补充提示内容，并与固定前缀一起组成下一次成功响应中的提醒。"
+          "keyBudgetNoticeThresholdsHint": "适用于选择继承团队默认档位的团队 Key。每个档位可填写补充提示内容；达到档位后的下一次模型请求会返回一次 400 提醒，重新发送即可继续调用。"
         },
         "resetBudget": "预算重置周期",
         "resetBudgetPlaceholder": "永不重置",

@@ -32,7 +32,8 @@ async def test_budget_notice_prepares_candidate_without_blocking_the_request() -
     assert valid_token.budget_notice_candidate is not None
     assert valid_token.budget_notice_candidate.source == "key"
     assert valid_token.budget_notice is None
-    assert budget_notice_headers(valid_token)["x-litellm-budget-notice"] == "100"
+    assert valid_token.budget_notice_resolved is False
+    assert budget_notice_headers(valid_token) == {}
 
 
 @pytest.mark.asyncio

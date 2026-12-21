@@ -14,12 +14,14 @@ KEY_INHERIT_TEAM_BUDGET_NOTICE_KEY: Final = "inherit_team_budget_notice"
 MAX_BUDGET_NOTICE_THRESHOLDS: Final = 20
 MAX_BUDGET_NOTICE_CONTENT_LENGTH: Final = 120
 BUDGET_NOTICE_CODE: Final = "notice"
+BUDGET_NOTICE_ERROR_TYPE: Final = "budget_notice"
 BUDGET_NOTICE_RESPONSE_HEADERS: Final = (
     "x-litellm-budget-notice",
     "x-litellm-budget-notice-spend",
     "x-litellm-budget-notice-source",
     "x-litellm-budget-notice-code",
     "x-litellm-budget-notice-content",
+    "x-should-retry",
 )
 
 

@@ -80,6 +80,8 @@ from litellm.types.proxy.auth.user_api_key_auth import (
     is_jwt as is_jwt,  # noqa: PLC0414  # public re-export
 )
 from litellm.types.proxy.budget_notice import (
+    BUDGET_NOTICE_CODE,
+    BUDGET_NOTICE_ERROR_TYPE,
     TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
     normalize_budget_notice_thresholds,
 )
@@ -3974,11 +3976,16 @@ class ProxyException(Exception):
 
     def to_dict(self) -> dict:
         """Converts the ProxyException instance to a dictionary."""
+        wire_code: Final = (
+            BUDGET_NOTICE_CODE
+            if self.type == BUDGET_NOTICE_ERROR_TYPE and self.openai_code == BUDGET_NOTICE_CODE
+            else self.code
+        )
         error_dict: Final[dict[str, str | dict | None]] = {
             "message": self.message,
             "type": self.type,
             "param": self.param,
-            "code": self.code,
+            "code": wire_code,
         }
         if self.provider_specific_fields:
             error_dict["provider_specific_fields"] = self.provider_specific_fields
@@ -4026,6 +4033,10 @@ class ProxyErrorTypes(str, enum.Enum):
     budget_exceeded = "budget_exceeded"
     """
     Object was over budget
+    """
+    budget_notice = "budget_notice"
+    """
+    Request interrupted once to show a configured spend notice
     """
     no_db_connection = "no_db_connection"
     """
