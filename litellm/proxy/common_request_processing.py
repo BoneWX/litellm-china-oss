@@ -137,7 +137,10 @@ from litellm.proxy.route_llm_request import (
     endpoint_unsupported_by_model,
     route_request,
 )
-from litellm.proxy.spend_tracking.budget_notices import budget_notice_headers
+from litellm.proxy.spend_tracking.budget_notices import (
+    budget_notice_client_for_route,
+    budget_notice_headers,
+)
 from litellm.proxy.spend_tracking.cost_finalization import finalize_proxy_response_cost, prepare_response_cost
 from litellm.proxy.spend_tracking.usage_capture import capture_proxy_response
 from litellm.proxy.telemetry.request_context import bind_call_id as bind_telemetry_call_id
@@ -153,6 +156,7 @@ from litellm.router_api import RoutingContext
 from litellm.router_strategy.auto_router.auto_router_model_naming import AUTO_ROUTER_MODEL_PREFIX
 from litellm.types.extraction import ExtractionResponse
 from litellm.types.guardrails import GuardrailEventHooks
+from litellm.types.proxy.budget_notice import BudgetNoticeClient
 from litellm.types.router import RouterRateLimitError
 from litellm.types.router_weights import RouterWeights, validate_router_weights
 
@@ -2244,6 +2248,7 @@ class ProxyBaseLLMRequestProcessing:
         timeout: float | httpx.Timeout | None = None,
         litellm_logging_obj: LiteLLMLoggingObj | None = None,
         read_timing_from_logging_obj: bool = True,
+        budget_notice_client: BudgetNoticeClient | None = None,
         **kwargs,
     ) -> dict:
         exclude_values: Final = {"", None, "None"}
@@ -2289,7 +2294,6 @@ class ProxyBaseLLMRequestProcessing:
             "x-litellm-key-rpm-limit": str(user_api_key_dict.rpm_limit),
             "x-litellm-key-max-budget": str(user_api_key_dict.max_budget),
             "x-litellm-key-spend": str(updated_spend),
-            **budget_notice_headers(user_api_key_dict),
             "x-litellm-response-duration-ms": str(timing_values.get("_response_ms")),
             "x-litellm-overhead-duration-ms": str(timing_values.get("litellm_overhead_time_ms")),
             "x-litellm-callback-duration-ms": str(hidden_params.get("callback_duration_ms", None)),
@@ -2316,6 +2320,8 @@ class ProxyBaseLLMRequestProcessing:
             logging_caching_headers: Final = get_logging_caching_headers(request_data)
             if logging_caching_headers:
                 headers.update(logging_caching_headers)
+
+        headers.update(budget_notice_headers(user_api_key_dict, client=budget_notice_client))
 
         try:
             present: Final = {key: str(value) for key, value in headers.items() if value not in exclude_values}
@@ -2885,6 +2891,7 @@ class ProxyBaseLLMRequestProcessing:
         logging_obj: LiteLLMLoggingObj,
         version: str | None,
         callback_headers: Mapping[str, str],
+        budget_notice_client: BudgetNoticeClient | None = None,
     ) -> Mapping[str, str]:
         """The streaming response headers describing `hidden_params`' deployment."""
         return MappingProxyType(
@@ -2902,6 +2909,7 @@ class ProxyBaseLLMRequestProcessing:
                     request_data=self.data,
                     hidden_params=hidden_params,
                     litellm_logging_obj=logging_obj,
+                    budget_notice_client=budget_notice_client,
                     **(hidden_params.get("additional_headers") or MappingProxyType({})),
                 ),
                 **callback_headers,
@@ -3169,6 +3177,7 @@ class ProxyBaseLLMRequestProcessing:
                     status="success",
                 )
             )
+            budget_notice_client: Final = budget_notice_client_for_route(route_type)
             if self._is_streaming_request(
                 data=self.data, is_streaming_request=is_streaming_request
             ) or self._is_streaming_response(response):  # use generate_responses to stream responses
@@ -3186,6 +3195,7 @@ class ProxyBaseLLMRequestProcessing:
                     logging_obj=logging_obj,
                     version=version,
                     callback_headers=stream_callback_headers or MappingProxyType({}),
+                    budget_notice_client=budget_notice_client,
                 )
 
                 async def refresh_stream_headers() -> Mapping[str, str]:
@@ -3200,6 +3210,7 @@ class ProxyBaseLLMRequestProcessing:
                         logging_obj=logging_obj,
                         version=version,
                         callback_headers=stream_callback_headers or MappingProxyType({}),
+                        budget_notice_client=budget_notice_client,
                     )
 
                 # Preserve the original client-requested model (pre-alias mapping) for downstream
@@ -3500,6 +3511,7 @@ class ProxyBaseLLMRequestProcessing:
                 request_data=self.data,
                 hidden_params=hidden_params,
                 litellm_logging_obj=logging_obj,
+                budget_notice_client=budget_notice_client,
                 **additional_headers,
             )
         )

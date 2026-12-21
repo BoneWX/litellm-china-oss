@@ -2,16 +2,19 @@ import hashlib
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
+from types import MappingProxyType
 from typing import Final, Protocol, cast
 from urllib.parse import quote
 
 from litellm.caching.in_memory_cache import InMemoryCache
+from litellm.litellm_core_utils.duration_parser import duration_in_seconds
 from litellm.types.proxy.auth.user_api_key_auth import UserAPIKeyAuth
 from litellm.types.proxy.budget_notice import (
     BUDGET_NOTICE_CODE,
     BudgetNotice,
     BudgetNoticeCandidate,
+    BudgetNoticeClient,
     BudgetNoticeThreshold,
     format_budget_notice_amount,
     resolve_budget_notice_rule,
@@ -139,14 +142,132 @@ def resolve_budget_notice(valid_token: UserAPIKeyAuth) -> BudgetNotice | None:
     return claimed_notice
 
 
-def budget_notice_headers(valid_token: UserAPIKeyAuth) -> dict[str, str]:
-    notice = resolve_budget_notice(valid_token)
-    if not isinstance(notice, BudgetNotice):
-        return {}
+def budget_notice_client_for_route(route_type: str | None) -> BudgetNoticeClient | None:
+    if route_type in {"acompletion", "aresponses", "aget_responses"}:
+        return "codex"
+    if route_type == "anthropic_messages":
+        return "anthropic"
+    return None
+
+
+def _budget_duration_seconds(valid_token: UserAPIKeyAuth) -> int | None:
+    duration: Final = valid_token.budget_duration
+    if not isinstance(duration, str) or not duration.strip():
+        return None
+    try:
+        seconds: Final = duration_in_seconds(duration)
+    except (TypeError, ValueError):
+        return None
+    return seconds if seconds > 0 else None
+
+
+def _budget_reset_epoch(valid_token: UserAPIKeyAuth) -> int | None:
+    reset_at: Final = valid_token.budget_reset_at
+    if not isinstance(reset_at, datetime):
+        return None
+    resolved: Final = reset_at.replace(tzinfo=timezone.utc) if reset_at.tzinfo is None else reset_at
+    return int(resolved.timestamp())
+
+
+def _overage_period(duration_seconds: int | None) -> str | None:
+    if duration_seconds is None:
+        return None
+    if duration_seconds <= 24 * 60 * 60:
+        return "daily"
+    if duration_seconds <= 7 * 24 * 60 * 60:
+        return "weekly"
+    return "monthly"
+
+
+def _codex_budget_warning_headers(valid_token: UserAPIKeyAuth, notice: BudgetNotice) -> Mapping[str, str]:
+    duration_seconds: Final = _budget_duration_seconds(valid_token)
+    window_minutes: Final = math.ceil(duration_seconds / 60) if duration_seconds is not None else None
+    reset_epoch: Final = _budget_reset_epoch(valid_token)
     return {
-        "x-litellm-budget-notice": format_budget_notice_amount(notice.threshold),
-        "x-litellm-budget-notice-spend": format_budget_notice_amount(notice.spend),
-        "x-litellm-budget-notice-source": notice.source,
-        "x-litellm-budget-notice-code": BUDGET_NOTICE_CODE,
-        **({"x-litellm-budget-notice-content": quote(notice.content, safe="")} if notice.content else {}),
+        "x-codex-primary-used-percent": "95",
+        "x-codex-limit-name": f"LiteLLM CNY {format_budget_notice_amount(notice.threshold)} budget",
+        **({"x-codex-primary-window-minutes": str(window_minutes)} if window_minutes is not None else {}),
+        **({"x-codex-primary-reset-at": str(reset_epoch)} if reset_epoch is not None else {}),
     }
+
+
+def _anthropic_budget_warning_headers(valid_token: UserAPIKeyAuth, notice: BudgetNotice) -> Mapping[str, str]:
+    candidate: Final = valid_token.budget_notice_candidate
+    highest_threshold: Final = (
+        max(threshold.amount for threshold in candidate.thresholds)
+        if isinstance(candidate, BudgetNoticeCandidate) and candidate.thresholds
+        else notice.threshold
+    )
+    utilization: Final = "0.95" if notice.threshold >= highest_threshold else "0.82"
+    surpassed_threshold: Final = "0.95" if utilization == "0.95" else "0.75"
+    duration_seconds: Final = _budget_duration_seconds(valid_token)
+    overage_period: Final = _overage_period(duration_seconds)
+    reset_epoch: Final = _budget_reset_epoch(valid_token)
+    return {
+        "anthropic-ratelimit-unified-status": "allowed_warning",
+        "anthropic-ratelimit-unified-representative-claim": "overage",
+        "anthropic-ratelimit-unified-overage-status": "allowed_warning",
+        "anthropic-ratelimit-unified-overage-utilization": utilization,
+        "anthropic-ratelimit-unified-overage-surpassed-threshold": surpassed_threshold,
+        **({"anthropic-ratelimit-unified-overage-period": overage_period} if overage_period is not None else {}),
+        **({"anthropic-ratelimit-unified-reset": str(reset_epoch)} if reset_epoch is not None else {}),
+        **({"anthropic-ratelimit-unified-overage-reset": str(reset_epoch)} if reset_epoch is not None else {}),
+    }
+
+
+def _current_crossed_budget_notice(valid_token: UserAPIKeyAuth) -> BudgetNotice | None:
+    candidate: Final = valid_token.budget_notice_candidate
+    if not isinstance(candidate, BudgetNoticeCandidate):
+        return None
+    crossed: Final = tuple(threshold for threshold in candidate.thresholds if threshold.amount <= candidate.spend)
+    if not crossed:
+        return None
+    threshold: Final = max(crossed, key=lambda item: item.amount)
+    return BudgetNotice(
+        threshold=threshold.amount,
+        spend=candidate.spend,
+        source=candidate.source,
+        content=threshold.content,
+    )
+
+
+def _client_budget_warning_headers(
+    valid_token: UserAPIKeyAuth,
+    notice: BudgetNotice | None,
+    client: BudgetNoticeClient | None,
+) -> Mapping[str, str]:
+    if not isinstance(notice, BudgetNotice) or client is None:
+        return MappingProxyType({})
+    if client == "codex":
+        return _codex_budget_warning_headers(valid_token, notice)
+    return _anthropic_budget_warning_headers(valid_token, notice)
+
+
+def budget_notice_headers(
+    valid_token: UserAPIKeyAuth,
+    *,
+    client: BudgetNoticeClient | None = None,
+) -> Mapping[str, str]:
+    claimed_notice: Final = resolve_budget_notice(valid_token)
+    current_notice: Final = _current_crossed_budget_notice(valid_token)
+    generic_headers: Final[Mapping[str, str]] = (
+        {
+            "x-litellm-budget-notice": format_budget_notice_amount(claimed_notice.threshold),
+            "x-litellm-budget-notice-spend": format_budget_notice_amount(claimed_notice.spend),
+            "x-litellm-budget-notice-source": claimed_notice.source,
+            "x-litellm-budget-notice-code": BUDGET_NOTICE_CODE,
+            **(
+                {"x-litellm-budget-notice-content": quote(claimed_notice.content, safe="")}
+                if claimed_notice.content
+                else {}
+            ),
+        }
+        if isinstance(claimed_notice, BudgetNotice)
+        else MappingProxyType({})
+    )
+    client_headers: Final = _client_budget_warning_headers(
+        valid_token=valid_token,
+        notice=current_notice,
+        client=client,
+    )
+    return {**generic_headers, **client_headers}

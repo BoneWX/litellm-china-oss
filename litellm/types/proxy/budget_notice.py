@@ -7,6 +7,7 @@ from typing import Final, Literal, TypeAlias, cast
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 BudgetNoticeSource: TypeAlias = Literal["team", "key"]
+BudgetNoticeClient: TypeAlias = Literal["codex", "anthropic"]
 
 TEAM_BUDGET_NOTICE_THRESHOLDS_KEY: Final = "key_budget_notice_thresholds"
 KEY_BUDGET_NOTICE_THRESHOLDS_KEY: Final = "budget_notice_thresholds"
