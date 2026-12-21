@@ -192,31 +192,6 @@ x-litellm-budget-notice-spend: 103.45
 x-litellm-budget-notice-source: team
 ```
 
-除上述 LiteLLM 响应头外，代理会按路由同时返回客户端能够原生识别的限额告警状态。提醒只作用于 HTTP 响应头，不会写入模型正文、模型日志或对话历史，因此不需要在后续请求中剥离。
-
-OpenAI Codex 使用的 Chat Completions 或 Responses API 路由会返回兼容的 `x-codex-*` 响应头
-
-```text
-x-codex-primary-used-percent: 95
-x-codex-limit-name: LiteLLM CNY 100 budget
-```
-
-配置了 `budget_duration` 或 `budget_reset_at` 时，还会返回 `x-codex-primary-window-minutes` 和 `x-codex-primary-reset-at`。Codex 会据此显示原生的接近限额提示和余量状态，并在 `/status` 中标识该限额来自 LiteLLM。这里的 `95` 是触发原生告警的固定等级，不代表 Key 已使用硬预算的 95%。未配置预算周期时，Codex 可能沿用其默认窗口文案，LiteLLM 的金额档位判定不受客户端文案影响。
-
-Claude Code 在 gateway 模式下用于消费上限的 Anthropic Messages 路由会返回 `anthropic-ratelimit-unified-*` 响应头
-
-```text
-anthropic-ratelimit-unified-status: allowed_warning
-anthropic-ratelimit-unified-representative-claim: overage
-anthropic-ratelimit-unified-overage-status: allowed_warning
-anthropic-ratelimit-unified-overage-utilization: 0.95
-anthropic-ratelimit-unified-overage-surpassed-threshold: 0.95
-```
-
-未达到最后一个配置档位时，`utilization` 和 `surpassed-threshold` 分别使用 `0.82` 和 `0.75`。存在预算重置时间时返回 `anthropic-ratelimit-unified-reset` 和 `anthropic-ratelimit-unified-overage-reset`。存在 `budget_duration` 时还会返回 `anthropic-ratelimit-unified-overage-period`，取值为 `daily`、`weekly` 或 `monthly`。Claude Code 是否渲染这条原生提示取决于客户端的登录和网关模式，普通 API Key 模式可能只保留响应头；自有界面仍可直接读取这些头展示。
-
-Codex 和 Claude Code 的原生提示文案由客户端生成，不使用管理员填写的补充内容。补充内容仍保留在 `x-litellm-budget-notice-content` 中，供自有界面或程序读取并展示。达到同一个档位时，LiteLLM 自有一次性响应头和客户端原生告警会在首次响应中同时出现；只要当前花费仍高于已触发的最高档位，后续响应会继续返回原生告警头，以保持客户端限额状态，而 `x-litellm-budget-notice-*` 仍按每个档位一次返回。
-
 `code` 固定为 `notice`。`content` 是补充内容的 UTF-8 百分号编码，内容为空时不返回该响应头。调用方可以按 `当前 Key 已达到 ￥${threshold} 金额档位` 开头展示，存在补充内容时再拼接中文逗号和内容。`source` 为 `team` 时表示使用团队默认档位，为 `key` 时表示使用 Key 自定义档位。Key 自定义档位会完全覆盖团队档位，两者不会合并。`max_budget` 仍然是独立的硬预算上限，达到后继续按原有规则返回 `budget_exceeded`。
 
 补充内容最多 120 个字符，不能包含换行或控制字符。

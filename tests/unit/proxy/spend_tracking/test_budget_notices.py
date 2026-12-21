@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from itertools import count
 from typing import Final, cast
 
@@ -7,7 +6,6 @@ from pydantic import TypeAdapter, ValidationError
 
 from litellm.proxy._types import NewTeamRequest, PatchTeamRequest, UpdateKeyRequest, UpdateTeamRequest, UserAPIKeyAuth
 from litellm.proxy.spend_tracking.budget_notices import (
-    budget_notice_client_for_route,
     budget_notice_headers,
     claim_budget_notice,
     prepare_budget_notice_candidate,
@@ -250,119 +248,6 @@ def test_headers_omit_content_when_the_tier_has_no_extra_message() -> None:
 
     assert headers["x-litellm-budget-notice-code"] == "notice"
     assert "x-litellm-budget-notice-content" not in headers
-
-
-@pytest.mark.parametrize(
-    ("route_type", "expected"),
-    [
-        ("acompletion", "codex"),
-        ("aresponses", "codex"),
-        ("aget_responses", "codex"),
-        ("anthropic_messages", "anthropic"),
-        ("atext_completion", None),
-        ("aembedding", None),
-    ],
-)
-def test_budget_notice_client_for_route(route_type: str, expected: str | None) -> None:
-    assert budget_notice_client_for_route(route_type) == expected
-
-
-def test_codex_native_warning_headers_use_budget_window_and_reset() -> None:
-    reset_at: Final = datetime(2027, 1, 20, tzinfo=timezone.utc)
-    valid_token: Final = UserAPIKeyAuth(
-        token="codex-native-warning-test",
-        spend=327.45,
-        budget_duration="30d",
-        budget_reset_at=reset_at,
-    )
-    valid_token.budget_notice_candidate = BudgetNoticeCandidate(
-        spend=327.45,
-        thresholds=(_tier(100), _tier(300)),
-        source="key",
-    )
-
-    headers: Final = budget_notice_headers(valid_token, client="codex")
-
-    assert headers["x-codex-primary-used-percent"] == "95"
-    assert headers["x-codex-primary-window-minutes"] == "43200"
-    assert headers["x-codex-primary-reset-at"] == str(int(reset_at.timestamp()))
-    assert headers["x-codex-limit-name"] == "LiteLLM CNY 300 budget"
-    assert headers["x-litellm-budget-notice"] == "300"
-
-    next_request: Final = valid_token.model_copy(
-        update={
-            "budget_notice_candidate": valid_token.budget_notice_candidate,
-            "budget_notice": None,
-            "budget_notice_resolved": False,
-        }
-    )
-    repeated: Final = budget_notice_headers(next_request, client="codex")
-
-    assert repeated["x-codex-primary-used-percent"] == "95"
-    assert "x-litellm-budget-notice" not in repeated
-
-
-@pytest.mark.parametrize(
-    ("budget_duration", "period"),
-    [("1d", "daily"), ("7d", "weekly"), ("30d", "monthly")],
-)
-def test_anthropic_native_warning_headers_match_gateway_spend_cap_shape(
-    budget_duration: str,
-    period: str,
-) -> None:
-    reset_at: Final = datetime(2027, 1, 20, tzinfo=timezone.utc)
-    valid_token: Final = UserAPIKeyAuth(
-        token=f"anthropic-native-warning-test-{budget_duration}",
-        spend=327.45,
-        budget_duration=budget_duration,
-        budget_reset_at=reset_at,
-    )
-    valid_token.budget_notice_candidate = BudgetNoticeCandidate(
-        spend=327.45,
-        thresholds=(_tier(100), _tier(300)),
-        source="team",
-    )
-
-    headers: Final = budget_notice_headers(valid_token, client="anthropic")
-
-    reset_epoch: Final = str(int(reset_at.timestamp()))
-    assert {
-        "anthropic-ratelimit-unified-status": headers["anthropic-ratelimit-unified-status"],
-        "anthropic-ratelimit-unified-representative-claim": headers["anthropic-ratelimit-unified-representative-claim"],
-        "anthropic-ratelimit-unified-overage-status": headers["anthropic-ratelimit-unified-overage-status"],
-        "anthropic-ratelimit-unified-overage-utilization": headers["anthropic-ratelimit-unified-overage-utilization"],
-        "anthropic-ratelimit-unified-overage-surpassed-threshold": headers[
-            "anthropic-ratelimit-unified-overage-surpassed-threshold"
-        ],
-        "anthropic-ratelimit-unified-overage-period": headers["anthropic-ratelimit-unified-overage-period"],
-        "anthropic-ratelimit-unified-reset": headers["anthropic-ratelimit-unified-reset"],
-        "anthropic-ratelimit-unified-overage-reset": headers["anthropic-ratelimit-unified-overage-reset"],
-    } == {
-        "anthropic-ratelimit-unified-status": "allowed_warning",
-        "anthropic-ratelimit-unified-representative-claim": "overage",
-        "anthropic-ratelimit-unified-overage-status": "allowed_warning",
-        "anthropic-ratelimit-unified-overage-utilization": "0.95",
-        "anthropic-ratelimit-unified-overage-surpassed-threshold": "0.95",
-        "anthropic-ratelimit-unified-overage-period": period,
-        "anthropic-ratelimit-unified-reset": reset_epoch,
-        "anthropic-ratelimit-unified-overage-reset": reset_epoch,
-    }
-
-
-def test_anthropic_native_warning_uses_early_utilization_for_non_final_tier() -> None:
-    valid_token: Final = UserAPIKeyAuth(token="anthropic-native-warning-early-test", spend=150.0)
-    valid_token.budget_notice_candidate = BudgetNoticeCandidate(
-        spend=150.0,
-        thresholds=(_tier(100), _tier(300)),
-        source="key",
-    )
-
-    headers: Final = budget_notice_headers(valid_token, client="anthropic")
-
-    assert headers["anthropic-ratelimit-unified-overage-utilization"] == "0.82"
-    assert headers["anthropic-ratelimit-unified-overage-surpassed-threshold"] == "0.75"
-    assert "anthropic-ratelimit-unified-overage-reset" not in headers
-    assert "anthropic-ratelimit-unified-overage-period" not in headers
 
 
 def test_key_update_request_normalizes_managed_notice_fields() -> None:

@@ -8387,7 +8387,7 @@
           "removeThreshold": "Remove budget alert threshold",
           "addThreshold": "Add Budget Alert Threshold",
           "keyBudgetNoticeThresholds": "Member Key Default Response Notices (CNY)",
-          "keyBudgetNoticeThresholdsHint": "Applied to team keys that inherit the team default. Reaching a tier returns warning headers recognized by Codex or Claude Code in gateway mode, while optional content remains available to interfaces that read LiteLLM response headers."
+          "keyBudgetNoticeThresholdsHint": "Applied to team keys that inherit the team default. Each tier can include optional notice content used in the fixed response notice template."
         },
         "resetBudget": "Reset Budget",
         "resetBudgetPlaceholder": "Never resets",
