@@ -106,8 +106,8 @@
       }
     },
     "budgetNotice": {
-      "title": "使用金额响应提醒（CNY）",
-      "hint": "达到档位后仍允许调用，下一次成功响应会返回命中的金额、固定事件码 notice 和管理员填写的补充内容。",
+      "title": "使用金额告警档位（CNY）",
+      "hint": "达到档位后仍允许调用，下一次成功响应会返回命中的金额和事件码 notice。Codex 会显示原生接近限额提示，Claude Code 在 gateway 模式下可显示消费上限提示。补充内容供读取 LiteLLM 响应头的界面使用。",
       "inheritLabel": "继承团队默认提醒",
       "inheritHint": "开启后仅使用团队默认档位。关闭后可为该 Key 单独配置档位。",
       "teamDefaults": "团队默认档位",
@@ -125,10 +125,10 @@
       "amountAriaLabel": "提醒档位 {{index}}",
       "eventCodeLabel": "事件码",
       "eventCodeAriaLabel": "提醒事件码 {{index}}",
-      "contentLabel": "补充提示内容",
+      "contentLabel": "自定义响应头内容",
       "contentPlaceholder": "请及时充值或联系管理员",
       "contentAriaLabel": "补充提示内容 {{index}}",
-      "previewLabel": "最终提示预览：",
+      "previewLabel": "响应头提示文案预览：",
       "previewIncomplete": "填写金额后显示最终提示",
       "previewPrefix": "当前 Key 已达到 ￥{{threshold}} 金额档位",
       "previewWithContent": "当前 Key 已达到 ￥{{threshold}} 金额档位，{{content}}",

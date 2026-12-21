@@ -106,8 +106,8 @@
       }
     },
     "budgetNotice": {
-      "title": "Spend Response Notices (CNY)",
-      "hint": "Reaching a threshold keeps requests enabled. The next response carries the matched amount, a fixed notice code, and optional content entered by an administrator.",
+      "title": "Spend Warning Thresholds (CNY)",
+      "hint": "Reaching a threshold keeps requests enabled. The next response carries the matched amount and notice event code. Codex shows its native approaching-limit warning, while Claude Code can show a spend-limit notice in gateway mode. Additional content is available to interfaces that read LiteLLM response headers.",
       "inheritLabel": "Inherit team default notices",
       "inheritHint": "When enabled, this key uses only the team defaults. Turn it off to configure key-specific thresholds.",
       "teamDefaults": "Team default thresholds",
@@ -125,10 +125,10 @@
       "amountAriaLabel": "Notice threshold {{index}}",
       "eventCodeLabel": "Event code",
       "eventCodeAriaLabel": "Notice event code {{index}}",
-      "contentLabel": "Additional message",
+      "contentLabel": "Custom header message",
       "contentPlaceholder": "Please top up soon or contact an administrator",
       "contentAriaLabel": "Additional notice content {{index}}",
-      "previewLabel": "Final notice preview:",
+      "previewLabel": "Response header notice preview:",
       "previewIncomplete": "Enter an amount to preview the notice",
       "previewPrefix": "The current Key has reached the ￥{{threshold}} amount tier",
       "previewWithContent": "The current Key has reached the ￥{{threshold}} amount tier. {{content}}",
