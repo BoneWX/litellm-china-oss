@@ -94,6 +94,10 @@ from litellm.proxy.pass_through_endpoints.llm_provider_handlers.batch_attributio
     request_tags_from_request_data,
 )
 from litellm.proxy.route_llm_request import raise_if_required_body_param_missing
+from litellm.proxy.spend_tracking.budget_notice_injection import (
+    create_budget_notice_event_transformer,
+    strip_budget_notice_from_responses_ws_frame,
+)
 from litellm.proxy.utils import count_request_input_tokens, handle_exception_on_proxy
 from litellm.responses.litellm_completion_transformation.compaction_items import messages_since_newest_compaction
 from litellm.responses.litellm_completion_transformation.count_request import MODEL_FILE_ID_MAPPING_FIELD
@@ -2660,6 +2664,8 @@ async def _responses_websocket_session(
         responses_ws_frame_guard=_responses_ws_frame_guard(
             data, user_api_key_dict, proxy_logging_obj, refused_turns.add
         ),
+        responses_ws_budget_notice_factory=create_budget_notice_event_transformer,
+        responses_ws_budget_notice_sanitizer=strip_budget_notice_from_responses_ws_frame,
         **_routing_hints_from_first_ws_frame(first_message),
     )
 

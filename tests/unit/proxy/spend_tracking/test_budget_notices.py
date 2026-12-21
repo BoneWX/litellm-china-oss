@@ -11,6 +11,8 @@ from litellm.proxy.spend_tracking.budget_notices import (
     prepare_budget_notice_candidate,
 )
 from litellm.types.proxy.budget_notice import (
+    BUDGET_NOTICE_BEGIN_MARKER,
+    BUDGET_NOTICE_END_MARKER,
     BudgetNotice,
     BudgetNoticeCandidate,
     BudgetNoticeThreshold,
@@ -98,6 +100,18 @@ def test_stored_overflowing_threshold_is_safely_ignored() -> None:
 def test_normalize_thresholds_rejects_invalid_content_and_fields(entry: object) -> None:
     with pytest.raises(ValueError):
         normalize_budget_notice_thresholds([entry])
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        f"补充内容 {BUDGET_NOTICE_BEGIN_MARKER}",
+        f"补充内容 {BUDGET_NOTICE_END_MARKER}",
+    ],
+)
+def test_reserved_visible_notice_markers_are_rejected_in_custom_content(content: str) -> None:
+    with pytest.raises(ValueError):
+        normalize_budget_notice_thresholds([{"amount": 100, "content": content}])
 
 
 @pytest.mark.parametrize(

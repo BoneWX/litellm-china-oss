@@ -90,7 +90,11 @@ from litellm.litellm_core_utils.get_litellm_params import get_litellm_params
 from litellm.litellm_core_utils.get_llm_provider_logic import is_openai_compatible_endpoint
 from litellm.llms.openai.data_residency import infer_openai_data_residency
 from litellm.types.responses.main import *
-from litellm.types.responses.streaming_websocket import ResponsesWebSocketRequestDefaults
+from litellm.types.responses.streaming_websocket import (
+    ResponsesBudgetNoticeFactory,
+    ResponsesBudgetNoticeFrameSanitizer,
+    ResponsesWebSocketRequestDefaults,
+)
 from litellm.types.router import GenericLiteLLMParams
 from litellm.types.utils import (
     ADDRESSED_RESPONSE_ID_FIELD,
@@ -2873,6 +2877,8 @@ async def _aresponses_websocket(
     timeout: float | None = None,
     turn_admission: "ResponsesWsTurnAdmission | None" = None,
     responses_ws_frame_guard: "ResponsesWsFrameGuard | None" = None,
+    responses_ws_budget_notice_factory: ResponsesBudgetNoticeFactory | None = None,
+    responses_ws_budget_notice_sanitizer: ResponsesBudgetNoticeFrameSanitizer | None = None,
     **kwargs,
 ) -> Exception | None:
     """
@@ -2942,10 +2948,21 @@ async def _aresponses_websocket(
         "api_key",
         "timeout",
         "first_message",
+        "responses_ws_budget_notice_factory",
+        "responses_ws_budget_notice_sanitizer",
         *_RESPONSES_WS_ROUTING_HINT_KEYS,
     }
     remaining_kwargs: Final = {k: v for k, v in kwargs.items() if k not in _explicit_keys}
-    deployment_kwargs: Final = {k: v for k, v in kwargs.items() if k not in _RESPONSES_WS_ROUTING_HINT_KEYS}
+    deployment_kwargs: Final = {
+        k: v
+        for k, v in kwargs.items()
+        if k
+        not in {
+            *_RESPONSES_WS_ROUTING_HINT_KEYS,
+            "responses_ws_budget_notice_factory",
+            "responses_ws_budget_notice_sanitizer",
+        }
+    }
     first_message: Final = kwargs.get("first_message")
 
     return await base_llm_http_handler.async_responses_websocket(
@@ -2967,5 +2984,7 @@ async def _aresponses_websocket(
         request_defaults=_build_responses_websocket_request_defaults(deployment_kwargs),
         turn_admission=turn_admission,
         frame_guard=responses_ws_frame_guard,
+        budget_notice_factory=responses_ws_budget_notice_factory,
+        budget_notice_sanitizer=responses_ws_budget_notice_sanitizer,
         **remaining_kwargs,
     )

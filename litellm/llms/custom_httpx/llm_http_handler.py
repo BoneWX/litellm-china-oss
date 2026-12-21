@@ -178,7 +178,11 @@ from litellm.types.llms.openai import (
 from litellm.types.realtime import RealtimeQueryParams
 from litellm.types.rerank import RerankResponse
 from litellm.types.responses.main import DeleteResponseResult
-from litellm.types.responses.streaming_websocket import ResponsesWebSocketRequestDefaults
+from litellm.types.responses.streaming_websocket import (
+    ResponsesBudgetNoticeFactory,
+    ResponsesBudgetNoticeFrameSanitizer,
+    ResponsesWebSocketRequestDefaults,
+)
 from litellm.types.router import GenericLiteLLMParams
 from litellm.types.utils import (
     CallTypes,
@@ -7369,6 +7373,8 @@ class BaseLLMHTTPHandler:
         request_defaults: ResponsesWebSocketRequestDefaults | None = None,
         turn_admission: "ResponsesWsTurnAdmission | None" = None,
         frame_guard: "ResponsesWsFrameGuard | None" = None,
+        budget_notice_factory: ResponsesBudgetNoticeFactory | None = None,
+        budget_notice_sanitizer: ResponsesBudgetNoticeFrameSanitizer | None = None,
         **kwargs: object,
     ) -> Exception | None:
         """
@@ -7439,6 +7445,8 @@ class BaseLLMHTTPHandler:
                 turn_admission=_ws_turn_admission,
                 guardrail_callbacks=_ws_guardrail_callbacks,  # pyright: ignore[reportUnknownArgumentType]  # duck-typed callbacks from litellm.callbacks
                 frame_guard=frame_guard,
+                budget_notice_factory=budget_notice_factory,
+                budget_notice_sanitizer=budget_notice_sanitizer,
                 **kwargs,
             )
             return await handler.run()
@@ -7535,6 +7543,8 @@ class BaseLLMHTTPHandler:
                     request_defaults=request_defaults,
                     turn_admission=_ws_turn_admission,
                     frame_guard=frame_guard,
+                    budget_notice_factory=budget_notice_factory,
+                    budget_notice_sanitizer=budget_notice_sanitizer,
                 )
                 return await streaming.bidirectional_forward()
 
