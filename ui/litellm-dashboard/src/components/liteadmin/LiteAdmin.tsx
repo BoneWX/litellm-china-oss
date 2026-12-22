@@ -35,6 +35,7 @@ import { useTerminology } from "@/contexts/TerminologyContext";
 import { cn } from "@/lib/cva.config";
 import { hasProxyWideSpendView, isProxyAdminRole } from "@/utils/roles";
 import { getPreferredLiteAdminModel, MAX_INPUT_LENGTH, resolveInferenceTarget } from "./agent";
+import { fetchAriaModels, isSameGatewayOrigin, liteAdminModelsQueryKey } from "./ariaModels";
 import { AriaAvatar } from "./AriaAvatar";
 import { ARIA_AGENT_LABEL } from "./aria-brand";
 import { AriaToolCatalog } from "./AriaToolCatalog";
@@ -371,14 +372,21 @@ function useForegroundReviewFocus(
 
 function LiteAdminChat({ session, open, close }: { session: LiteAdminSession; open: boolean; close: () => void }) {
   const state = useContext(LiteAdminContext);
-  const chat = useLiteAdmin(session);
   const [input, setInput] = useState("");
   const [model, setModel] = useState<string | null>(null);
+  const chat = useLiteAdmin(session, () => setModel(null));
   const reviewRef = useRef<HTMLDivElement>(null);
   useForegroundReviewFocus(chat.entries, open, reviewRef);
   const modelQuery = {
-    queryKey: ["liteadmin-models", session.accessToken, session.managementBaseUrl, session.inferenceBaseUrl],
+    queryKey: liteAdminModelsQueryKey(session.accessToken, session.managementBaseUrl, session.inferenceBaseUrl),
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const ariaModels = await fetchAriaModels(session.accessToken, signal);
+      if (ariaModels.enabled) {
+        if (!isSameGatewayOrigin(session.inferenceBaseUrl, session.managementBaseUrl)) {
+          throw new Error("Aria model allowlist requires inference and management to use the same gateway origin.");
+        }
+        return [...ariaModels.models].sort((left, right) => left.model_group.localeCompare(right.model_group));
+      }
       const gatewayOptions = {
         accessToken: session.accessToken,
         baseURL: session.inferenceBaseUrl,
@@ -403,6 +411,9 @@ function LiteAdminChat({ session, open, close }: { session: LiteAdminSession; op
     enabled: open || Boolean(state?.homeContainer || state?.usageContainer),
     select: (available: ModelGroup[]) =>
       available.filter((item) => isModeCompatibleWithEndpoint(item.mode, EndpointType.CHAT)),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
   };
   const models = useQuery(modelQuery);
   const preferredModel = model ?? getPreferredLiteAdminModel(models.data ?? []);

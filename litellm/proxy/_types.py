@@ -590,6 +590,7 @@ class LiteLLMRoutes(enum.Enum):
         "/v2/model/info",
         "/v2/key/info",
         "/model_group/info",
+        "/aria/models",
         "/health",
         "/health/services",
         "/key/list",
@@ -849,6 +850,9 @@ class LiteLLMRoutes(enum.Enum):
     )
 
     self_managed_routes = [
+        # The endpoint validates allowlist membership and caller visibility before invalidating
+        # a transient, per-scope Aria model verification cache.
+        "/aria/models/report-unavailable",
         "/telemetry/ui_events",
         "/telemetry/ui_events/enabled",
         # update_team resolves proxy/org/team admin itself and filters team admins
@@ -972,6 +976,8 @@ class LiteLLMRoutes(enum.Enum):
     # updating this list — the default-allow behavior covers it automatically.
     admin_viewer_routes = (
         [
+            # Aria reports only invalidate a transient, per-scope model verification cache.
+            "/aria/models/report-unavailable",
             "/telemetry/ui_events",
             "/user/list",
             "/user/available_users",
@@ -2560,6 +2566,13 @@ class ConfigGeneralSettings(LiteLLMPydanticObjectBase):
         None,
         description="Map W3C baggage values to request tags. Exact value/tag rules take precedence over tag_prefix fallbacks.",
     )
+    aria_agent_models: tuple[str, ...] | None = Field(
+        None,
+        description=(
+            "Allowlist of model group names available to Aria Agent. When set, Aria verifies the caller-visible "
+            "allowlisted models with a bounded tool-enabled chat probe and only returns verified models."
+        ),
+    )
 
     @field_validator("request_tag_mappings")
     @classmethod
@@ -2569,6 +2582,18 @@ class ConfigGeneralSettings(LiteLLMPydanticObjectBase):
         if rules is not None and len({(rule.key, rule.value) for rule in rules}) != len(rules):
             raise ValueError("Only one mapping is allowed for each baggage key/value, including its any-value fallback")
         return rules
+
+    @field_validator("aria_agent_models")
+    @classmethod
+    def validate_aria_agent_models(cls, models: tuple[str, ...] | None) -> tuple[str, ...] | None:
+        if models is None:
+            return None
+        cleaned: Final = tuple(dict.fromkeys(model.strip() for model in models if model.strip()))
+        if not cleaned:
+            raise ValueError("aria_agent_models must contain at least one non-empty model group name")
+        if len(cleaned) > 50:
+            raise ValueError("aria_agent_models supports at most 50 model group names")
+        return cleaned
 
     completion_model: str | None = Field(None, description="proxy level default model for all chat completion calls")
     max_in_flight_requests_per_worker: int | None = Field(
