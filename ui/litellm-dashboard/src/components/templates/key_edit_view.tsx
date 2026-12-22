@@ -61,6 +61,7 @@ import { useModelMaxBudgetField } from "../key_team_helpers/useModelMaxBudgetFie
 import { BudgetWindowEntry, BudgetWindowsEditor } from "../key_team_helpers/BudgetWindowsEditor";
 import { KeyBudgetNoticeField } from "../key_team_helpers/KeyBudgetNoticeField";
 import {
+  BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
   budgetNoticeRowsToThresholds,
   budgetNoticeThresholdsToRows,
   type BudgetNoticeThresholdRow,
@@ -68,6 +69,7 @@ import {
   KEY_BUDGET_NOTICE_THRESHOLDS_KEY,
   normalizeBudgetNoticeThresholds,
   readBudgetNoticeThresholds,
+  readTeamBudgetNoticePrefixTemplate,
   TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
 } from "../key_team_helpers/budgetNoticeThresholds";
 import {
@@ -145,6 +147,9 @@ function KeyEditSession({
   const teamBudgetNoticeThresholds = normalizeBudgetNoticeThresholds(
     effectiveTeamMetadata?.[TEAM_BUDGET_NOTICE_THRESHOLDS_KEY],
   );
+  const teamBudgetNoticePrefixTemplate = hasTeam
+    ? readTeamBudgetNoticePrefixTemplate(effectiveTeamMetadata)
+    : BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE;
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [disabledCallbacks, setDisabledCallbacks] = useState<string[]>(
     Array.isArray(keyData.metadata?.litellm_disabled_callbacks)
@@ -534,6 +539,7 @@ function KeyEditSession({
             inheritTeamDefault={inheritTeamBudgetNotice}
             onInheritTeamDefaultChange={setInheritTeamBudgetNotice}
             teamThresholds={teamBudgetNoticeThresholds}
+            prefixTemplate={teamBudgetNoticePrefixTemplate}
             customThresholds={budgetNoticeThresholds}
             onCustomThresholdsChange={setBudgetNoticeThresholds}
           />

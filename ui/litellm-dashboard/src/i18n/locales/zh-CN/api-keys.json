@@ -130,8 +130,6 @@
       "contentAriaLabel": "补充提示内容 {{index}}",
       "previewLabel": "最终提示预览：",
       "previewIncomplete": "填写金额后显示最终提示",
-      "previewPrefix": "当前 Key 已达到 ￥{{threshold}} 金额档位",
-      "previewWithContent": "当前 Key 已达到 ￥{{threshold}} 金额档位，{{content}}",
       "addThreshold": "添加档位",
       "removeThreshold": "移除档位 {{index}}",
       "limitHint": "最多可配置 {{count}} 个档位",

@@ -83,8 +83,10 @@ from litellm.types.proxy.budget_notice import (
     BUDGET_NOTICE_CODE,
     BUDGET_NOTICE_ERROR_TYPE,
     TEAM_BUDGET_NOTICE_PERIOD_KEY,
+    TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY,
     TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
     normalize_budget_notice_period,
+    normalize_budget_notice_prefix_template,
     normalize_budget_notice_thresholds,
 )
 from litellm.types.proxy.carried_budget_state import (
@@ -1899,6 +1901,13 @@ def _normalize_team_budget_notice_metadata(metadata: dict | None) -> dict | None
             **normalized,
             TEAM_BUDGET_NOTICE_PERIOD_KEY: normalize_budget_notice_period(
                 metadata[TEAM_BUDGET_NOTICE_PERIOD_KEY]
+            ),
+        }
+    if TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY in metadata:
+        normalized = {
+            **normalized,
+            TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY: normalize_budget_notice_prefix_template(
+                metadata[TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY]
             ),
         }
     if TEAM_BUDGET_NOTICE_THRESHOLDS_KEY in metadata:

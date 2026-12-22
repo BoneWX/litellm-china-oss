@@ -8392,6 +8392,12 @@
           "keyBudgetNoticePeriodHint": "Choose Never to leave the member Key notice period unset, or Monthly to use a monthly cycle.",
           "keyBudgetNoticePeriodNever": "Never",
           "keyBudgetNoticePeriodMonthly": "Monthly",
+          "keyBudgetNoticePrefixTemplate": "Response Notice Opening Template",
+          "keyBudgetNoticePrefixTemplateHint": "Replaces the entire opening sentence before the tier content. It must be one line, include ${threshold}, and contain no other placeholders. Leave empty to use the built-in default ({{defaultTemplate}}).",
+          "keyBudgetNoticePrefixTemplateReset": "Use built-in default",
+          "keyBudgetNoticePrefixTemplateInvalidPlaceholder": "The template must include ${threshold} and no other ${...} placeholders",
+          "keyBudgetNoticePrefixTemplateTooLong": "The template must be at most {{count}} characters",
+          "keyBudgetNoticePrefixTemplateInvalidCharacters": "The template must be a single line without control characters",
           "keyBudgetNoticeThresholds": "Member Key Default Response Notices (CNY)",
           "keyBudgetNoticeThresholdsHint": "Applied to team keys that inherit the team default. Each tier can include optional content. The next model request after reaching it returns one 400 notice, and resending continues."
         },
@@ -8483,6 +8489,7 @@
           "tpmLimit": "TPM Limit: ",
           "rpmLimit": "RPM Limit: ",
           "budgetAlertThresholds": "Budget Alert Thresholds: ",
+          "keyBudgetNoticePrefixTemplate": "Member Key Response Notice Opening Template: ",
           "keyBudgetNoticeThresholds": "Member Key Response Notice Thresholds: ",
           "none": "None",
           "defaultPerModelBudget": "Default Per-Model Budget ({{model}}): {{limit}} per {{period}}"

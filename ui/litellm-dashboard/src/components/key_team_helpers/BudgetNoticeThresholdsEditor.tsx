@@ -7,25 +7,20 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import {
   BUDGET_NOTICE_EVENT_CODE,
+  BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
   type BudgetNoticeThreshold,
   type BudgetNoticeThresholdRow,
   MAX_BUDGET_NOTICE_CONTENT_LENGTH,
   MAX_BUDGET_NOTICE_THRESHOLDS,
-  normalizeBudgetNoticeContent,
+  renderBudgetNoticePreview,
   sanitizeBudgetNoticeContentInput,
 } from "./budgetNoticeThresholds";
 
 interface BudgetNoticeThresholdsEditorProps {
   readonly value: readonly BudgetNoticeThresholdRow[];
   readonly onChange: (value: BudgetNoticeThresholdRow[]) => void;
+  readonly prefixTemplate?: string;
 }
-
-const formatThresholdAmount = (threshold: number): string =>
-  threshold.toLocaleString("en-US", {
-    maximumFractionDigits: 2,
-  });
-
-const formatThreshold = (threshold: number): string => `${CURRENCY_SYMBOL}${formatThresholdAmount(threshold)}`;
 
 const thresholdFromRow = (row: BudgetNoticeThresholdRow): number | null => {
   if (row.amount === null || row.amount === undefined || row.amount === "") return null;
@@ -33,28 +28,33 @@ const thresholdFromRow = (row: BudgetNoticeThresholdRow): number | null => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
-export function BudgetNoticeThresholdsList({ thresholds }: { readonly thresholds: readonly BudgetNoticeThreshold[] }) {
+export function BudgetNoticeThresholdsList({
+  thresholds,
+  prefixTemplate = BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
+}: {
+  readonly thresholds: readonly BudgetNoticeThreshold[];
+  readonly prefixTemplate?: string;
+}) {
   const { t } = useTranslation();
   if (thresholds.length === 0) {
     return <span className="text-sm text-muted-foreground">{t("apiKeys.budgetNotice.notEnabled")}</span>;
   }
   return (
     <div className="space-y-1 text-sm">
-      {thresholds.map((threshold) => {
-        const amount = formatThresholdAmount(threshold.amount);
-        return (
-          <div key={threshold.amount}>
-            {threshold.content
-              ? t("apiKeys.budgetNotice.previewWithContent", { threshold: amount, content: threshold.content })
-              : t("apiKeys.budgetNotice.previewPrefix", { threshold: amount })}
-          </div>
-        );
-      })}
+      {thresholds.map((threshold) => (
+        <div key={threshold.amount}>
+          {renderBudgetNoticePreview(prefixTemplate, threshold.amount, threshold.content)}
+        </div>
+      ))}
     </div>
   );
 }
 
-export function BudgetNoticeThresholdsEditor({ value, onChange }: BudgetNoticeThresholdsEditorProps) {
+export function BudgetNoticeThresholdsEditor({
+  value,
+  onChange,
+  prefixTemplate = BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
+}: BudgetNoticeThresholdsEditorProps) {
   const { t } = useTranslation();
   const fieldId = React.useId();
   const atLimit = value.length >= MAX_BUDGET_NOTICE_THRESHOLDS;
@@ -79,16 +79,9 @@ export function BudgetNoticeThresholdsEditor({ value, onChange }: BudgetNoticeTh
     onChange(value.map((row, currentIndex) => (currentIndex === index ? { ...row, content } : row)));
   };
 
-  const previewText = (amount: string | null, content: string): string => {
+  const previewText = (amount: number | null, content: string): string => {
     if (amount === null) return t("apiKeys.budgetNotice.previewIncomplete");
-    const normalizedContent = normalizeBudgetNoticeContent(content);
-    if (normalizedContent) {
-      return t("apiKeys.budgetNotice.previewWithContent", {
-        threshold: amount,
-        content: normalizedContent,
-      });
-    }
-    return t("apiKeys.budgetNotice.previewPrefix", { threshold: amount });
+    return renderBudgetNoticePreview(prefixTemplate, amount, content);
   };
 
   return (
@@ -98,7 +91,6 @@ export function BudgetNoticeThresholdsEditor({ value, onChange }: BudgetNoticeTh
         const amountLabel = t("apiKeys.budgetNotice.amountAriaLabel", { index: index + 1 });
         const contentLabel = t("apiKeys.budgetNotice.contentAriaLabel", { index: index + 1 });
         const codeLabel = t("apiKeys.budgetNotice.eventCodeAriaLabel", { index: index + 1 });
-        const previewAmount = amount === null ? null : formatThresholdAmount(amount);
 
         return (
           <div key={index} className="space-y-3 rounded-md border p-3">
@@ -167,7 +159,7 @@ export function BudgetNoticeThresholdsEditor({ value, onChange }: BudgetNoticeTh
             </div>
             <div className="text-xs text-muted-foreground">
               <span className="font-medium">{t("apiKeys.budgetNotice.previewLabel")} </span>
-              {previewText(previewAmount, row.content)}
+              {previewText(amount, row.content)}
             </div>
           </div>
         );

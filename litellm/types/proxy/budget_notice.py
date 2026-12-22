@@ -1,4 +1,5 @@
 import math
+import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -12,12 +13,16 @@ BudgetNoticePeriod: TypeAlias = Literal["monthly"]
 
 TEAM_BUDGET_NOTICE_THRESHOLDS_KEY: Final = "key_budget_notice_thresholds"
 TEAM_BUDGET_NOTICE_PERIOD_KEY: Final = "key_budget_notice_period"
+TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY: Final = "key_budget_notice_prefix_template"
 KEY_BUDGET_NOTICE_THRESHOLDS_KEY: Final = "budget_notice_thresholds"
 KEY_INHERIT_TEAM_BUDGET_NOTICE_KEY: Final = "inherit_team_budget_notice"
 BUDGET_NOTICE_PERIOD_METADATA_KEY: Final = "budget_notice_period"
 BUDGET_NOTICE_MONTHLY_WINDOW_DURATION: Final = "notice:monthly"
 MAX_BUDGET_NOTICE_THRESHOLDS: Final = 20
 MAX_BUDGET_NOTICE_CONTENT_LENGTH: Final = 120
+MAX_BUDGET_NOTICE_PREFIX_TEMPLATE_LENGTH: Final = 200
+BUDGET_NOTICE_THRESHOLD_PLACEHOLDER: Final = "${threshold}"
+BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE: Final = f"当前 Key 已达到 ￥{BUDGET_NOTICE_THRESHOLD_PLACEHOLDER} 金额档位"
 BUDGET_NOTICE_CODE: Final = "notice"
 BUDGET_NOTICE_ERROR_TYPE: Final = "budget_notice"
 BUDGET_NOTICE_RESPONSE_HEADERS: Final = (
@@ -63,6 +68,7 @@ class BudgetNoticeCandidate:
     source: BudgetNoticeSource
     period_key: str = "lifetime"
     window_start: datetime | None = None
+    prefix_template: str = BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +78,7 @@ class BudgetNotice:
     source: BudgetNoticeSource
     content: str
     period_key: str = "lifetime"
+    prefix_template: str = BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE
 
 
 def _coerce_positive_amount(value: object) -> float:
@@ -127,6 +134,39 @@ def read_budget_notice_period(value: object) -> BudgetNoticePeriod | None:
         return normalize_budget_notice_period(value)
     except ValueError:
         return None
+
+
+def normalize_budget_notice_prefix_template(value: object) -> str | None:
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise ValueError("budget notice prefix template must be a string")
+    if any(unicodedata.category(character) in {"Cc", "Zl", "Zp"} for character in value):
+        raise ValueError("budget notice prefix template cannot contain control characters")
+    template: Final = value.strip()
+    if not template:
+        return None
+    if len(template) > MAX_BUDGET_NOTICE_PREFIX_TEMPLATE_LENGTH:
+        raise ValueError(
+            f"budget notice prefix template must be at most {MAX_BUDGET_NOTICE_PREFIX_TEMPLATE_LENGTH} characters"
+        )
+    placeholder_values: Final = cast(Sequence[str], re.findall(r"\$\{([^}]*)\}", template))
+    placeholders: Final = tuple(placeholder_values)
+    if BUDGET_NOTICE_THRESHOLD_PLACEHOLDER not in template or any(
+        placeholder != "threshold" for placeholder in placeholders
+    ):
+        raise ValueError(
+            f"budget notice prefix template must contain {BUDGET_NOTICE_THRESHOLD_PLACEHOLDER} and no other placeholders"
+        )
+    return template
+
+
+def read_budget_notice_prefix_template(value: object) -> str:
+    try:
+        template: Final = normalize_budget_notice_prefix_template(value)
+    except ValueError:
+        return BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE
+    return template or BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE
 
 
 def resolve_budget_notice_rule(

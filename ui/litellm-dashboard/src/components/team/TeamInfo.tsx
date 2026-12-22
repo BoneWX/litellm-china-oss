@@ -144,15 +144,30 @@ import {
   BudgetNoticeThresholdsList,
 } from "../key_team_helpers/BudgetNoticeThresholdsEditor";
 import {
+  BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
+  type BudgetNoticePrefixTemplateError,
   budgetNoticeThresholdsToRows,
   type BudgetNoticeThresholdRow,
+  MAX_BUDGET_NOTICE_PREFIX_TEMPLATE_LENGTH,
+  normalizeBudgetNoticePrefixTemplate,
   readBudgetNoticeThresholds,
+  readTeamBudgetNoticePrefixTemplate,
   readTeamKeyBudgetNoticePeriod,
+  sanitizeBudgetNoticePrefixTemplateInput,
+  TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY,
   TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
   TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY,
   type TeamKeyBudgetNoticePeriod,
+  validateBudgetNoticePrefixTemplate,
   withTeamBudgetNoticeMetadata,
 } from "../key_team_helpers/budgetNoticeThresholds";
+
+const BUDGET_NOTICE_PREFIX_TEMPLATE_ERROR_KEYS = {
+  "missing-placeholder": "teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePrefixTemplateInvalidPlaceholder",
+  "invalid-placeholder": "teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePrefixTemplateInvalidPlaceholder",
+  "too-long": "teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePrefixTemplateTooLong",
+  "control-characters": "teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePrefixTemplateInvalidCharacters",
+} as const satisfies Readonly<Record<BudgetNoticePrefixTemplateError, string>>;
 
 const UI_MANAGED_METADATA_KEYS: ReadonlySet<string> = new Set([
   "logging",
@@ -170,6 +185,7 @@ const UI_MANAGED_METADATA_KEYS: ReadonlySet<string> = new Set([
   "require_trace_id",
   TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
   TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY,
+  TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY,
 ]);
 
 const TEAM_MODEL_BADGE_TONES: Record<TeamModelBadgeKind, StatusTone> = {
@@ -659,6 +675,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
   const [teamMemberSettingsOpen, setTeamMemberSettingsOpen] = useState(false);
   const [teamBudgetNoticeThresholds, setTeamBudgetNoticeThresholds] = useState<BudgetNoticeThresholdRow[]>([]);
   const [teamKeyBudgetNoticePeriod, setTeamKeyBudgetNoticePeriod] = useState<TeamKeyBudgetNoticePeriod | null>(null);
+  const [teamBudgetNoticePrefixTemplate, setTeamBudgetNoticePrefixTemplate] = useState("");
   const [searchToolSettingsOpen, setSearchToolSettingsOpen] = useState(false);
   const [isEditMemberModalVisible, setIsEditMemberModalVisible] = useState(false);
   const [selectedEditMember, setSelectedEditMember] = useState<Member | null>(null);
@@ -691,7 +708,18 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
   const { data: teamMetadataSchemaFields = [], isLoading: isTeamMetadataSchemaLoading } = useTeamMetadataSchema();
   const queryClient = useQueryClient();
   const keyBudgetNoticePeriodId = React.useId();
+  const keyBudgetNoticePrefixTemplateId = React.useId();
+  const keyBudgetNoticePrefixTemplateHelpId = React.useId();
   const keyBudgetNoticeSectionId = React.useId();
+  const teamPrefixTemplateValidation = validateBudgetNoticePrefixTemplate(teamBudgetNoticePrefixTemplate);
+  const effectiveTeamBudgetNoticePrefixTemplate =
+    teamPrefixTemplateValidation.template ?? BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE;
+  const prefixTemplateErrorMessage =
+    teamPrefixTemplateValidation.error === null
+      ? null
+      : t(BUDGET_NOTICE_PREFIX_TEMPLATE_ERROR_KEYS[teamPrefixTemplateValidation.error], {
+          count: MAX_BUDGET_NOTICE_PREFIX_TEMPLATE_LENGTH,
+        });
 
   // Models currently selected in the team edit form, used to scope the per-model
   // rate limit dropdown to models this team actually has access to.
@@ -737,6 +765,9 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
       ),
     );
     setTeamKeyBudgetNoticePeriod(readTeamKeyBudgetNoticePeriod(teamData?.team_info.metadata));
+    setTeamBudgetNoticePrefixTemplate(
+      normalizeBudgetNoticePrefixTemplate(teamData?.team_info.metadata?.[TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY]) ?? "",
+    );
     setTeamModelMaxBudget((teamData?.team_info?.model_max_budget ?? {}) as ModelMaxBudget);
     setTeamMemberModelMaxBudget(
       (teamData?.team_info?.team_member_budget_table?.model_max_budget ?? {}) as ModelMaxBudget,
@@ -1040,6 +1071,10 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
   };
 
   const handleTeamUpdate = async (values: any) => {
+    if (prefixTemplateErrorMessage !== null) {
+      toast.fromError(prefixTemplateErrorMessage);
+      return;
+    }
     try {
       if (!accessToken) return;
       setIsTeamSaving(true);
@@ -1116,6 +1151,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
         parsedMetadata,
         teamBudgetNoticeThresholds,
         teamKeyBudgetNoticePeriod,
+        teamBudgetNoticePrefixTemplate,
       );
 
       const updateData: any = {
@@ -1884,6 +1920,44 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
                               </FieldDescription>
                             </Field>
                             <Field>
+                              <FieldLabel htmlFor={keyBudgetNoticePrefixTemplateId}>
+                                {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePrefixTemplate")}
+                              </FieldLabel>
+                              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                <UIInput
+                                  id={keyBudgetNoticePrefixTemplateId}
+                                  value={teamBudgetNoticePrefixTemplate}
+                                  placeholder={BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE}
+                                  aria-invalid={teamPrefixTemplateValidation.error !== null}
+                                  aria-describedby={keyBudgetNoticePrefixTemplateHelpId}
+                                  onChange={(event) =>
+                                    setTeamBudgetNoticePrefixTemplate(
+                                      sanitizeBudgetNoticePrefixTemplateInput(event.target.value),
+                                    )
+                                  }
+                                />
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={teamBudgetNoticePrefixTemplate.length === 0}
+                                  onClick={() => setTeamBudgetNoticePrefixTemplate("")}
+                                >
+                                  {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePrefixTemplateReset")}
+                                </Button>
+                              </div>
+                              <FieldDescription id={keyBudgetNoticePrefixTemplateHelpId} className="text-xs">
+                                {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePrefixTemplateHint", {
+                                  defaultTemplate: BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
+                                })}
+                              </FieldDescription>
+                              {prefixTemplateErrorMessage !== null ? (
+                                <p role="alert" className="text-xs font-medium text-destructive">
+                                  {prefixTemplateErrorMessage}
+                                </p>
+                              ) : null}
+                            </Field>
+                            <Field>
                               <FieldLabel>
                                 {labelWithHint(
                                   t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeThresholds"),
@@ -1893,6 +1967,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
                               <BudgetNoticeThresholdsEditor
                                 value={teamBudgetNoticeThresholds}
                                 onChange={setTeamBudgetNoticeThresholds}
+                                prefixTemplate={effectiveTeamBudgetNoticePrefixTemplate}
                               />
                             </Field>
                           </FieldGroup>
@@ -2673,6 +2748,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
                   {t("teams.teamInfo.settingsView.teamMemberSettings.keyBudgetNoticeThresholds")}
                   <BudgetNoticeThresholdsList
                     thresholds={readBudgetNoticeThresholds(info.metadata, TEAM_BUDGET_NOTICE_THRESHOLDS_KEY)}
+                    prefixTemplate={readTeamBudgetNoticePrefixTemplate(info.metadata)}
                   />
                 </div>
                 {modelMaxBudgetToEntries(

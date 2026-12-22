@@ -1092,7 +1092,10 @@ export default function KeyInfoView({
                     <p className="text-sm font-medium">{t("apiKeys.budgetNotice.sourceLabel")}</p>
                     <p className="text-sm">{budgetNoticeSourceLabel}</p>
                     <p className="mt-1 text-sm font-medium">{t("apiKeys.budgetNotice.thresholdsLabel")}</p>
-                    <BudgetNoticeThresholdsList thresholds={budgetNotice.thresholds} />
+                    <BudgetNoticeThresholdsList
+                      thresholds={budgetNotice.thresholds}
+                      prefixTemplate={budgetNotice.prefixTemplate}
+                    />
                   </div>
 
                   {currentKeyData.budget_fallbacks && Object.keys(currentKeyData.budget_fallbacks).length > 0 && (

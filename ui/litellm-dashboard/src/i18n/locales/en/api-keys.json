@@ -130,8 +130,6 @@
       "contentAriaLabel": "Additional notice content {{index}}",
       "previewLabel": "Final notice preview:",
       "previewIncomplete": "Enter an amount to preview the notice",
-      "previewPrefix": "The current Key has reached the ￥{{threshold}} amount tier",
-      "previewWithContent": "The current Key has reached the ￥{{threshold}} amount tier. {{content}}",
       "addThreshold": "Add threshold",
       "removeThreshold": "Remove threshold {{index}}",
       "limitHint": "Up to {{count}} thresholds",
