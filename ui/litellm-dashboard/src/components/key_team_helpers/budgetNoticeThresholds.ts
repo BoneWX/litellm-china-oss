@@ -1,4 +1,5 @@
 export const TEAM_BUDGET_NOTICE_THRESHOLDS_KEY = "key_budget_notice_thresholds";
+export const TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY = "key_budget_notice_period";
 export const KEY_BUDGET_NOTICE_THRESHOLDS_KEY = "budget_notice_thresholds";
 export const INHERIT_TEAM_BUDGET_NOTICE_KEY = "inherit_team_budget_notice";
 export const BUDGET_NOTICE_EVENT_CODE = "notice";
@@ -16,6 +17,7 @@ export interface BudgetNoticeThresholdRow {
 }
 
 export type BudgetNoticeSource = "team" | "key" | "none";
+export type TeamKeyBudgetNoticePeriod = "monthly";
 
 export interface EffectiveBudgetNoticeSettings {
   readonly inheritTeamDefault: boolean;
@@ -82,6 +84,9 @@ export const normalizeBudgetNoticeThresholds = (values: unknown): BudgetNoticeTh
 export const readBudgetNoticeThresholds = (metadata: MetadataRecord, key: string): BudgetNoticeThreshold[] =>
   normalizeBudgetNoticeThresholds(metadata?.[key]);
 
+export const readTeamKeyBudgetNoticePeriod = (metadata: MetadataRecord): TeamKeyBudgetNoticePeriod | null =>
+  metadata?.[TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY] === "monthly" ? "monthly" : null;
+
 export const budgetNoticeThresholdsToRows = (
   thresholds: readonly BudgetNoticeThreshold[],
 ): BudgetNoticeThresholdRow[] => thresholds.map(({ amount, content }) => ({ amount, content }));
@@ -122,9 +127,15 @@ const metadataRecord = (metadata: MetadataRecord): Record<string, unknown> =>
 export const withTeamBudgetNoticeMetadata = (
   metadata: MetadataRecord,
   thresholds: readonly BudgetNoticeThresholdRow[],
+  noticePeriod: TeamKeyBudgetNoticePeriod | null = null,
 ): Record<string, unknown> => {
   const next = metadataRecord(metadata);
   const normalized = budgetNoticeRowsToThresholds(thresholds);
   delete next[TEAM_BUDGET_NOTICE_THRESHOLDS_KEY];
-  return normalized.length > 0 ? { ...next, [TEAM_BUDGET_NOTICE_THRESHOLDS_KEY]: normalized } : next;
+  delete next[TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY];
+  return {
+    ...next,
+    ...(normalized.length > 0 ? { [TEAM_BUDGET_NOTICE_THRESHOLDS_KEY]: normalized } : {}),
+    ...(noticePeriod === "monthly" ? { [TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY]: noticePeriod } : {}),
+  };
 };

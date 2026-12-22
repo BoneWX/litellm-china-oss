@@ -3,7 +3,7 @@ import * as networking from "@/components/networking";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithProviders } from "../../../tests/test-utils";
+import { chooseSelectOption, renderWithProviders } from "../../../tests/test-utils";
 import { toast } from "@/lib/toast";
 import type { Team } from "../key_team_helpers/key_list";
 import { MAX_BULK_TEAM_MEMBER_BUDGET_UPDATES } from "./memberBudgetReset";
@@ -457,6 +457,74 @@ describe("TeamInfoView - member budget reset prompt", () => {
         { amount: 100, content: "" },
         { amount: 300, content: "请及时充值" },
       ],
+    });
+  });
+
+  it("keeps the member Key notice period and thresholds inside their own Team Member Settings subsection", async () => {
+    const user = userEvent.setup({ delay: null });
+    const data = {
+      ...createMockTeamData({
+        team_member_budget_table: { max_budget: 10, budget_duration: "30d", tpm_limit: null, rpm_limit: null },
+        metadata: { key_budget_notice_thresholds: [100] },
+      }),
+      team_memberships: [],
+    } as TeamData;
+    vi.mocked(networking.teamInfoCall).mockResolvedValue(data);
+    vi.mocked(networking.teamUpdateCall).mockResolvedValue({ data: savedTeam, team_id: "123" });
+
+    renderWithProviders(<TeamInfoView {...props} />);
+    await waitFor(() => expect(screen.queryAllByText("Test Team").length).toBeGreaterThan(0));
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: /edit settings/i }));
+    await user.click(screen.getByText("Team Member Settings"));
+
+    const section = await screen.findByRole("region", { name: "Member Key Usage Notices" });
+    const period = within(section).getByLabelText("Member Key Notice Period");
+    expect(period).toHaveTextContent("Never");
+    expect(within(section).getByDisplayValue("100")).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Add threshold" })).toBeInTheDocument();
+    expect(section).not.toContainElement(screen.getByLabelText("Default Budget Duration"));
+
+    await chooseSelectOption(user, period, "Monthly");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(networking.teamUpdateCall).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(networking.teamUpdateCall).mock.calls[0][1].metadata).toMatchObject({
+      key_budget_notice_period: "monthly",
+      key_budget_notice_thresholds: [{ amount: 100, content: "" }],
+    });
+  });
+
+  it("reads the stored monthly member Key notice period and removes it when Never is saved", async () => {
+    const user = userEvent.setup({ delay: null });
+    const data = {
+      ...createMockTeamData({
+        metadata: {
+          key_budget_notice_period: "monthly",
+          key_budget_notice_thresholds: [100],
+        },
+      }),
+      team_memberships: [],
+    } as TeamData;
+    vi.mocked(networking.teamInfoCall).mockResolvedValue(data);
+    vi.mocked(networking.teamUpdateCall).mockResolvedValue({ data: savedTeam, team_id: "123" });
+
+    renderWithProviders(<TeamInfoView {...props} />);
+    await waitFor(() => expect(screen.queryAllByText("Test Team").length).toBeGreaterThan(0));
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: /edit settings/i }));
+    await user.click(screen.getByText("Team Member Settings"));
+
+    const period = await screen.findByLabelText("Member Key Notice Period");
+    expect(period).toHaveTextContent("Monthly");
+    await chooseSelectOption(user, period, "Never");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(networking.teamUpdateCall).toHaveBeenCalledTimes(1));
+    const metadata = vi.mocked(networking.teamUpdateCall).mock.calls[0][1].metadata as Record<string, unknown>;
+    expect(metadata).not.toHaveProperty("key_budget_notice_period");
+    expect(metadata).toMatchObject({
+      key_budget_notice_thresholds: [{ amount: 100, content: "" }],
     });
   });
 

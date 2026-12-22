@@ -11,7 +11,6 @@ Pins covered:
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 from typing import Final
 from unittest.mock import MagicMock
 
@@ -25,6 +24,7 @@ from starlette.types import Message
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from litellm.proxy._types import ProxyException
+from litellm.proxy.common_utils.anthropic_error_payload import anthropic_handler_error_content
 from litellm.proxy.proxy_server import (
     _close_dangling_otel_server_span,
     openai_exception_handler,
@@ -32,6 +32,7 @@ from litellm.proxy.proxy_server import (
     otel_unhandled_exception_handler,
     otlp_http_exception_handler,
 )
+from litellm.types.proxy.budget_notice import BUDGET_NOTICE_CODE, BUDGET_NOTICE_ERROR_TYPE
 
 from .conftest import normalize
 
@@ -175,6 +176,82 @@ def _model_access_denied_exception() -> ProxyException:
         param="model",
         code=403,
     )
+
+
+def _budget_notice_exception() -> ProxyException:
+    return ProxyException(
+        message="当前 Key 已达到 ￥1.5 金额档位，请及时充值",
+        type=BUDGET_NOTICE_ERROR_TYPE,
+        param=None,
+        code=400,
+        headers={
+            "x-litellm-budget-notice": "1.5",
+            "x-litellm-budget-notice-code": BUDGET_NOTICE_CODE,
+            "x-should-retry": "false",
+        },
+        openai_code=BUDGET_NOTICE_CODE,
+    )
+
+
+@pytest.mark.asyncio
+async def test_budget_notice_interruption_answers_the_openai_envelope_with_its_message() -> None:
+    response: Final = await openai_exception_handler(
+        request=_make_request(path="/v1/chat/completions"),
+        exc=_budget_notice_exception(),
+    )
+    body: Final = json.loads(response.body)
+
+    assert response.status_code == 400
+    assert response.headers["x-should-retry"] == "false"
+    assert response.headers["x-litellm-budget-notice-code"] == "notice"
+    assert body == {
+        "error": {
+            "message": "当前 Key 已达到 ￥1.5 金额档位，请及时充值",
+            "type": "budget_notice",
+            "param": None,
+            "code": "notice",
+        }
+    }
+
+
+@pytest.mark.asyncio
+async def test_budget_notice_interruption_keeps_the_anthropic_envelope_and_fixed_code() -> None:
+    response: Final = await openai_exception_handler(
+        request=_make_request(path="/v1/messages"),
+        exc=_budget_notice_exception(),
+    )
+    body: Final = json.loads(response.body)
+
+    assert response.status_code == 400
+    assert response.headers["x-should-retry"] == "false"
+    assert body == {
+        "type": "error",
+        "error": {
+            "type": "invalid_request_error",
+            "message": "当前 Key 已达到 ￥1.5 金额档位，请及时充值",
+            "litellm_error_type": "budget_notice",
+            "litellm_error_code": "notice",
+        },
+    }
+
+
+def test_messages_handler_keeps_budget_notice_type_and_code() -> None:
+    content: Final = anthropic_handler_error_content(
+        exc=_budget_notice_exception(),
+        status_code=400,
+        request_id=None,
+        general_settings={},
+    )
+
+    assert content == {
+        "type": "error",
+        "error": {
+            "type": "invalid_request_error",
+            "message": "当前 Key 已达到 ￥1.5 金额档位，请及时充值",
+            "litellm_error_type": "budget_notice",
+            "litellm_error_code": "notice",
+        },
+    }
 
 
 _MESSAGES_ROUTES: Final = (

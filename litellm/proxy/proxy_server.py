@@ -3634,6 +3634,7 @@ async def increment_spend_counters(
     request_started_at: datetime | None = None,
     model_access_groups: Sequence[str] | None = None,
     project_id: str | None = None,
+    budget_notice_period: str | None = None,
 ):
     """
     Atomically increment spend counters for budget enforcement.
@@ -3670,6 +3671,7 @@ async def increment_spend_counters(
             request_started_at=request_started_at,
             model_access_groups=model_access_groups,
             project_id=project_id,
+            budget_notice_period=budget_notice_period,
         )
 
 
@@ -3740,6 +3742,7 @@ async def _increment_spend_counters_batched(
     request_started_at: datetime | None,
     model_access_groups: Sequence[str] | None,
     project_id: str | None = None,
+    budget_notice_period: str | None = None,
 ):
     """Runs inside one spend counter batch: the reservation reconcile and the warm checks share a single MGET, and
     the reconcile adjustments go out in the same INCRBYFLOAT pipeline as the counter increments."""
@@ -3957,6 +3960,14 @@ async def _increment_spend_counters_batched(
     scope_errors: Final = tuple(item for item in scope_items + stored_window_items if isinstance(item, BaseException))
     if scope_errors:
         raise scope_errors[0]
+
+    if budget_notice_period == "monthly" and token is not None:
+        await _increment_budget_notice_window(
+            token=token,
+            response_cost=cost,
+            request_started_at=request_started_at,
+            period=budget_notice_period,
+        )
 
     if budget_reservation is not None:
         budget_reservation["finalized"] = True
@@ -4224,6 +4235,48 @@ async def _enqueue_window_spend_row_update(
             window_duration,
             e,
         )
+
+
+async def _increment_budget_notice_window(
+    *,
+    token: str,
+    response_cost: float,
+    request_started_at: datetime | None,
+    period: str,
+) -> None:
+    if period != "monthly" or response_cost <= 0:
+        return
+    from litellm.proxy.spend_tracking.budget_notice_windows import (
+        budget_notice_counter_key,
+        resolve_budget_notice_window,
+    )
+    from litellm.types.proxy.budget_notice import BUDGET_NOTICE_MONTHLY_WINDOW_DURATION
+
+    window: Final = resolve_budget_notice_window("monthly", now=request_started_at)
+    if window is None:
+        return
+    try:
+        pending: Final = await _prepare_window_spend_counter_increment(
+            counter_key=budget_notice_counter_key(token, window),
+            entity_type="Key",
+            entity_id=token,
+            window_duration=BUDGET_NOTICE_MONTHLY_WINDOW_DURATION,
+            window_start=window.window_start,
+            increment=response_cost,
+        )
+        await _enqueue_window_spend_row_update(
+            entity_type=Litellm_EntityType.KEY,
+            entity_id=token,
+            reset_at=window.next_reset_at,
+            window_duration=BUDGET_NOTICE_MONTHLY_WINDOW_DURATION,
+            window_start=window.window_start,
+            increment=response_cost,
+            request_started_at=request_started_at,
+        )
+        if pending is not None:
+            await _apply_spend_counter_increments(pending=(pending,))
+    except Exception as e:  # noqa: BLE001  # notice tracking must never fail the primary spend callback
+        verbose_proxy_logger.warning("Unable to track the budget notice usage window: %s", e)
 
 
 async def _prepare_window_spend_counter_increment(
@@ -11676,6 +11729,20 @@ class ProxyStartupEvent:
                 replace_existing=True,
                 misfire_grace_time=APSCHEDULER_MISFIRE_GRACE_TIME,
             )
+
+        from litellm.proxy.spend_tracking.budget_notice_deliveries import (
+            cleanup_expired_budget_notice_deliveries,
+        )
+
+        scheduler.add_job(
+            cleanup_expired_budget_notice_deliveries,
+            "interval",
+            hours=24,
+            args=[prisma_client],
+            id="cleanup_budget_notice_deliveries_job",
+            replace_existing=True,
+            misfire_grace_time=APSCHEDULER_MISFIRE_GRACE_TIME,
+        )
 
         ### UPDATE SPEND ###
         scheduler.add_job(

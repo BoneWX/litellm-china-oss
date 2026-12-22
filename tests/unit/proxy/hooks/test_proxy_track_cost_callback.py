@@ -1212,6 +1212,32 @@ async def test_update_database_and_spend_counters_updates_counters_after_db_upda
 
 
 @pytest.mark.asyncio
+async def test_update_database_and_spend_counters_passes_monthly_notice_period():
+    proxy_logging_obj = MagicMock()
+    proxy_logging_obj.db_spend_update_writer.update_database = AsyncMock()
+    increment_spend_counters = AsyncMock()
+
+    await _update_database_and_spend_counters(
+        proxy_logging_obj=proxy_logging_obj,
+        increment_spend_counters=increment_spend_counters,
+        user_api_key="test_api_key",
+        user_id="test_user_id",
+        end_user_id=None,
+        team_id="test_team_id",
+        org_id=None,
+        kwargs={},
+        completion_response=None,
+        start_time=datetime.now(),
+        end_time=datetime.now(),
+        response_cost=0.2,
+        budget_reservation=None,
+        budget_notice_period="monthly",
+    )
+
+    assert increment_spend_counters.await_args.kwargs["budget_notice_period"] == "monthly"
+
+
+@pytest.mark.asyncio
 async def test_update_database_and_spend_counters_invalidates_reservation_when_counter_update_fails():
     proxy_logging_obj = MagicMock()
     proxy_logging_obj.db_spend_update_writer.update_database = AsyncMock()

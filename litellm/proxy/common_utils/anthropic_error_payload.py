@@ -20,6 +20,7 @@ from litellm.proxy._types import ProxyException
 from litellm.proxy.auth.auth_utils import get_request_route
 from litellm.proxy.common_utils.error_body_call_id import error_body_call_id
 from litellm.proxy.common_utils.openai_error_payload import LITELLM_CALL_ID_HEADER, openai_error_type_for_status
+from litellm.types.proxy.budget_notice import BUDGET_NOTICE_CODE, BUDGET_NOTICE_ERROR_TYPE
 
 ANTHROPIC_MESSAGES_ROUTES: Final[frozenset[str]] = frozenset(
     {
@@ -95,6 +96,13 @@ def _with_call_id(detail: AnthropicErrorDetail, call_id: str | None) -> Anthropi
     return with_call_id
 
 
+def _with_litellm_error_code(exc: ProxyException, detail: AnthropicErrorDetail) -> AnthropicErrorDetail:
+    if exc.type != BUDGET_NOTICE_ERROR_TYPE or exc.openai_code != BUDGET_NOTICE_CODE:
+        return detail
+    with_code: Final[AnthropicErrorDetail] = {**detail, "litellm_error_code": BUDGET_NOTICE_CODE}
+    return with_code
+
+
 def _anthropic_content(
     exc: ProxyException,
     status_code: int,
@@ -111,7 +119,10 @@ def _anthropic_content(
     body_call_id: Final = error_body_call_id(general_settings, exc.headers.get(LITELLM_CALL_ID_HEADER))
     content: Final[AnthropicErrorResponse] = {
         **envelope,
-        "error": _with_call_id(_with_provider_specific_fields(exc, envelope["error"]), body_call_id),
+        "error": _with_call_id(
+            _with_litellm_error_code(exc, _with_provider_specific_fields(exc, envelope["error"])),
+            body_call_id,
+        ),
     }
     return content
 
@@ -122,7 +133,24 @@ def anthropic_handler_error_content(
     request_id: str | None,
     general_settings: Mapping[str, object],
 ) -> AnthropicErrorResponse:
-    return _anthropic_content(exc, status_code, request_id, general_settings, None)
+    if exc.type != BUDGET_NOTICE_ERROR_TYPE:
+        return _anthropic_content(exc, status_code, request_id, general_settings, None)
+    content: Final = _anthropic_content(
+        exc,
+        status_code,
+        request_id,
+        general_settings,
+        proxy_error_type(status_code),
+    )
+    response: Final[AnthropicErrorResponse] = {
+        **content,
+        "error": _with_litellm_error_type(
+            exc,
+            status_code,
+            _with_litellm_error_code(exc, content["error"]),
+        ),
+    }
+    return response
 
 
 def anthropic_error_content(

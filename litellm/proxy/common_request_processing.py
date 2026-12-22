@@ -137,7 +137,7 @@ from litellm.proxy.route_llm_request import (
     endpoint_unsupported_by_model,
     route_request,
 )
-from litellm.proxy.spend_tracking.budget_notices import budget_notice_headers
+from litellm.proxy.spend_tracking.budget_notices import budget_notice_headers, budget_notice_interruption
 from litellm.proxy.spend_tracking.cost_finalization import finalize_proxy_response_cost, prepare_response_cost
 from litellm.proxy.spend_tracking.usage_capture import capture_proxy_response
 from litellm.proxy.telemetry.request_context import bind_call_id as bind_telemetry_call_id
@@ -2489,6 +2489,7 @@ class ProxyBaseLLMRequestProcessing:
         logging_auth: UserAPIKeyAuth | None = None,
     ) -> tuple[dict, LiteLLMLoggingObj]:
         start_time: Final = datetime.now()  # start before calling guardrail hooks
+        self.route_type = route_type
 
         requested_model: Final = self.data.get("model")
         if requested_model is not None and not isinstance(requested_model, str):
@@ -2621,11 +2622,13 @@ class ProxyBaseLLMRequestProcessing:
                 ),
             )
         )
+        notice_interruption: Final = await budget_notice_interruption(user_api_key_dict, route_type=route_type)
+        if notice_interruption is not None:
+            raise notice_interruption
         ### CALL HOOKS ### - modify/reject incoming data before calling the model
 
         ## LOGGING OBJECT ## - initialize logging object for logging success/failure events for call
         ## IMPORTANT Note: - initialize this before running pre-call checks. Ensures we log rejected requests to langfuse.
-        self.route_type = route_type
         logging_obj, self.data = litellm.utils.function_setup(
             original_function=route_type,
             rules_obj=litellm.utils.Rules(),

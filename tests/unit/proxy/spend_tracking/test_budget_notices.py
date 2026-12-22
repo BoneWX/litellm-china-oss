@@ -1,16 +1,24 @@
+from datetime import datetime, timezone
 from itertools import count
 from typing import Final, cast
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from litellm.caching.in_memory_cache import InMemoryCache
 from litellm.proxy._types import NewTeamRequest, PatchTeamRequest, UpdateKeyRequest, UpdateTeamRequest, UserAPIKeyAuth
+from litellm.proxy.litellm_pre_call_utils import LiteLLMProxyRequestSetup
+from litellm.proxy.spend_tracking import budget_notices as budget_notices_module
 from litellm.proxy.spend_tracking.budget_notices import (
     budget_notice_headers,
-    claim_budget_notice,
+    budget_notice_interruption,
+    format_budget_notice_message,
     prepare_budget_notice_candidate,
+    resolve_budget_notice,
 )
 from litellm.types.proxy.budget_notice import (
+    BUDGET_NOTICE_PERIOD_METADATA_KEY,
     BudgetNotice,
     BudgetNoticeCandidate,
     BudgetNoticeThreshold,
@@ -21,6 +29,27 @@ from litellm.types.proxy.budget_notice import (
 
 _TOKENS: Final = count()
 _METADATA: Final = TypeAdapter(dict[str, object])
+
+
+class _DeliveryStore:
+    def __init__(self) -> None:
+        self.delivered: set[tuple[str, str, str]] = set()
+
+    async def claim(
+        self,
+        *,
+        key_hash: str,
+        period_key: str,
+        thresholds: tuple[str, ...],
+    ) -> frozenset[str]:
+        claimed = frozenset(
+            threshold for threshold in thresholds if (key_hash, period_key, threshold) not in self.delivered
+        )
+        self.delivered.update((key_hash, period_key, threshold) for threshold in claimed)
+        return claimed
+
+    async def clear(self, *, key_hash: str, period_key: str) -> None:
+        self.delivered = {entry for entry in self.delivered if entry[:2] != (key_hash, period_key)}
 
 
 def _token(
@@ -43,6 +72,16 @@ def _typed_metadata(metadata: object) -> dict[str, object]:
 
 def _tier(amount: float, content: str = "") -> BudgetNoticeThreshold:
     return BudgetNoticeThreshold(amount=amount, content=content)
+
+
+async def _claim(
+    valid_token: UserAPIKeyAuth,
+    candidate: BudgetNoticeCandidate | None,
+    store: _DeliveryStore,
+) -> BudgetNotice | None:
+    valid_token.budget_notice_candidate = candidate
+    valid_token.budget_notice_resolved = False
+    return await resolve_budget_notice(valid_token, delivery_store=store)
 
 
 def test_normalize_thresholds_sorts_and_deduplicates() -> None:
@@ -140,6 +179,7 @@ def test_resolve_rule_uses_team_default_or_key_override_without_merging(
 
 @pytest.mark.asyncio
 async def test_claims_highest_crossed_threshold_then_does_not_repeat() -> None:
+    store = _DeliveryStore()
     valid_token = _token(
         metadata={
             "budget_notice_thresholds": [
@@ -150,7 +190,7 @@ async def test_claims_highest_crossed_threshold_then_does_not_repeat() -> None:
     )
 
     first_candidate = await prepare_budget_notice_candidate(valid_token, spend=350.0)
-    first_notice: Final = claim_budget_notice(valid_token, first_candidate)
+    first_notice: Final = await _claim(valid_token, first_candidate, store)
     next_candidate = await prepare_budget_notice_candidate(valid_token, spend=400.0)
 
     assert first_notice == BudgetNotice(
@@ -159,20 +199,23 @@ async def test_claims_highest_crossed_threshold_then_does_not_repeat() -> None:
         source="key",
         content="请及时充值",
     )
-    assert claim_budget_notice(valid_token, next_candidate) is None
+    assert await _claim(valid_token, next_candidate, store) is None
 
 
 @pytest.mark.asyncio
 async def test_claims_each_successive_tier_once() -> None:
+    store = _DeliveryStore()
     valid_token = _token(metadata={"budget_notice_thresholds": [100, 300]})
 
-    first = claim_budget_notice(
+    first = await _claim(
         valid_token,
         await prepare_budget_notice_candidate(valid_token, spend=100.0),
+        store,
     )
-    second = claim_budget_notice(
+    second = await _claim(
         valid_token,
         await prepare_budget_notice_candidate(valid_token, spend=300.0),
+        store,
     )
 
     assert first is not None and first.threshold == 100.0
@@ -181,16 +224,19 @@ async def test_claims_each_successive_tier_once() -> None:
 
 @pytest.mark.asyncio
 async def test_spend_reset_rearms_thresholds() -> None:
+    store = _DeliveryStore()
     valid_token = _token(metadata={"budget_notice_thresholds": [100]})
-    initial: Final = claim_budget_notice(
+    initial: Final = await _claim(
         valid_token,
         await prepare_budget_notice_candidate(valid_token, spend=150.0),
+        store,
     )
     after_reset_candidate = await prepare_budget_notice_candidate(valid_token, spend=50.0)
-    claim_budget_notice(valid_token, after_reset_candidate)
-    rearmed: Final = claim_budget_notice(
+    await _claim(valid_token, after_reset_candidate, store)
+    rearmed: Final = await _claim(
         valid_token,
         await prepare_budget_notice_candidate(valid_token, spend=100.0),
+        store,
     )
 
     assert initial is not None and initial.threshold == 100.0
@@ -199,14 +245,103 @@ async def test_spend_reset_rearms_thresholds() -> None:
 
 @pytest.mark.asyncio
 async def test_team_threshold_requires_key_inheritance_and_reports_source() -> None:
+    store = _DeliveryStore()
     valid_token = _token(
         team_id="team-1",
         team_metadata={"key_budget_notice_thresholds": [{"amount": 100, "content": "团队提醒"}]},
     )
     candidate = await prepare_budget_notice_candidate(valid_token, spend=100.0)
-    notice = claim_budget_notice(valid_token, candidate)
+    notice = await _claim(valid_token, candidate, store)
 
     assert notice == BudgetNotice(threshold=100.0, spend=100.0, source="team", content="团队提醒")
+
+
+@pytest.mark.asyncio
+async def test_monthly_team_notice_reads_window_spend_instead_of_lifetime_key_spend(monkeypatch) -> None:
+    window_spend = AsyncMock(return_value=150.0)
+    monkeypatch.setattr(budget_notices_module, "_load_notice_window_spend", window_spend)
+    valid_token = _token(
+        team_id="team-monthly",
+        team_metadata={
+            "key_budget_notice_period": "monthly",
+            "key_budget_notice_thresholds": [100],
+        },
+    )
+
+    candidate = await prepare_budget_notice_candidate(valid_token, spend=9_999.0)
+
+    assert candidate is not None
+    assert candidate.spend == 150.0
+    assert candidate.window_start is not None
+    assert candidate.period_key.startswith("monthly:")
+    window_spend.assert_awaited_once()
+    assert valid_token.budget_notice_candidate is None
+
+
+def test_monthly_notice_period_is_carried_to_cost_tracking_metadata() -> None:
+    valid_token = UserAPIKeyAuth(
+        token="notice-period-metadata-test",
+        team_id="team-1",
+        team_metadata={
+            "key_budget_notice_period": "monthly",
+            "key_budget_notice_thresholds": [100],
+        },
+    )
+    data: dict[str, object] = {"metadata": {BUDGET_NOTICE_PERIOD_METADATA_KEY: "spoofed"}}
+
+    LiteLLMProxyRequestSetup.add_user_api_key_auth_to_request_metadata(
+        data=data,
+        user_api_key_dict=valid_token,
+        _metadata_variable_name="metadata",
+    )
+
+    assert _typed_metadata(data["metadata"])[BUDGET_NOTICE_PERIOD_METADATA_KEY] == "monthly"
+
+    valid_token.team_metadata = {}
+    LiteLLMProxyRequestSetup.add_user_api_key_auth_to_request_metadata(
+        data=data,
+        user_api_key_dict=valid_token,
+        _metadata_variable_name="metadata",
+    )
+
+    assert BUDGET_NOTICE_PERIOD_METADATA_KEY not in _typed_metadata(data["metadata"])
+
+
+@pytest.mark.asyncio
+async def test_monthly_delivery_survives_in_memory_cache_loss_and_rearms_in_the_next_month(monkeypatch) -> None:
+    store = _DeliveryStore()
+    token = "budget-notice-monthly-restart"
+    thresholds = (_tier(100),)
+    first_period = BudgetNoticeCandidate(
+        spend=150.0,
+        thresholds=thresholds,
+        source="team",
+        period_key="monthly:2026-12-01T00:00:00Z",
+        window_start=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    )
+    first = UserAPIKeyAuth(token=token)
+    first.budget_notice_candidate = first_period
+    first.budget_notice_resolved = False
+
+    assert await resolve_budget_notice(first, delivery_store=store) is not None
+
+    monkeypatch.setattr(budget_notices_module, "_BUDGET_NOTICE_STATE", InMemoryCache())
+    after_restart = UserAPIKeyAuth(token=token)
+    after_restart.budget_notice_candidate = first_period
+    after_restart.budget_notice_resolved = False
+    assert await resolve_budget_notice(after_restart, delivery_store=store) is None
+
+    next_period = BudgetNoticeCandidate(
+        spend=150.0,
+        thresholds=thresholds,
+        source="team",
+        period_key="monthly:2027-01-01T00:00:00Z",
+        window_start=datetime(2027, 1, 1, tzinfo=timezone.utc),
+    )
+    next_month = UserAPIKeyAuth(token=token)
+    next_month.budget_notice_candidate = next_period
+    next_month.budget_notice_resolved = False
+    assert await resolve_budget_notice(next_month, delivery_store=store) is not None
 
 
 @pytest.mark.asyncio
@@ -217,13 +352,15 @@ async def test_no_threshold_configuration_has_no_candidate_or_header() -> None:
     assert budget_notice_headers(valid_token) == {}
 
 
-def test_headers_are_ascii_machine_readable_values() -> None:
+@pytest.mark.asyncio
+async def test_headers_are_ascii_machine_readable_values() -> None:
     valid_token = _token()
     valid_token.budget_notice_candidate = BudgetNoticeCandidate(
         spend=327.45,
         thresholds=(_tier(100), _tier(300, "，请及时充值")),
         source="team",
     )
+    assert await budget_notice_interruption(valid_token, route_type="acompletion") is not None
 
     expected = {
         "x-litellm-budget-notice": "300",
@@ -236,7 +373,24 @@ def test_headers_are_ascii_machine_readable_values() -> None:
     assert budget_notice_headers(valid_token) == expected
 
 
-def test_headers_omit_content_when_the_tier_has_no_extra_message() -> None:
+@pytest.mark.asyncio
+async def test_headers_omit_content_when_the_tier_has_no_extra_message() -> None:
+    valid_token = _token()
+    valid_token.budget_notice_candidate = BudgetNoticeCandidate(
+        spend=150.0,
+        thresholds=(_tier(100),),
+        source="key",
+    )
+    assert await budget_notice_interruption(valid_token, route_type="acompletion") is not None
+
+    headers: Final = budget_notice_headers(valid_token)
+
+    assert headers["x-litellm-budget-notice-code"] == "notice"
+    assert "x-litellm-budget-notice-content" not in headers
+
+
+@pytest.mark.asyncio
+async def test_building_headers_does_not_consume_an_unresolved_notice() -> None:
     valid_token = _token()
     valid_token.budget_notice_candidate = BudgetNoticeCandidate(
         spend=150.0,
@@ -244,10 +398,111 @@ def test_headers_omit_content_when_the_tier_has_no_extra_message() -> None:
         source="key",
     )
 
-    headers: Final = budget_notice_headers(valid_token)
+    assert budget_notice_headers(valid_token) == {}
+    assert valid_token.budget_notice_resolved is False
+    assert await budget_notice_interruption(valid_token, route_type="acompletion") is not None
 
-    assert headers["x-litellm-budget-notice-code"] == "notice"
-    assert "x-litellm-budget-notice-content" not in headers
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("", "当前 Key 已达到 ￥1.5 金额档位"),
+        ("请及时充值", "当前 Key 已达到 ￥1.5 金额档位，请及时充值"),
+    ],
+)
+def test_message_starts_with_the_fixed_prefix_and_appends_admin_content(content: str, expected: str) -> None:
+    notice = BudgetNotice(threshold=1.5, spend=1.8, source="key", content=content)
+
+    assert format_budget_notice_message(notice) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route_type", ["aembedding", "aget_responses"])
+async def test_non_inference_routes_do_not_consume_the_notice(route_type: str) -> None:
+    valid_token = _token(metadata={"budget_notice_thresholds": [100]})
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=150.0)
+
+    assert await budget_notice_interruption(valid_token, route_type=route_type) is None
+    assert valid_token.budget_notice_resolved is False
+    assert await budget_notice_interruption(valid_token, route_type="acompletion") is not None
+
+
+@pytest.mark.asyncio
+async def test_interruption_returns_the_highest_pending_tier_once_with_retry_disabled() -> None:
+    valid_token = _token(
+        metadata={
+            "budget_notice_thresholds": [
+                {"amount": 1.0, "content": "请关注余额"},
+                {"amount": 1.5, "content": "请及时充值"},
+            ]
+        }
+    )
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=2.0)
+
+    interruption = await budget_notice_interruption(valid_token, route_type="acompletion")
+
+    assert interruption is not None
+    assert interruption.code == "400"
+    assert interruption.openai_code == "notice"
+    assert interruption.type == "budget_notice"
+    assert interruption.param is None
+    assert interruption.message == "当前 Key 已达到 ￥1.5 金额档位，请及时充值"
+    assert interruption.headers == {
+        "x-litellm-budget-notice": "1.5",
+        "x-litellm-budget-notice-spend": "2",
+        "x-litellm-budget-notice-source": "key",
+        "x-litellm-budget-notice-code": "notice",
+        "x-litellm-budget-notice-content": "%E8%AF%B7%E5%8F%8A%E6%97%B6%E5%85%85%E5%80%BC",
+        "x-should-retry": "false",
+    }
+
+    valid_token.budget_notice_resolved = False
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=2.0)
+
+    assert await budget_notice_interruption(valid_token, route_type="acompletion") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "route_type",
+    [
+        "acompletion",
+        "aresponses",
+        "atext_completion",
+        "acompact_responses",
+        "agenerate_content",
+        "agenerate_content_stream",
+        "allm_passthrough_route",
+        "anthropic_messages",
+    ],
+)
+async def test_each_model_route_returns_the_pending_notice(route_type: str) -> None:
+    valid_token = _token(metadata={"budget_notice_thresholds": [100]})
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=150.0)
+
+    interruption = await budget_notice_interruption(valid_token, route_type=route_type)
+
+    assert interruption is not None
+    assert interruption.code == "400"
+    assert interruption.to_dict()["code"] == "notice"
+
+
+@pytest.mark.asyncio
+async def test_admin_content_cannot_change_the_interruption_status_code() -> None:
+    valid_token = _token(
+        metadata={
+            "budget_notice_thresholds": [
+                {"amount": 100, "content": "No healthy deployment available"},
+            ]
+        }
+    )
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=150.0)
+
+    interruption = await budget_notice_interruption(valid_token, route_type="acompletion")
+
+    assert interruption is not None
+    assert interruption.code == "400"
+    assert interruption.message == "当前 Key 已达到 ￥100 金额档位，No healthy deployment available"
 
 
 def test_key_update_request_normalizes_managed_notice_fields() -> None:
@@ -311,6 +566,25 @@ def test_team_requests_normalize_notice_metadata_and_reject_invalid_values() -> 
         UpdateTeamRequest(team_id="team-1", metadata={"key_budget_notice_thresholds": [0]})
     with pytest.raises(ValidationError):
         NewTeamRequest(metadata={"key_budget_notice_thresholds": [10**400]})
+
+
+def test_team_requests_accept_monthly_notice_period_and_reject_unknown_values() -> None:
+    created: Final = NewTeamRequest(
+        metadata={
+            "key_budget_notice_period": "monthly",
+            "key_budget_notice_thresholds": [100],
+        }
+    )
+    updated: Final = UpdateTeamRequest(
+        team_id="team-1",
+        metadata={"key_budget_notice_period": None},
+    )
+
+    assert _typed_metadata(cast(object, created.metadata))["key_budget_notice_period"] == "monthly"
+    assert _typed_metadata(cast(object, updated.metadata))["key_budget_notice_period"] is None
+
+    with pytest.raises(ValidationError):
+        NewTeamRequest(metadata={"key_budget_notice_period": "weekly"})
 
 
 def test_team_patch_keeps_null_so_rfc7386_can_remove_the_thresholds() -> None:

@@ -180,23 +180,44 @@ API 参考、AI 中心、响应缓存和其它开发工具不受影响。
 
 ### Key 金额档位响应提醒
 
-管理后台可以在团队设置中配置成员 Key 的默认响应提醒档位，在单个 Key 上选择继承团队默认值或设置自己的多档金额。每个档位包含 CNY 金额和可选的补充内容，使用与 Key 花费相同的数值口径，达到档位后仍允许继续调用接口。旧版纯数字档位继续兼容，读取时视为补充内容为空。
+管理后台可以在团队成员设置中配置成员 Key 的默认响应提醒档位和提醒周期，在单个 Key 上选择继承团队默认值或设置自己的多档金额。每个档位包含 CNY 金额和可选的补充内容，达到档位后仍允许继续调用接口。旧版纯数字档位继续兼容，读取时视为补充内容为空。
 
-每个预算周期内，每个档位默认提示一次。下一次成功请求会返回以下响应头
+每个预算周期内，每个档位只提示一次。Key 的花费首次达到一个或多个新档位后，下一次模型请求不会调用上游模型，而是返回一次 HTTP `400 Bad Request`。OpenAI 兼容接口的响应正文如下
+
+```json
+{
+  "error": {
+    "message": "当前 Key 已达到 ￥1.5 金额档位，请及时充值",
+    "type": "budget_notice",
+    "param": null,
+    "code": "notice"
+  }
+}
+```
+
+固定消息开头为 `当前 Key 已达到 ￥${threshold} 金额档位`。管理员填写了补充内容时，网关在后面拼接中文逗号和该内容。`code` 固定为 `notice`。响应同时携带 `x-should-retry: false`。这里使用 400 而不是 409，因为部分常见编码客户端会自动重试 409，立即重发会消费一次性提醒并让错误被掩盖。400 会让客户端停在错误界面并展示提醒，用户重新发送同一请求即可继续调用模型，后续请求不会重复收到该档位的提醒。
+
+响应还会携带以下结构化 Header
 
 ```text
-x-litellm-budget-notice: 100
+x-litellm-budget-notice: 1.5
 x-litellm-budget-notice-code: notice
-x-litellm-budget-notice-content: %E8%AF%B7%E5%85%B3%E6%B3%A8%E4%BD%99%E9%A2%9D
-x-litellm-budget-notice-spend: 103.45
+x-litellm-budget-notice-content: %E8%AF%B7%E5%8F%8A%E6%97%B6%E5%85%85%E5%80%BC
+x-litellm-budget-notice-spend: 2
 x-litellm-budget-notice-source: team
 ```
 
-`code` 固定为 `notice`。`content` 是补充内容的 UTF-8 百分号编码，内容为空时不返回该响应头。调用方可以按 `当前 Key 已达到 ￥${threshold} 金额档位` 开头展示，存在补充内容时再拼接中文逗号和内容。`source` 为 `team` 时表示使用团队默认档位，为 `key` 时表示使用 Key 自定义档位。Key 自定义档位会完全覆盖团队档位，两者不会合并。`max_budget` 仍然是独立的硬预算上限，达到后继续按原有规则返回 `budget_exceeded`。
+`content` 是补充内容的 UTF-8 百分号编码，内容为空时不返回该响应头。`source` 为 `team` 时表示使用团队默认档位，为 `key` 时表示使用 Key 自定义档位。Key 自定义档位会完全覆盖团队档位，两者不会合并。一次跨过多个档位时只返回最高档位的提醒，并同时把已跨过的档位标记为已提醒。
+
+团队设置 `key_budget_notice_period: monthly` 后，每个成员 Key 单独累计当前自然月的消费。月度提醒窗口复用 `LiteLLM_BudgetWindowSpend` 和现有费用窗口写入、缓存恢复链路，但使用独立的内部窗口类型，不写入 Key 的 `budget_limits`，不会改变 `max_budget`、强制预算拦截或团队预算周期。自然月按代理配置的预算时区在每月 1 日切换。未配置团队提醒周期时，继续按 Key 自身的 `budget_reset_at` 周期提醒；两者都未配置时为整个 Key 生命周期。
+
+Anthropic `/v1/messages` 使用 Anthropic 错误信封，`error.type` 为 `invalid_request_error`，并保留 `litellm_error_type: budget_notice` 与 `litellm_error_code: notice`。预检查覆盖 Chat Completions、Responses、文本补全、Responses 压缩、Google 内容生成、通用推理透传和 Anthropic Messages，不会在响应读取、嵌入等管理或其他非推理路由上触发。预检查位于基础请求校验和资源授权之后、guardrails 与上游模型调用之前，基础校验失败的请求不会消耗档位。
+
+`max_budget` 仍然是独立的硬预算上限，达到后继续按原有规则拒绝请求并返回 `budget_exceeded`。
 
 补充内容最多 120 个字符，不能包含换行或控制字符。
 
-当前实现不要求 Redis。每档一次的状态保存在 LiteLLM 进程内，适合单 worker 部署。进程重启或切换 worker 后，仍处于阈值以上的 Key 可能再次收到一次提示。多 worker 或需要跨进程共享通知状态时，应再引入共享缓存。
+当前实现不要求 Redis。每次提醒发送前会在 `LiteLLM_BudgetNoticeDelivery` 中按 `Key 哈希 + 周期 + 档位` 原子写入唯一记录，因此进程重启、多个 worker 和多个客户端共享同一份已发送状态，不会重复提醒。月度窗口消费保存在 `LiteLLM_BudgetWindowSpend`，内存或 Redis 只作为读取加速。
 
 管理界面在创建和更新 Key 时提交以下顶级字段
 
@@ -205,9 +226,9 @@ budget_notice_thresholds
 inherit_team_budget_notice
 ```
 
-后端会把它们保存到 `key.metadata.budget_notice_thresholds` 和 `key.metadata.inherit_team_budget_notice`。团队默认档位保存在 `team.metadata.key_budget_notice_thresholds`。
+后端会把它们保存到 `key.metadata.budget_notice_thresholds` 和 `key.metadata.inherit_team_budget_notice`。团队默认档位和提醒周期保存在 `team.metadata.key_budget_notice_thresholds` 与 `team.metadata.key_budget_notice_period`。
 
-代理的默认 CORS 配置会暴露上述响应头。如果部署覆盖了 CORS 配置，需要保留这些响应头。非浏览器调用方可以解码补充内容并在自己的产品中展示提示。
+代理的默认 CORS 配置会暴露上述结构化 Header 和 `x-should-retry`。如果部署覆盖了 CORS 配置，需要保留这些响应头。非浏览器调用方可以解码补充内容并在自己的产品中展示提示。
 
 ### Aria 管理员工具目录与用户成本分析
 

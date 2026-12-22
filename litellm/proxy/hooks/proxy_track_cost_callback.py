@@ -74,6 +74,7 @@ from litellm.proxy.utils import (
     BilledFailedAttempt,
     ProxyUpdateSpend,
 )
+from litellm.types.proxy.budget_notice import BUDGET_NOTICE_PERIOD_METADATA_KEY
 from litellm.types.router import Deployment
 from litellm.types.utils import (
     CallTypes,
@@ -924,6 +925,9 @@ class _ProxyDBLogger(CustomLogger):
                 if isinstance(project_id_value := metadata.get("user_api_key_project_id"), str)
                 else None
             )
+            budget_notice_period: Final = (
+                "monthly" if metadata.get(BUDGET_NOTICE_PERIOD_METADATA_KEY) == "monthly" else None
+            )
             key_alias: Final = cast(str | None, metadata.get("user_api_key_alias", None))
             end_user_max_budget: Final = metadata.get("user_api_end_user_max_budget", None)
             sl_object: Final[StandardLoggingPayload | None] = kwargs.get("standard_logging_object", None)
@@ -992,6 +996,7 @@ class _ProxyDBLogger(CustomLogger):
                         request_tags=tags,
                         model_access_groups=model_access_groups,
                         project_id=project_id,
+                        budget_notice_period=budget_notice_period,
                     )
                     if not charged:
                         return
@@ -1324,6 +1329,7 @@ class _IncrementSpendCounters(Protocol):
         request_started_at: datetime | None = None,
         model_access_groups: Sequence[str] | None = None,
         project_id: str | None = None,
+        budget_notice_period: str | None = None,
     ) -> None: ...
 
 
@@ -1344,6 +1350,7 @@ async def _update_database_and_spend_counters(
     request_tags: list[str] | None = None,
     model_access_groups: Sequence[str] | None = None,
     project_id: str | None = None,
+    budget_notice_period: str | None = None,
     spend_writer: DBSpendUpdateWriter | None = None,
 ) -> bool:
     """The reservation is reconciled before the spend is persisted, from its own read. One spend counter batch then
@@ -1387,6 +1394,7 @@ async def _update_database_and_spend_counters(
             request_tags=request_tags,
             model_access_groups=model_access_groups,
             project_id=project_id,
+            budget_notice_period=budget_notice_period,
         )
 
 
@@ -1407,6 +1415,7 @@ async def _update_database_and_spend_counters_in_batch(
     request_tags: list[str] | None,
     model_access_groups: Sequence[str] | None,
     project_id: str | None,
+    budget_notice_period: str | None,
     spend_writer: DBSpendUpdateWriter | None = None,
 ) -> bool:
     try:
@@ -1449,19 +1458,35 @@ async def _update_database_and_spend_counters_in_batch(
         return False
 
     try:
-        await increment_spend_counters(
-            token=user_api_key,
-            team_id=team_id,
-            user_id=user_id,
-            response_cost=response_cost,
-            org_id=org_id,
-            budget_reservation=budget_reservation,
-            end_user_id=end_user_id,
-            tags=request_tags,
-            request_started_at=start_time,
-            model_access_groups=model_access_groups,
-            project_id=project_id,
-        )
+        if budget_notice_period is None:
+            await increment_spend_counters(
+                token=user_api_key,
+                team_id=team_id,
+                user_id=user_id,
+                response_cost=response_cost,
+                org_id=org_id,
+                budget_reservation=budget_reservation,
+                end_user_id=end_user_id,
+                tags=request_tags,
+                request_started_at=start_time,
+                model_access_groups=model_access_groups,
+                project_id=project_id,
+            )
+        else:
+            await increment_spend_counters(
+                token=user_api_key,
+                team_id=team_id,
+                user_id=user_id,
+                response_cost=response_cost,
+                org_id=org_id,
+                budget_reservation=budget_reservation,
+                end_user_id=end_user_id,
+                tags=request_tags,
+                request_started_at=start_time,
+                model_access_groups=model_access_groups,
+                project_id=project_id,
+                budget_notice_period=budget_notice_period,
+            )
     except Exception:
         if budget_reservation is not None:
             try:

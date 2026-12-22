@@ -36,6 +36,7 @@ import { Input as UIInput } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SimpleTooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { UiLoadingSpinner } from "@/components/ui/ui-loading-spinner";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -146,7 +147,10 @@ import {
   budgetNoticeThresholdsToRows,
   type BudgetNoticeThresholdRow,
   readBudgetNoticeThresholds,
+  readTeamKeyBudgetNoticePeriod,
   TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
+  TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY,
+  type TeamKeyBudgetNoticePeriod,
   withTeamBudgetNoticeMetadata,
 } from "../key_team_helpers/budgetNoticeThresholds";
 
@@ -165,6 +169,7 @@ const UI_MANAGED_METADATA_KEYS: ReadonlySet<string> = new Set([
   "disable_global_guardrails",
   "require_trace_id",
   TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
+  TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY,
 ]);
 
 const TEAM_MODEL_BADGE_TONES: Record<TeamModelBadgeKind, StatusTone> = {
@@ -653,6 +658,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
   } = useFieldArray({ control: form.control, name: "team_member_max_budget_alert_emails" });
   const [teamMemberSettingsOpen, setTeamMemberSettingsOpen] = useState(false);
   const [teamBudgetNoticeThresholds, setTeamBudgetNoticeThresholds] = useState<BudgetNoticeThresholdRow[]>([]);
+  const [teamKeyBudgetNoticePeriod, setTeamKeyBudgetNoticePeriod] = useState<TeamKeyBudgetNoticePeriod | null>(null);
   const [searchToolSettingsOpen, setSearchToolSettingsOpen] = useState(false);
   const [isEditMemberModalVisible, setIsEditMemberModalVisible] = useState(false);
   const [selectedEditMember, setSelectedEditMember] = useState<Member | null>(null);
@@ -684,6 +690,8 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
   const { data: userOrganizations = [] } = useOrganizations();
   const { data: teamMetadataSchemaFields = [], isLoading: isTeamMetadataSchemaLoading } = useTeamMetadataSchema();
   const queryClient = useQueryClient();
+  const keyBudgetNoticePeriodId = React.useId();
+  const keyBudgetNoticeSectionId = React.useId();
 
   // Models currently selected in the team edit form, used to scope the per-model
   // rate limit dropdown to models this team actually has access to.
@@ -728,6 +736,7 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
         readBudgetNoticeThresholds(teamData?.team_info.metadata, TEAM_BUDGET_NOTICE_THRESHOLDS_KEY),
       ),
     );
+    setTeamKeyBudgetNoticePeriod(readTeamKeyBudgetNoticePeriod(teamData?.team_info.metadata));
     setTeamModelMaxBudget((teamData?.team_info?.model_max_budget ?? {}) as ModelMaxBudget);
     setTeamMemberModelMaxBudget(
       (teamData?.team_info?.team_member_budget_table?.model_max_budget ?? {}) as ModelMaxBudget,
@@ -1103,7 +1112,11 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
         canEditAsProxyAdmin && values.require_trace_id !== (info.metadata?.require_trace_id === true)
           ? { require_trace_id: values.require_trace_id === true }
           : storedRequireTraceIdMetadata;
-      const metadataWithBudgetNotice = withTeamBudgetNoticeMetadata(parsedMetadata, teamBudgetNoticeThresholds);
+      const metadataWithBudgetNotice = withTeamBudgetNoticeMetadata(
+        parsedMetadata,
+        teamBudgetNoticeThresholds,
+        teamKeyBudgetNoticePeriod,
+      );
 
       const updateData: any = {
         team_id: teamId,
@@ -1821,18 +1834,69 @@ const TeamInfoView: React.FC<TeamInfoProps> = ({
                             />
                           )}
                         </FormField>
-                        <Field>
-                          <FieldLabel>
-                            {labelWithHint(
-                              t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeThresholds"),
-                              t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeThresholdsHint"),
-                            )}
-                          </FieldLabel>
-                          <BudgetNoticeThresholdsEditor
-                            value={teamBudgetNoticeThresholds}
-                            onChange={setTeamBudgetNoticeThresholds}
-                          />
-                        </Field>
+                        <section
+                          aria-labelledby={keyBudgetNoticeSectionId}
+                          className="space-y-4 rounded-lg border bg-muted/30 p-4"
+                        >
+                          <div className="space-y-1">
+                            <h4 id={keyBudgetNoticeSectionId} className="text-sm font-semibold">
+                              {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeSectionTitle")}
+                            </h4>
+                            <p className="text-xs text-muted-foreground">
+                              {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeSectionDescription")}
+                            </p>
+                          </div>
+                          <FieldGroup className="gap-4">
+                            <Field>
+                              <FieldLabel htmlFor={keyBudgetNoticePeriodId}>
+                                {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePeriod")}
+                              </FieldLabel>
+                              <Select
+                                items={[
+                                  {
+                                    value: "never",
+                                    label: t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePeriodNever"),
+                                  },
+                                  {
+                                    value: "monthly",
+                                    label: t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePeriodMonthly"),
+                                  },
+                                ]}
+                                value={teamKeyBudgetNoticePeriod ?? "never"}
+                                onValueChange={(next: string | null) =>
+                                  setTeamKeyBudgetNoticePeriod(next === "monthly" ? "monthly" : null)
+                                }
+                              >
+                                <SelectTrigger id={keyBudgetNoticePeriodId} className="w-full sm:w-56">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="never">
+                                    {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePeriodNever")}
+                                  </SelectItem>
+                                  <SelectItem value="monthly">
+                                    {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePeriodMonthly")}
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FieldDescription className="text-xs">
+                                {t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticePeriodHint")}
+                              </FieldDescription>
+                            </Field>
+                            <Field>
+                              <FieldLabel>
+                                {labelWithHint(
+                                  t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeThresholds"),
+                                  t("teams.teamInfo.editForm.teamMemberSettings.keyBudgetNoticeThresholdsHint"),
+                                )}
+                              </FieldLabel>
+                              <BudgetNoticeThresholdsEditor
+                                value={teamBudgetNoticeThresholds}
+                                onChange={setTeamBudgetNoticeThresholds}
+                              />
+                            </Field>
+                          </FieldGroup>
+                        </section>
                         <ModelMaxBudgetField
                           label={t("teams.teamInfo.editForm.teamMemberSettings.defaultPerModelBudget")}
                           premiumUser={premiumUser}

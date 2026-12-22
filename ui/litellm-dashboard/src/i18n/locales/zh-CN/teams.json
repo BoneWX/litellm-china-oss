@@ -740,8 +740,14 @@
           "recipientsPlaceholder": "其他收件人，例如 finance@example.com",
           "removeThreshold": "移除预算告警阈值",
           "addThreshold": "添加预算告警阈值",
+          "keyBudgetNoticeSectionTitle": "成员 Key 使用提醒",
+          "keyBudgetNoticeSectionDescription": "团队成员 Key 使用金额触发响应提醒的团队默认设置。这些设置与成员预算周期和团队预算重置相互独立。",
+          "keyBudgetNoticePeriod": "成员 Key 提醒周期",
+          "keyBudgetNoticePeriodHint": "选择“永不”表示不设置成员 Key 提醒周期，选择“每月”表示按月度周期提醒。",
+          "keyBudgetNoticePeriodNever": "永不",
+          "keyBudgetNoticePeriodMonthly": "每月",
           "keyBudgetNoticeThresholds": "成员 Key 默认响应提醒档位（CNY）",
-          "keyBudgetNoticeThresholdsHint": "适用于选择继承团队默认档位的团队 Key。每个档位可填写补充提示内容，并与固定前缀一起组成下一次成功响应中的提醒。"
+          "keyBudgetNoticeThresholdsHint": "适用于选择继承团队默认档位的团队 Key。每个档位可填写补充提示内容；达到档位后的下一次模型请求会返回一次 400 提醒，重新发送即可继续调用。"
         },
         "resetBudget": "预算重置周期",
         "resetBudgetPlaceholder": "永不重置",
