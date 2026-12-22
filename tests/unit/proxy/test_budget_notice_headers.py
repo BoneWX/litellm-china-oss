@@ -14,7 +14,8 @@ from litellm.types.proxy.budget_notice import BudgetNoticeCandidate, BudgetNotic
 _STRING_HEADERS: Final = TypeAdapter(dict[str, str])
 
 
-def test_budget_notice_headers_reuse_the_same_claim_when_headers_are_rebuilt() -> None:
+@pytest.mark.asyncio
+async def test_budget_notice_headers_reuse_the_same_claim_when_headers_are_rebuilt() -> None:
     valid_token: Final = UserAPIKeyAuth(token="budget-notice-header-test", spend=327.45)
     valid_token.budget_notice_candidate = BudgetNoticeCandidate(
         spend=327.45,
@@ -24,7 +25,7 @@ def test_budget_notice_headers_reuse_the_same_claim_when_headers_are_rebuilt() -
         ),
         source="team",
     )
-    assert budget_notice_interruption(valid_token, route_type="acompletion") is not None
+    assert await budget_notice_interruption(valid_token, route_type="acompletion") is not None
 
     first_headers = _STRING_HEADERS.validate_python(
         ProxyBaseLLMRequestProcessing.get_custom_headers(  # pyright: ignore[reportUnknownMemberType]  # legacy helper returns an untyped dict

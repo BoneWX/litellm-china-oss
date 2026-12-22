@@ -2,15 +2,20 @@ import math
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final, Literal, TypeAlias, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 BudgetNoticeSource: TypeAlias = Literal["team", "key"]
+BudgetNoticePeriod: TypeAlias = Literal["monthly"]
 
 TEAM_BUDGET_NOTICE_THRESHOLDS_KEY: Final = "key_budget_notice_thresholds"
+TEAM_BUDGET_NOTICE_PERIOD_KEY: Final = "key_budget_notice_period"
 KEY_BUDGET_NOTICE_THRESHOLDS_KEY: Final = "budget_notice_thresholds"
 KEY_INHERIT_TEAM_BUDGET_NOTICE_KEY: Final = "inherit_team_budget_notice"
+BUDGET_NOTICE_PERIOD_METADATA_KEY: Final = "budget_notice_period"
+BUDGET_NOTICE_MONTHLY_WINDOW_DURATION: Final = "notice:monthly"
 MAX_BUDGET_NOTICE_THRESHOLDS: Final = 20
 MAX_BUDGET_NOTICE_CONTENT_LENGTH: Final = 120
 BUDGET_NOTICE_CODE: Final = "notice"
@@ -56,6 +61,8 @@ class BudgetNoticeCandidate:
     spend: float
     thresholds: tuple[BudgetNoticeThreshold, ...]
     source: BudgetNoticeSource
+    period_key: str = "lifetime"
+    window_start: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +71,7 @@ class BudgetNotice:
     spend: float
     source: BudgetNoticeSource
     content: str
+    period_key: str = "lifetime"
 
 
 def _coerce_positive_amount(value: object) -> float:
@@ -104,6 +112,21 @@ def read_budget_notice_thresholds(value: object) -> tuple[BudgetNoticeThreshold,
         return normalize_budget_notice_thresholds(value)
     except ValueError:
         return ()
+
+
+def normalize_budget_notice_period(value: object) -> BudgetNoticePeriod | None:
+    if value is None or value == "":
+        return None
+    if value == "monthly":
+        return "monthly"
+    raise ValueError("budget notice period must be 'monthly' or null")
+
+
+def read_budget_notice_period(value: object) -> BudgetNoticePeriod | None:
+    try:
+        return normalize_budget_notice_period(value)
+    except ValueError:
+        return None
 
 
 def resolve_budget_notice_rule(

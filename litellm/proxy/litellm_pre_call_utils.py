@@ -2094,11 +2094,33 @@ class LiteLLMProxyRequestSetup:
         """
         Adds the `UserAPIKeyAuth` object to the request metadata.
         """
+        from litellm.types.proxy.budget_notice import (
+            BUDGET_NOTICE_PERIOD_METADATA_KEY,
+            TEAM_BUDGET_NOTICE_PERIOD_KEY,
+            read_budget_notice_period,
+            resolve_budget_notice_rule,
+        )
+
         user_api_key_logged_metadata: Final = LiteLLMProxyRequestSetup.get_sanitized_user_information_from_key(
             user_api_key_dict=user_api_key_dict
         )
         data[_metadata_variable_name].update(user_api_key_logged_metadata)
         data[_metadata_variable_name]["user_api_key"] = LiteLLMProxyRequestSetup.get_logged_api_key(user_api_key_dict)
+        team_metadata = user_api_key_dict.team_metadata
+        notice_thresholds, notice_source = resolve_budget_notice_rule(
+            cast(Mapping[str, object] | None, user_api_key_dict.metadata),
+            cast(Mapping[str, object] | None, team_metadata),
+            has_team=bool(user_api_key_dict.team_id),
+        )
+        notice_period = (
+            read_budget_notice_period(team_metadata.get(TEAM_BUDGET_NOTICE_PERIOD_KEY))
+            if notice_source is not None and notice_thresholds and team_metadata
+            else None
+        )
+        if notice_period == "monthly":
+            data[_metadata_variable_name][BUDGET_NOTICE_PERIOD_METADATA_KEY] = "monthly"
+        else:
+            data[_metadata_variable_name].pop(BUDGET_NOTICE_PERIOD_METADATA_KEY, None)
 
         # Key-owned agent_id for spend attribution; keep existing (e.g. from header) if key has none
         _key_agent_id: Final = getattr(user_api_key_dict, "agent_id", None)

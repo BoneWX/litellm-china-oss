@@ -5,8 +5,10 @@ import {
   MAX_BUDGET_NOTICE_CONTENT_LENGTH,
   normalizeBudgetNoticeContent,
   normalizeBudgetNoticeThresholds,
+  readTeamKeyBudgetNoticePeriod,
   resolveBudgetNoticeSettings,
   TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
+  TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY,
   withTeamBudgetNoticeMetadata,
 } from "./budgetNoticeThresholds";
 
@@ -130,6 +132,14 @@ describe("resolveBudgetNoticeSettings", () => {
 });
 
 describe("budget notice metadata merges", () => {
+  it("reads only the supported member Key notice period", () => {
+    expect(readTeamKeyBudgetNoticePeriod(undefined)).toBeNull();
+    expect(readTeamKeyBudgetNoticePeriod({})).toBeNull();
+    expect(readTeamKeyBudgetNoticePeriod({ [TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY]: null })).toBeNull();
+    expect(readTeamKeyBudgetNoticePeriod({ [TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY]: "weekly" })).toBeNull();
+    expect(readTeamKeyBudgetNoticePeriod({ [TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY]: "monthly" })).toBe("monthly");
+  });
+
   it("writes normalized thresholds with content and removes the field when cleared", () => {
     expect(
       withTeamBudgetNoticeMetadata({ existing: true }, [
@@ -147,5 +157,28 @@ describe("budget notice metadata merges", () => {
     expect(withTeamBudgetNoticeMetadata({ existing: true, [TEAM_BUDGET_NOTICE_THRESHOLDS_KEY]: [100] }, [])).toEqual({
       existing: true,
     });
+  });
+
+  it("writes or removes the member Key notice period while preserving unrelated metadata", () => {
+    const expected = {
+      existing: true,
+      unrelated: "keep",
+      [TEAM_BUDGET_NOTICE_THRESHOLDS_KEY]: [{ amount: 100, content: "" }],
+      [TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY]: "monthly",
+    };
+    expect(
+      withTeamBudgetNoticeMetadata({ existing: true, unrelated: "keep" }, [{ amount: 100, content: "" }], "monthly"),
+    ).toEqual(expected);
+    expect(
+      withTeamBudgetNoticeMetadata(
+        {
+          existing: true,
+          [TEAM_BUDGET_NOTICE_THRESHOLDS_KEY]: [100],
+          [TEAM_KEY_BUDGET_NOTICE_PERIOD_KEY]: "monthly",
+        },
+        [],
+        null,
+      ),
+    ).toEqual({ existing: true });
   });
 });

@@ -82,7 +82,9 @@ from litellm.types.proxy.auth.user_api_key_auth import (
 from litellm.types.proxy.budget_notice import (
     BUDGET_NOTICE_CODE,
     BUDGET_NOTICE_ERROR_TYPE,
+    TEAM_BUDGET_NOTICE_PERIOD_KEY,
     TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
+    normalize_budget_notice_period,
     normalize_budget_notice_thresholds,
 )
 from litellm.types.proxy.carried_budget_state import (
@@ -1889,16 +1891,25 @@ RouterSettingsDict = Annotated[
 
 
 def _normalize_team_budget_notice_metadata(metadata: dict | None) -> dict | None:
-    if metadata is None or TEAM_BUDGET_NOTICE_THRESHOLDS_KEY not in metadata:
+    if metadata is None:
         return metadata
-    raw_thresholds: Final = metadata[TEAM_BUDGET_NOTICE_THRESHOLDS_KEY]
-    if raw_thresholds is None:
-        return metadata
-    thresholds: Final = normalize_budget_notice_thresholds(raw_thresholds)
-    return {
-        **metadata,
-        TEAM_BUDGET_NOTICE_THRESHOLDS_KEY: [threshold.model_dump(mode="json") for threshold in thresholds],
-    }
+    normalized: dict = metadata
+    if TEAM_BUDGET_NOTICE_PERIOD_KEY in metadata:
+        normalized = {
+            **normalized,
+            TEAM_BUDGET_NOTICE_PERIOD_KEY: normalize_budget_notice_period(
+                metadata[TEAM_BUDGET_NOTICE_PERIOD_KEY]
+            ),
+        }
+    if TEAM_BUDGET_NOTICE_THRESHOLDS_KEY in metadata:
+        raw_thresholds: Final = metadata[TEAM_BUDGET_NOTICE_THRESHOLDS_KEY]
+        if raw_thresholds is not None:
+            thresholds: Final = normalize_budget_notice_thresholds(raw_thresholds)
+            normalized = {
+                **normalized,
+                TEAM_BUDGET_NOTICE_THRESHOLDS_KEY: [threshold.model_dump(mode="json") for threshold in thresholds],
+            }
+    return normalized
 
 
 class NewTeamRequest(TeamBase):

@@ -829,6 +829,16 @@ model LiteLLM_BudgetWindowSpend {
   @@id([entity_type, entity_id, window_duration])
 }
 
+model LiteLLM_BudgetNoticeDelivery {
+  key_hash     String
+  period_key   String
+  threshold    String
+  delivered_at DateTime @default(now())
+
+  @@id([key_hash, period_key, threshold])
+  @@index([delivered_at])
+}
+
 // View spend, model, api_key per request
 model LiteLLM_ErrorLogs {
   request_id          String   @id @default(uuid())

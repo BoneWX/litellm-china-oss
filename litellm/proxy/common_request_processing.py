@@ -2622,7 +2622,7 @@ class ProxyBaseLLMRequestProcessing:
                 ),
             )
         )
-        notice_interruption: Final = budget_notice_interruption(user_api_key_dict, route_type=route_type)
+        notice_interruption: Final = await budget_notice_interruption(user_api_key_dict, route_type=route_type)
         if notice_interruption is not None:
             raise notice_interruption
         ### CALL HOOKS ### - modify/reject incoming data before calling the model

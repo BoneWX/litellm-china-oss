@@ -1,10 +1,11 @@
 """
 Writer for LiteLLM_BudgetWindowSpend.
 
-The table holds one row per configured budget window whose window_start rolls
-forward in place, so budget enforcement can read a maintained running total
-instead of aggregating LiteLLM_SpendLogs every time a window counter goes cold
-(issue #35766). Raw SQL rather than the Prisma upsert helper because the
+The table holds one row per tracked budget or budget-notice usage window whose
+window_start rolls forward in place, so enforcement and notice checks can read
+a maintained running total instead of aggregating LiteLLM_SpendLogs when a
+counter goes cold (issue #35766). Raw SQL rather than the Prisma upsert helper
+because the
 conditional roll cannot be expressed through the query builder.
 
 Seeding a row that does not exist yet reads LiteLLM_SpendLogs once and takes
