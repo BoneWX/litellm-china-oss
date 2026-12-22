@@ -23,7 +23,8 @@
       "budgets": "Budgets",
       "spending": "Spending",
       "requestLogs": "Request logs",
-      "costAnalysis": "Cost analysis"
+      "costAnalysis": "Cost analysis",
+      "userBehavior": "User behavior"
     },
     "tools": {
       "render_usage_chart": {
@@ -169,6 +170,10 @@
       "get_session_cost_summary": {
         "description": "Rank costly sessions or inspect one session's token, cache, model, status and cost pattern.",
         "help": "Ranks a user's most expensive sessions in a date range, or inspects one exact session_id. Detail summaries cover request count, spend, input and output tokens, cache reuse, failures, model or provider switching, and a bounded request timeline, always excluding prompts and responses."
+      },
+      "analyze_user_workload": {
+        "description": "Sample stored user messages from expensive sessions to explain what the user asked the AI to do and likely cost drivers, optionally against a supplied business scope.",
+        "help": "Ranks the user's highest-spend sessions in a date range, then samples up to three costly requests per session and returns bounded excerpts from stored user-role messages only. System, assistant, tool and response content is excluded. Each sample includes request cost, tokens, model and sampling reason. When a business scope is supplied, compare the observed work with it. Without a business scope, explain the work and likely cost drivers without judging whether it was authorized."
       }
     }
   }

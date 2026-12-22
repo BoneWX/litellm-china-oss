@@ -1,6 +1,13 @@
 import { z } from "zod";
+import {
+  WORKLOAD_BUSINESS_SCOPE_CHARACTERS,
+  WORKLOAD_EXCERPT_CHARACTERS,
+  WORKLOAD_REQUESTS_PER_SESSION,
+  WORKLOAD_SESSION_LIMIT,
+  WORKLOAD_USER_MESSAGES_PER_REQUEST,
+} from "./workloadAnalysis";
 
-export type ResultKind = "key" | "team" | "user" | "budget" | "spend" | "usage" | "log" | "analysis";
+export type ResultKind = "key" | "team" | "user" | "budget" | "spend" | "usage" | "log" | "analysis" | "workload";
 
 const limitedList = <Schema extends z.ZodType<unknown>>(schema: Schema, limit = 50) =>
   z.preprocess((value) => (Array.isArray(value) ? value.slice(0, limit) : value), z.array(schema));
@@ -15,13 +22,13 @@ export function generatedKey(value: unknown): string | undefined {
 }
 
 export function projectToolResult(kind: ResultKind, value: unknown, secrets: readonly string[]): unknown {
-  const redactText = (input: string): string =>
+  const redactText = (input: string, maxLength = 400): string =>
     secrets
       .filter(Boolean)
       .reduce((safe, secret) => safe.split(secret).join("[redacted]"), input)
       .replace(/\bsk-[\w-]+/g, "[redacted]")
       .replace(/\bBearer\s+\S+/gi, "[redacted]")
-      .slice(0, 400);
+      .slice(0, maxLength);
   const redactValue = (input: unknown): unknown => {
     if (typeof input === "string") return redactText(input);
     if (Array.isArray(input)) return input.map(redactValue);
@@ -30,7 +37,10 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
     }
     return input;
   };
-  const text = z.string().transform(redactText).nullish();
+  const text = z
+    .string()
+    .transform((input) => redactText(input))
+    .nullish();
   const number = z.number().finite().nullish();
   const hash = z
     .string()
@@ -252,6 +262,87 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
     keys: limitedList(key).optional(),
     members: limitedList(member).optional(),
   };
+  const workloadScopeText = z
+    .string()
+    .transform((input) => redactText(input, WORKLOAD_BUSINESS_SCOPE_CHARACTERS))
+    .nullish();
+  const workloadExcerptText = z
+    .string()
+    .transform((input) => redactText(input, WORKLOAD_EXCERPT_CHARACTERS))
+    .nullish();
+  const workloadShortText = z
+    .string()
+    .transform((input) => redactText(input, 64))
+    .nullish();
+  const workloadIdentifierText = z
+    .string()
+    .transform((input) => redactText(input, 200))
+    .nullish();
+  const workloadModelText = z
+    .string()
+    .transform((input) => redactText(input, 96))
+    .nullish();
+  const workloadLimitationText = z
+    .string()
+    .transform((input) => redactText(input, 160))
+    .nullish();
+  const workloadReason = z.enum(["highest_spend", "earliest_sampled", "latest_sampled"]);
+  const workloadContentStatus = z.enum(["recorded", "not_recorded", "no_user_message", "unavailable"]);
+  const workloadMessage = z.object({
+    selection: z.enum(["only", "longest", "latest", "longest_and_latest"]),
+    text: workloadExcerptText,
+    original_characters: number,
+    truncated: z.boolean(),
+  });
+  const workloadRequestSample = z.object({
+    request_id: workloadIdentifierText,
+    start_time: workloadShortText,
+    model: workloadModelText,
+    provider: workloadModelText,
+    status: workloadShortText,
+    spend_usd: number,
+    total_tokens: number,
+    prompt_tokens: number,
+    completion_tokens: number,
+    input_output_ratio: number,
+    cache_hit: z.union([z.boolean(), workloadShortText]),
+    duration_ms: number,
+    sample_reasons: limitedList(workloadReason, WORKLOAD_REQUESTS_PER_SESSION),
+    content_status: workloadContentStatus,
+    user_message_count: number,
+    omitted_user_messages: number,
+    user_messages: limitedList(workloadMessage, WORKLOAD_USER_MESSAGES_PER_REQUEST),
+  });
+  const workloadSession = z.object({
+    session_id: workloadIdentifierText,
+    spend_usd: number,
+    request_count: number,
+    average_prompt_tokens: number,
+    models: limitedList(workloadModelText, 3).nullish(),
+    candidate_requests_scanned: number,
+    candidate_requests_truncated: z.boolean(),
+    request_samples: limitedList(workloadRequestSample, WORKLOAD_REQUESTS_PER_SESSION),
+  });
+  const workload = z.object({
+    user_id: text,
+    period: z.object({ start_date: text, end_date: text }),
+    requested_session_id: workloadIdentifierText,
+    requested_session_found: z.boolean().nullish(),
+    business_scope: workloadScopeText,
+    scope_provided: z.boolean(),
+    sampling: z.object({
+      sessions_discovered: number,
+      sessions_sampled: number,
+      requests_sampled: number,
+      requests_with_user_messages: number,
+      requests_without_recorded_content: number,
+      request_details_unavailable: number,
+      session_results_truncated: z.boolean().nullish(),
+      request_scan_truncated_sessions: number,
+    }),
+    sessions: limitedList(workloadSession, WORKLOAD_SESSION_LIMIT),
+    limitations: limitedList(workloadLimitationText, 8),
+  });
   const schemas = {
     key: key.extend({ ...pagination, keys: limitedList(z.union([key, hash])).optional(), info: key.optional() }),
     team: team.extend(teamEnvelope),
@@ -264,6 +355,7 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
     usage,
     log: z.object({ ...pagination, data: limitedList(log) }),
     analysis: z.unknown().transform(redactValue),
+    workload,
   };
   const parsed = schemas[kind].safeParse(value);
   if (!parsed.success)

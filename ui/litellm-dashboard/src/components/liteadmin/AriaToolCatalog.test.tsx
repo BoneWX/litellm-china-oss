@@ -31,13 +31,14 @@ describe("AriaToolCatalog localization", () => {
   it("localizes the tool list and shows detailed Chinese help on hover", async () => {
     const { dialog, user } = await openCatalog();
 
-    expect(within(dialog).getByText("当前管理员可用的工具。本仓库包含 2 个自定义工具。")).toBeInTheDocument();
+    expect(within(dialog).getByText("当前管理员可用的工具。本仓库包含 3 个自定义工具。")).toBeInTheDocument();
     expect(within(dialog).getByText(TOOL_NAME)).toBeInTheDocument();
     expect(within(dialog).getByText(TOOL_DESCRIPTION)).toBeInTheDocument();
     expect(within(dialog).getAllByText("成本分析")).toHaveLength(2);
-    expect(within(dialog).getAllByText("自定义")).toHaveLength(2);
+    expect(within(dialog).getByText("用户行为")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("自定义")).toHaveLength(3);
     expect(within(dialog).getAllByText("内置")).toHaveLength(34);
-    expect(within(dialog).getAllByRole("button", { name: /^查看 .+ 的详细说明$/ })).toHaveLength(36);
+    expect(within(dialog).getAllByRole("button", { name: /^查看 .+ 的详细说明$/ })).toHaveLength(37);
     expect(screen.queryByText(TOOL_HELP)).not.toBeInTheDocument();
 
     await user.hover(within(dialog).getByRole("button", { name: `查看 ${TOOL_NAME} 的详细说明` }));
@@ -63,7 +64,7 @@ describe("AriaToolCatalog localization", () => {
     const dialog = await screen.findByRole("dialog", { name: "Aria tools" });
 
     expect(within(dialog).getAllByText("Cost analysis")).toHaveLength(2);
-    expect(within(dialog).getAllByText("Custom")).toHaveLength(2);
+    expect(within(dialog).getAllByText("Custom")).toHaveLength(3);
     await user.hover(within(dialog).getByRole("button", { name: `View help for ${TOOL_NAME}` }));
 
     expect(await screen.findByText(/Compares one user's current period/)).toBeVisible();

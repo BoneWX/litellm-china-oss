@@ -10,6 +10,8 @@ import {
   sessionAggregateSchema,
   summarizeSessionDetail,
   summarizeSessionPortfolio,
+  type SessionDetail,
+  type SessionPortfolio,
 } from "./spendAnalysis";
 import { generatedKey, projectToolResult, type ResultKind } from "./toolResults";
 import {
@@ -19,6 +21,16 @@ import {
   type UsageChart,
   type UsageChartSource,
 } from "./usageChart";
+import {
+  analyzeUserWorkload,
+  selectWorkloadRequests,
+  WORKLOAD_BUSINESS_SCOPE_CHARACTERS,
+  WORKLOAD_REQUEST_SCAN_LIMIT,
+  workloadDetailWindow,
+  workloadSessionSummary,
+  uniqueWorkloadSessions,
+  type WorkloadSessionSummary,
+} from "./workloadAnalysis";
 
 export interface LiteAdminAction {
   id: string;
@@ -55,6 +67,7 @@ const stripNulls = <T extends Record<string, unknown>>(args: T): NullsStripped<T
     Object.entries(args).map(([key, value]) => [key, value === null ? undefined : value]),
   ) as NullsStripped<T>;
 const optionalText = optional(text);
+const businessScope = optional(z.string().trim().min(1).max(WORKLOAD_BUSINESS_SCOPE_CHARACTERS));
 const amount = optional(z.number().finite().nonnegative());
 const limit = optional(z.number().int().nonnegative());
 const models = optional(z.array(text).max(50));
@@ -151,6 +164,7 @@ export function createLiteAdminOperations(context: OperationContext) {
     range: { start_date: string; end_date: string },
     userId: string,
     sessionId: string | undefined,
+    maxPages = MAX_SESSION_PAGES,
   ) => {
     const endpoint = sessionId ? "/spend/logs/session/ui" : "/spend/logs/ui";
     const query = sessionId
@@ -177,7 +191,7 @@ export function createLiteAdminOperations(context: OperationContext) {
     });
     active();
     const firstInfo = sessionPageInfoSchema.parse(first);
-    const pageCount = Math.min(MAX_SESSION_PAGES, Math.max(1, firstInfo.total_pages ?? 1));
+    const pageCount = Math.min(Math.max(1, maxPages), Math.max(1, firstInfo.total_pages ?? 1));
     const remaining = await Promise.all(
       Array.from({ length: pageCount - 1 }, (_, index) =>
         apiClient.get<unknown>(endpoint, { ...auth, query: { ...query, page: index + 2 } }),
@@ -569,6 +583,70 @@ export function createLiteAdminOperations(context: OperationContext) {
           period: { start_date: a.start_date, end_date: a.end_date },
           ...summarizeSessionPortfolio(pages),
         };
+      },
+    ),
+    operation("read", "workload")(
+      "analyze_user_workload",
+      "Explain why a user's usage is expensive by ranking their highest-spend sessions, selecting a bounded sample of expensive requests and reading stored user-role message excerpts from those requests. Optionally compare the observed work with an administrator-supplied business scope. System, developer, assistant, tool and response content are excluded. Samples may be unavailable when prompt storage was disabled, and the result is not an exhaustive review",
+      dated({ user_id: text, session_id: optionalText, business_scope: businessScope }),
+      async (a) => {
+        const scope = { userId: a.user_id, period: { start_date: a.start_date, end_date: a.end_date } };
+        let portfolio: SessionPortfolio | null = null;
+        let sessionDetail: SessionDetail | null = null;
+        let sessions: readonly WorkloadSessionSummary[];
+        if (a.session_id) {
+          const { pages, summary } = await sessionLogPages(a, a.user_id, a.session_id, 1);
+          sessionDetail = summarizeSessionDetail(pages, a.session_id, scope, summary);
+          sessions = sessionDetail.found ? [workloadSessionSummary(sessionDetail)] : [];
+        } else {
+          const { pages } = await sessionLogPages(a, a.user_id, undefined);
+          portfolio = summarizeSessionPortfolio(pages, Number.POSITIVE_INFINITY);
+          sessions = uniqueWorkloadSessions(portfolio.top_sessions.map(workloadSessionSummary));
+        }
+        const evidence = await Promise.all(
+          sessions.map(async (session) => {
+            const page = await apiClient.get<unknown>("/spend/logs/ui", {
+              ...auth,
+              query: {
+                ...logWindow(a),
+                user_id: a.user_id,
+                search: session.session_id,
+                page: 1,
+                page_size: WORKLOAD_REQUEST_SCAN_LIMIT,
+                sort_by: "spend",
+                sort_order: "desc",
+              },
+            });
+            active();
+            const selection = selectWorkloadRequests(page, session.session_id, a);
+            const details = await Promise.all(
+              selection.requests.map(async ({ request }) => {
+                try {
+                  const window = workloadDetailWindow(request.start_time);
+                  const payload = await apiClient.get<unknown>(
+                    `/spend/logs/ui/${encodeURIComponent(request.request_id)}`,
+                    { ...auth, ...(window ? { query: window } : {}) },
+                  );
+                  active();
+                  return { request_id: request.request_id, payload };
+                } catch {
+                  active();
+                  return { request_id: request.request_id, payload: null };
+                }
+              }),
+            );
+            return { session, selection, details };
+          }),
+        );
+        return analyzeUserWorkload({
+          userId: a.user_id,
+          period: { start_date: a.start_date, end_date: a.end_date },
+          requestedSessionId: a.session_id ?? null,
+          businessScope: a.business_scope ?? null,
+          portfolio,
+          sessionDetail,
+          evidence,
+        });
       },
     ),
   ];

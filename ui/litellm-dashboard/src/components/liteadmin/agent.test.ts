@@ -669,6 +669,268 @@ describe("Aria cost analysis tools", () => {
     expect(result).toMatchObject({ operation: "get_session_cost_summary", success: true });
     expect(result.result[field]).toEqual(expected);
   });
+
+  it("should explain user workload from stored user messages without returning other message roles", async () => {
+    const portfolio = {
+      data: [
+        analysisLog("session-representative", {
+          session_id: "session-1",
+          spend: 50,
+          session_total_spend: 50,
+          session_total_count: 120,
+          session_total_prompt_tokens: 3_600_000,
+          session_models: ["deepseek-flash"],
+        }),
+      ],
+      total: 1,
+      page: 1,
+      page_size: 200,
+      total_pages: 1,
+    };
+    const requestPage = {
+      data: [
+        analysisLog("request-early", { spend: 3, startTime: "2031-05-01T08:00:00Z" }),
+        analysisLog("request-high", { spend: 12, startTime: "2031-05-01T09:00:00Z" }),
+        analysisLog("request-latest", { spend: 2, startTime: "2031-05-01T10:00:00Z" }),
+      ],
+      total: 120,
+      page: 1,
+      page_size: 100,
+      total_pages: 2,
+    };
+    managementFetch.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/spend/logs/ui/request-early")) {
+        return json({
+          messages: [
+            {
+              role: "user",
+              content: `请分析现有订单代码\n${"x".repeat(1_000)}\n保留结尾验收要求`,
+            },
+            { role: "assistant", content: "assistant secret" },
+          ],
+          response: "response secret",
+        });
+      }
+      if (url.pathname.endsWith("/spend/logs/ui/request-high")) {
+        return json({
+          messages: [
+            { role: "system", content: "system secret" },
+            { role: "user", content: "请重构订单模块并补充测试" },
+            { role: "tool", content: "tool secret" },
+          ],
+        });
+      }
+      if (url.pathname.endsWith("/spend/logs/ui/request-latest")) {
+        return json({
+          messages: "[]",
+          proxy_server_request: JSON.stringify({
+            input: [
+              {
+                role: "user",
+                content: [{ type: "input_text", text: "请对比费用与工作内容" }],
+              },
+            ],
+          }),
+        });
+      }
+      if (url.pathname.endsWith("/spend/logs/ui")) {
+        return json(url.searchParams.get("group_by_session") === "true" ? portfolio : requestPage);
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const model = transport([
+      completion([
+        call("analyze_user_workload", {
+          ...dates,
+          user_id: "user-1",
+          session_id: null,
+          business_scope: "仅用于订单模块开发",
+        }),
+      ]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(options(), model.client);
+
+    expect(managementFetch).toHaveBeenCalledTimes(5);
+    const urls = managementFetch.mock.calls.map(([input]) => new URL(String(input)));
+    const requestScan = urls.find(({ searchParams }) => searchParams.get("search") === "session-1");
+    expect(requestScan?.pathname).toBe("/root/spend/logs/ui");
+    expect(requestScan?.searchParams.has("session_id")).toBe(false);
+    expect(requestScan?.searchParams.get("sort_by")).toBe("spend");
+    expect(requestScan?.searchParams.get("page_size")).toBe("100");
+    expect(urls.map(({ pathname }) => pathname)).toEqual(
+      expect.arrayContaining([
+        "/root/spend/logs/ui/request-early",
+        "/root/spend/logs/ui/request-high",
+        "/root/spend/logs/ui/request-latest",
+      ]),
+    );
+    const detailCall = managementFetch.mock.calls.find(([input]) =>
+      new URL(String(input)).pathname.endsWith("/spend/logs/ui/request-high"),
+    );
+    expect(detailCall).toBeDefined();
+    const detailUrl = new URL(String(detailCall?.[0]));
+    expect(detailUrl.searchParams.get("start_date")).toBe("2031-05-01 00:00:00");
+    expect(detailUrl.searchParams.get("end_date")).toBe("2031-05-01 23:59:59");
+    expect(new Headers(detailCall?.[1]?.headers).get("Authorization")).toBe("Bearer test-session");
+
+    const payload = JSON.parse(String(model.requests[1].messages.at(-1)?.content));
+    expect(payload).toMatchObject({
+      operation: "analyze_user_workload",
+      success: true,
+      result: {
+        user_id: "user-1",
+        requested_session_id: null,
+        requested_session_found: null,
+        business_scope: "仅用于订单模块开发",
+        scope_provided: true,
+        sampling: {
+          sessions_sampled: 1,
+          requests_sampled: 3,
+          requests_with_user_messages: 3,
+          request_scan_truncated_sessions: 1,
+        },
+        sessions: [
+          {
+            session_id: "session-1",
+            candidate_requests_scanned: 3,
+            candidate_requests_truncated: true,
+          },
+        ],
+      },
+    });
+    const samples = Object.fromEntries(
+      payload.result.sessions[0].request_samples.map((sample: { request_id: string }) => [sample.request_id, sample]),
+    ) as Record<string, { user_messages: { text: string; truncated: boolean }[]; content_status: string }>;
+    expect(samples["request-early"]).toMatchObject({
+      content_status: "recorded",
+      user_messages: [{ truncated: true }],
+    });
+    expect(samples["request-early"].user_messages[0].text).toContain("...[truncated]...");
+    expect(samples["request-high"].user_messages[0].text).toBe("请重构订单模块并补充测试");
+    expect(samples["request-latest"].user_messages[0].text).toBe("请对比费用与工作内容");
+    const serialized = JSON.stringify(payload);
+    expect(serialized).not.toContain("system secret");
+    expect(serialized).not.toContain("assistant secret");
+    expect(serialized).not.toContain("tool secret");
+    expect(serialized).not.toContain("response secret");
+  });
+
+  it("should keep workload metadata when a sampled request detail cannot be loaded", async () => {
+    managementFetch.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/spend/logs/ui/request-1")) return json({ error: "details unavailable" }, 503);
+      if (url.pathname.endsWith("/spend/logs/ui")) {
+        if (url.searchParams.get("group_by_session") === "true") {
+          return json({
+            data: [analysisLog("group", { session_id: "session-1", spend: 8, session_total_spend: 8 })],
+            total: 1,
+            page: 1,
+            page_size: 200,
+            total_pages: 1,
+          });
+        }
+        return json({
+          data: [analysisLog("request-1", { session_id: "session-1", spend: 8 })],
+          total: 1,
+          page: 1,
+          page_size: 100,
+          total_pages: 1,
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const model = transport([
+      completion([
+        call("analyze_user_workload", {
+          ...dates,
+          user_id: "user-1",
+          session_id: null,
+          business_scope: null,
+        }),
+      ]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(options(), model.client);
+
+    const payload = JSON.parse(String(model.requests[1].messages.at(-1)?.content));
+    expect(payload).toMatchObject({
+      operation: "analyze_user_workload",
+      success: true,
+      result: {
+        scope_provided: false,
+        sampling: { requests_sampled: 1, request_details_unavailable: 1 },
+        sessions: [
+          {
+            session_id: "session-1",
+            request_samples: [{ request_id: "request-1", content_status: "unavailable" }],
+          },
+        ],
+      },
+    });
+  });
+
+  it("should return an empty workload result for a missing exact session without scanning requests", async () => {
+    managementFetch.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/spend/logs/session/ui")) {
+        return json({
+          data: [],
+          total: 0,
+          page: 1,
+          page_size: 100,
+          total_pages: 0,
+          summary: {
+            request_count: 0,
+            spend_usd: 0,
+            total_tokens: 0,
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cache_hit_count: 0,
+            failure_count: 0,
+            start_time: null,
+            end_time: null,
+            models: [],
+            providers: [],
+          },
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const model = transport([
+      completion([
+        call("analyze_user_workload", {
+          ...dates,
+          user_id: "user-1",
+          session_id: "missing-session",
+          business_scope: null,
+        }),
+      ]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(options(), model.client);
+
+    expect(managementFetch).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(String(model.requests[1].messages.at(-1)?.content));
+    expect(payload).toMatchObject({
+      operation: "analyze_user_workload",
+      success: true,
+      result: {
+        requested_session_id: "missing-session",
+        requested_session_found: false,
+        sessions: [],
+        sampling: {
+          sessions_discovered: 0,
+          sessions_sampled: 0,
+          requests_sampled: 0,
+        },
+      },
+    });
+  });
 });
 
 describe("usage access", () => {

@@ -116,6 +116,14 @@ export interface RequestInsight {
   duration_ms: number | null;
 }
 
+export interface RequestInsightPage {
+  requests: readonly RequestInsight[];
+  total: number | null;
+  page: number | null;
+  page_size: number | null;
+  total_pages: number | null;
+}
+
 export interface UsagePeriodSummary {
   total_spend_usd: number | null;
   total_requests: number | null;
@@ -307,6 +315,17 @@ function toRequestInsight(log: AnalysisLog): RequestInsight {
     input_output_ratio: ratio(log.prompt_tokens, log.completion_tokens),
     cache_hit: requestCacheHit(log.cache_hit),
     duration_ms: rounded(log.request_duration_ms),
+  };
+}
+
+export function parseRequestInsightPage(value: unknown): RequestInsightPage {
+  const page = parseLogPage(value);
+  return {
+    requests: page.data.map(toRequestInsight),
+    total: page.total ?? null,
+    page: page.page ?? null,
+    page_size: page.page_size ?? null,
+    total_pages: page.total_pages ?? null,
   };
 }
 

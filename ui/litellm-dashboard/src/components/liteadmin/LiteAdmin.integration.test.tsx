@@ -293,8 +293,9 @@ describe("Aria Agent in the gateway", () => {
 
     expect(within(dialog).getByText("analyze_user_spend_anomalies")).toBeInTheDocument();
     expect(within(dialog).getByText("get_session_cost_summary")).toBeInTheDocument();
+    expect(within(dialog).getByText("analyze_user_workload")).toBeInTheDocument();
     expect(within(dialog).getByText("request_logs")).toBeInTheDocument();
-    expect(within(dialog).getAllByText("Custom")).toHaveLength(2);
+    expect(within(dialog).getAllByText("Custom")).toHaveLength(3);
     expect(within(dialog).getAllByText("Built-in")).toHaveLength(34);
   });
 

@@ -11,7 +11,8 @@ export type AriaToolGroup =
   | "budgets"
   | "spending"
   | "requestLogs"
-  | "costAnalysis";
+  | "costAnalysis"
+  | "userBehavior";
 
 export interface AriaToolCatalogEntry {
   name: string;
@@ -312,6 +313,15 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
     name: "get_session_cost_summary",
     group: "costAnalysis",
     description: "Rank costly sessions or inspect one session's token, cache, model, status and cost pattern.",
+    origin: "custom",
+    mode: "read",
+    availability: "admin",
+  },
+  {
+    name: "analyze_user_workload",
+    group: "userBehavior",
+    description:
+      "Sample stored user messages from expensive sessions to explain what the user asked the AI to do and likely cost drivers, optionally against a supplied business scope.",
     origin: "custom",
     mode: "read",
     availability: "admin",

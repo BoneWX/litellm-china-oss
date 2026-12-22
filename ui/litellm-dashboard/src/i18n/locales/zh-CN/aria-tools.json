@@ -23,7 +23,8 @@
       "budgets": "预算",
       "spending": "费用报表",
       "requestLogs": "请求日志",
-      "costAnalysis": "成本分析"
+      "costAnalysis": "成本分析",
+      "userBehavior": "用户行为"
     },
     "tools": {
       "render_usage_chart": {
@@ -169,6 +170,10 @@
       "get_session_cost_summary": {
         "description": "按费用排序用户会话，或查看单个会话的 Token、缓存、模型、状态和费用模式。",
         "help": "指定用户与日期后，可比较其高费用会话。传入精确的 session_id 时，还可汇总请求数、费用、输入输出 Token、缓存复用、失败、模型或服务商切换以及有界请求时间线，始终不读取提示词和响应正文。"
+      },
+      "analyze_user_workload": {
+        "description": "从高费用会话中采样已保存的用户消息，分析用户让 AI 做了什么、费用为何较高，并可按提供的业务范围进行对照。",
+        "help": "先找出指定用户和日期范围内费用最高的会话，再从每个会话的高费用请求中选取少量请求，只读取已保存消息里的 user 文本。系统、assistant、tool 和响应正文不会返回。结果会同时提供请求费用、Token、模型、采样原因和截断标记。未提供业务范围时只解释实际工作和费用驱动，不判断是否合规。"
       }
     }
   }

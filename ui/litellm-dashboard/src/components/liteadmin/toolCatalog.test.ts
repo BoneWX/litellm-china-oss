@@ -23,14 +23,15 @@ describe("Aria tool catalog", () => {
     expect(tools.every(({ mode }) => mode === "read")).toBe(true);
   });
 
-  it("should list every administrator tool once and identify the two custom analysis tools", () => {
+  it("should list every administrator tool once and identify the three custom analysis tools", () => {
     const tools = getAriaToolCatalog({ mode: "admin", licensed: true });
     const custom = tools.filter(({ origin }) => origin === "custom");
 
-    expect(tools).toHaveLength(36);
+    expect(tools).toHaveLength(37);
     expect(new Set(tools.map(({ name }) => name)).size).toBe(tools.length);
     expect(custom.map(({ name }) => name).toSorted()).toEqual([
       "analyze_user_spend_anomalies",
+      "analyze_user_workload",
       "get_session_cost_summary",
     ]);
     expect(tools.every(({ description }) => description.length > 0)).toBe(true);
@@ -40,12 +41,13 @@ describe("Aria tool catalog", () => {
     const tools = getAriaToolCatalog({ mode: "admin", licensed: false });
     const names = tools.map(({ name }) => name);
 
-    expect(tools).toHaveLength(33);
+    expect(tools).toHaveLength(34);
     expect(names).toEqual(
       expect.arrayContaining([
         "key_create",
         "request_logs",
         "analyze_user_spend_anomalies",
+        "analyze_user_workload",
         "get_session_cost_summary",
       ]),
     );

@@ -240,7 +240,8 @@ inherit_team_budget_notice
 - 自定义工具带有 Custom 标签，便于区分上游内置能力和本项目新增能力。
 - 新增只读工具 `analyze_user_spend_anomalies`，对比指定用户当前周期与上一等长周期，分析费用增长、上下文规模、输入输出比、缓存复用、失败率、费用集中度和多 provider 分流。
 - 新增只读工具 `get_session_cost_summary`，按费用排列用户会话，或下钻单个会话的请求数、费用、token、缓存、失败、模型切换和上下文增长情况。
-- 两个分析工具只读取聚合用量和请求元数据，不读取或返回 prompt、response 和工具参数。统计信号只用于提示人工复核，不作为业务用途违规的结论。
+- 新增只读工具 `analyze_user_workload`，从指定用户的高费用会话中采样少量高费用请求，只提取已保存消息里的 user 文本片段，并结合请求费用、Token、模型和采样原因解释用户让 AI 做了什么以及费用为何较高。可传入该用户的业务范围进行对照，未传入时只解释实际工作和费用驱动。
+- `analyze_user_spend_anomalies` 和 `get_session_cost_summary` 只读取聚合用量和请求元数据。`analyze_user_workload` 的消息内容来自已开启持久化的请求记录，只返回有界的 user 消息摘录，不返回 system、assistant、tool 消息或响应正文。统计信号只用于提示人工复核，不作为业务用途违规的结论。
 
 ### 官方账单对齐用量导出
 
