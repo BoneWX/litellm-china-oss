@@ -5,7 +5,11 @@ import { Info } from "lucide-react";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { BudgetNoticeThresholdsEditor, BudgetNoticeThresholdsList } from "./BudgetNoticeThresholdsEditor";
-import type { BudgetNoticeThreshold, BudgetNoticeThresholdRow } from "./budgetNoticeThresholds";
+import {
+  BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
+  type BudgetNoticeThreshold,
+  type BudgetNoticeThresholdRow,
+} from "./budgetNoticeThresholds";
 
 interface KeyBudgetNoticeFieldProps {
   readonly className?: string;
@@ -13,6 +17,7 @@ interface KeyBudgetNoticeFieldProps {
   readonly inheritTeamDefault: boolean;
   readonly onInheritTeamDefaultChange: (value: boolean) => void;
   readonly teamThresholds: readonly BudgetNoticeThreshold[];
+  readonly prefixTemplate?: string;
   readonly customThresholds: readonly BudgetNoticeThresholdRow[];
   readonly onCustomThresholdsChange: (value: BudgetNoticeThresholdRow[]) => void;
 }
@@ -23,6 +28,7 @@ export function KeyBudgetNoticeField({
   inheritTeamDefault,
   onInheritTeamDefaultChange,
   teamThresholds,
+  prefixTemplate = BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
   customThresholds,
   onCustomThresholdsChange,
 }: KeyBudgetNoticeFieldProps) {
@@ -56,7 +62,7 @@ export function KeyBudgetNoticeField({
           <div className="space-y-1">
             <div className="text-sm font-medium">{t("apiKeys.budgetNotice.teamDefaults")}</div>
             {teamThresholds.length > 0 ? (
-              <BudgetNoticeThresholdsList thresholds={teamThresholds} />
+              <BudgetNoticeThresholdsList thresholds={teamThresholds} prefixTemplate={prefixTemplate} />
             ) : (
               <p className="text-sm text-muted-foreground">{t("apiKeys.budgetNotice.teamDefaultMissing")}</p>
             )}
@@ -66,7 +72,11 @@ export function KeyBudgetNoticeField({
             <div className="text-sm font-medium">
               {hasTeam ? t("apiKeys.budgetNotice.customThresholds") : t("apiKeys.budgetNotice.thresholdsLabel")}
             </div>
-            <BudgetNoticeThresholdsEditor value={customThresholds} onChange={onCustomThresholdsChange} />
+            <BudgetNoticeThresholdsEditor
+              value={customThresholds}
+              onChange={onCustomThresholdsChange}
+              prefixTemplate={prefixTemplate}
+            />
             <p className="text-xs text-muted-foreground">{t("apiKeys.budgetNotice.customHint")}</p>
           </div>
         )}

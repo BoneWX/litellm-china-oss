@@ -197,6 +197,8 @@ API 参考、AI 中心、响应缓存和其它开发工具不受影响。
 
 固定消息开头为 `当前 Key 已达到 ￥${threshold} 金额档位`。管理员填写了补充内容时，网关在后面拼接中文逗号和该内容。`code` 固定为 `notice`。响应同时携带 `x-should-retry: false`。这里使用 400 而不是 409，因为部分常见编码客户端会自动重试 409，立即重发会消费一次性提醒并让错误被掩盖。400 会让客户端停在错误界面并展示提醒，用户重新发送同一请求即可继续调用模型，后续请求不会重复收到该档位的提醒。
 
+团队可以设置 `team.metadata.key_budget_notice_prefix_template`，完整替换提醒开头，例如 `提醒：成员 Key 本月已达到 ￥${threshold}`。模板必须包含 `${threshold}`，最长 200 个字符，不能换行或包含控制字符，也不能使用其他占位符。模板为空或未配置时使用系统默认开头。档位补充内容仍会接在模板结果之后，中间使用中文逗号。仪表盘、创建 Key 和编辑 Key 的预览都使用同一模板生成实际文案。
+
 响应还会携带以下结构化 Header
 
 ```text
@@ -226,7 +228,7 @@ budget_notice_thresholds
 inherit_team_budget_notice
 ```
 
-后端会把它们保存到 `key.metadata.budget_notice_thresholds` 和 `key.metadata.inherit_team_budget_notice`。团队默认档位和提醒周期保存在 `team.metadata.key_budget_notice_thresholds` 与 `team.metadata.key_budget_notice_period`。
+后端会把它们保存到 `key.metadata.budget_notice_thresholds` 和 `key.metadata.inherit_team_budget_notice`。团队默认档位、提醒周期和开头模板保存在 `team.metadata.key_budget_notice_thresholds`、`team.metadata.key_budget_notice_period` 与 `team.metadata.key_budget_notice_prefix_template`。
 
 代理的默认 CORS 配置会暴露上述结构化 Header 和 `x-should-retry`。如果部署覆盖了 CORS 配置，需要保留这些响应头。非浏览器调用方可以解码补充内容并在自己的产品中展示提示。
 

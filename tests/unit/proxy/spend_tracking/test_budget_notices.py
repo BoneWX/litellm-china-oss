@@ -18,10 +18,13 @@ from litellm.proxy.spend_tracking.budget_notices import (
     resolve_budget_notice,
 )
 from litellm.types.proxy.budget_notice import (
+    BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
     BUDGET_NOTICE_PERIOD_METADATA_KEY,
+    BUDGET_NOTICE_THRESHOLD_PLACEHOLDER,
     BudgetNotice,
     BudgetNoticeCandidate,
     BudgetNoticeThreshold,
+    normalize_budget_notice_prefix_template,
     normalize_budget_notice_thresholds,
     read_budget_notice_thresholds,
     resolve_budget_notice_rule,
@@ -121,6 +124,21 @@ def test_normalize_thresholds_rejects_invalid_values(value: object) -> None:
 
 def test_stored_overflowing_threshold_is_safely_ignored() -> None:
     assert read_budget_notice_thresholds([10**400]) == ()
+
+
+def test_prefix_template_accepts_a_complete_custom_sentence_and_rejects_invalid_templates() -> None:
+    assert normalize_budget_notice_prefix_template(" 提醒：该 Key 累计消费已达到 ￥${threshold} ") == (
+        "提醒：该 Key 累计消费已达到 ￥${threshold}"
+    )
+    assert normalize_budget_notice_prefix_template("") is None
+    assert normalize_budget_notice_prefix_template("   ") is None
+    for invalid in ("固定文案", "金额 ${amount}", "${threshold} ${amount}", "a" * 201, "${threshold}\n下一行"):
+        with pytest.raises(ValueError):
+            normalize_budget_notice_prefix_template(invalid)
+
+
+def test_builtin_prefix_template_matches_the_fixed_default_wording() -> None:
+    assert BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE == f"当前 Key 已达到 ￥{BUDGET_NOTICE_THRESHOLD_PLACEHOLDER} 金额档位"
 
 
 @pytest.mark.parametrize(
@@ -264,6 +282,7 @@ async def test_monthly_team_notice_reads_window_spend_instead_of_lifetime_key_sp
         team_id="team-monthly",
         team_metadata={
             "key_budget_notice_period": "monthly",
+            "key_budget_notice_prefix_template": "提醒：该 Key 本月消费已达到 ￥${threshold}",
             "key_budget_notice_thresholds": [100],
         },
     )
@@ -274,8 +293,26 @@ async def test_monthly_team_notice_reads_window_spend_instead_of_lifetime_key_sp
     assert candidate.spend == 150.0
     assert candidate.window_start is not None
     assert candidate.period_key.startswith("monthly:")
+    assert candidate.prefix_template == "提醒：该 Key 本月消费已达到 ￥${threshold}"
     window_spend.assert_awaited_once()
     assert valid_token.budget_notice_candidate is None
+
+
+@pytest.mark.asyncio
+async def test_team_prefix_template_replaces_the_entire_default_reminder_opening() -> None:
+    valid_token = _token(
+        team_id="team-template",
+        team_metadata={
+            "key_budget_notice_prefix_template": "注意：该 Key 累计消费已达到 ￥${threshold}",
+            "key_budget_notice_thresholds": [{"amount": 2.5, "content": "请优化用量"}],
+        },
+    )
+    valid_token.budget_notice_candidate = await prepare_budget_notice_candidate(valid_token, spend=3.0)
+
+    interruption = await budget_notice_interruption(valid_token, route_type="acompletion")
+
+    assert interruption is not None
+    assert interruption.message == "注意：该 Key 累计消费已达到 ￥2.5，请优化用量"
 
 
 def test_monthly_notice_period_is_carried_to_cost_tracking_metadata() -> None:
@@ -572,6 +609,7 @@ def test_team_requests_accept_monthly_notice_period_and_reject_unknown_values() 
     created: Final = NewTeamRequest(
         metadata={
             "key_budget_notice_period": "monthly",
+            "key_budget_notice_prefix_template": " 注意：已达到 ￥${threshold} ",
             "key_budget_notice_thresholds": [100],
         }
     )
@@ -581,10 +619,15 @@ def test_team_requests_accept_monthly_notice_period_and_reject_unknown_values() 
     )
 
     assert _typed_metadata(cast(object, created.metadata))["key_budget_notice_period"] == "monthly"
+    assert _typed_metadata(cast(object, created.metadata))["key_budget_notice_prefix_template"] == (
+        "注意：已达到 ￥${threshold}"
+    )
     assert _typed_metadata(cast(object, updated.metadata))["key_budget_notice_period"] is None
 
     with pytest.raises(ValidationError):
         NewTeamRequest(metadata={"key_budget_notice_period": "weekly"})
+    with pytest.raises(ValidationError):
+        NewTeamRequest(metadata={"key_budget_notice_prefix_template": "没有金额占位符"})
 
 
 def test_team_patch_keeps_null_so_rfc7386_can_remove_the_thresholds() -> None:

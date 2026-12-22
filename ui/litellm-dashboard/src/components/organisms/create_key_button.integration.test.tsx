@@ -16,7 +16,13 @@ const state = vi.hoisted(() => ({
   can: {} as Record<string, boolean>,
   uiSettings: {} as Record<string, unknown>,
   tags: {} as Record<string, { name: string }>,
-  teams: [] as { team_id: string; team_alias: string; models: string[]; organization_id?: string }[],
+  teams: [] as {
+    team_id: string;
+    team_alias: string;
+    models: string[];
+    organization_id?: string;
+    metadata?: Record<string, unknown>;
+  }[],
   organizations: [] as { organization_id: string; organization_alias: string }[],
   accessGroups: [] as { access_group_id: string; access_group_name: string }[],
   projects: [] as { project_id: string; project_alias: string; team_id?: string; models?: string[] }[],
@@ -609,6 +615,25 @@ describe("CreateKey", () => {
       await submit();
 
       expect(await createdPayload()).toHaveProperty("team_id", null);
+    });
+
+    it("previews member Key notices with the selected team opening template", async () => {
+      const team = {
+        team_id: "team-notice",
+        team_alias: "Notice Team",
+        models: [],
+        metadata: {
+          key_budget_notice_prefix_template: "提醒：该 Key 累计消费已达到 ￥${threshold}",
+          key_budget_notice_thresholds: [{ amount: 100, content: "请关注余额" }],
+        },
+      };
+      state.teams = [team];
+      await openModal({ teams: [team] as unknown as Team[] });
+      await userEvent.click(await screen.findByLabelText("Team"));
+      await userEvent.click(await screen.findByRole("option", { name: /Notice Team/ }));
+      await openSection(/Optional Settings/i);
+
+      expect(await screen.findByText("提醒：该 Key 累计消费已达到 ￥100，请关注余额")).toBeInTheDocument();
     });
 
     it.fails(

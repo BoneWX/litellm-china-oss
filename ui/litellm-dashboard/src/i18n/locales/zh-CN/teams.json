@@ -746,6 +746,12 @@
           "keyBudgetNoticePeriodHint": "选择“永不”表示不设置成员 Key 提醒周期，选择“每月”表示按月度周期提醒。",
           "keyBudgetNoticePeriodNever": "永不",
           "keyBudgetNoticePeriodMonthly": "每月",
+          "keyBudgetNoticePrefixTemplate": "响应提醒开头模板",
+          "keyBudgetNoticePrefixTemplateHint": "用于完整替换档位内容之前的开头句。必须为单行并包含 ${threshold}，且不能包含其他占位符。留空则使用内置默认模板（{{defaultTemplate}}）。",
+          "keyBudgetNoticePrefixTemplateReset": "恢复内置默认",
+          "keyBudgetNoticePrefixTemplateInvalidPlaceholder": "模板必须包含 ${threshold}，且不能包含其他 ${...} 占位符",
+          "keyBudgetNoticePrefixTemplateTooLong": "模板最多 {{count}} 个字符",
+          "keyBudgetNoticePrefixTemplateInvalidCharacters": "模板必须为单行文本，且不能包含控制字符",
           "keyBudgetNoticeThresholds": "成员 Key 默认响应提醒档位（CNY）",
           "keyBudgetNoticeThresholdsHint": "适用于选择继承团队默认档位的团队 Key。每个档位可填写补充提示内容；达到档位后的下一次模型请求会返回一次 400 提醒，重新发送即可继续调用。"
         },
@@ -837,6 +843,7 @@
           "tpmLimit": "TPM 限制：",
           "rpmLimit": "RPM 限制：",
           "budgetAlertThresholds": "预算告警阈值：",
+          "keyBudgetNoticePrefixTemplate": "成员 Key 响应提醒开头模板：",
           "keyBudgetNoticeThresholds": "成员 Key 响应提醒档位：",
           "none": "无",
           "defaultPerModelBudget": "默认单模型预算（{{model}}）：每{{period}} {{limit}}"

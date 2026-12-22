@@ -21,12 +21,15 @@ from litellm.types.proxy.budget_notice import (
     BUDGET_NOTICE_CODE,
     BUDGET_NOTICE_ERROR_TYPE,
     BUDGET_NOTICE_MONTHLY_WINDOW_DURATION,
+    BUDGET_NOTICE_THRESHOLD_PLACEHOLDER,
     TEAM_BUDGET_NOTICE_PERIOD_KEY,
+    TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY,
     BudgetNotice,
     BudgetNoticeCandidate,
     BudgetNoticeThreshold,
     format_budget_notice_amount,
     read_budget_notice_period,
+    read_budget_notice_prefix_template,
     resolve_budget_notice_rule,
 )
 
@@ -102,6 +105,11 @@ async def prepare_budget_notice_candidate(
 
     team_metadata: Final = cast(Mapping[str, object] | None, valid_token.team_metadata)
     period = read_budget_notice_period(team_metadata.get(TEAM_BUDGET_NOTICE_PERIOD_KEY)) if team_metadata else None
+    prefix_template: Final = (
+        read_budget_notice_prefix_template(team_metadata.get(TEAM_BUDGET_NOTICE_PREFIX_TEMPLATE_KEY))
+        if team_metadata
+        else read_budget_notice_prefix_template(None)
+    )
     notice_window: Final = resolve_budget_notice_window(period)
     if notice_window is not None:
         try:
@@ -119,6 +127,7 @@ async def prepare_budget_notice_candidate(
             source=source,
             period_key=f"monthly:{notice_window.period_key}",
             window_start=notice_window.window_start,
+            prefix_template=prefix_template,
         )
 
     resolved_spend: Final = spend if spend is not None else await _load_key_spend(valid_token)
@@ -128,7 +137,13 @@ async def prepare_budget_notice_candidate(
     period_key: Final = (
         f"budget:{reset_at.astimezone(timezone.utc).isoformat()}" if isinstance(reset_at, datetime) else "lifetime"
     )
-    return BudgetNoticeCandidate(spend=resolved_spend, thresholds=thresholds, source=source, period_key=period_key)
+    return BudgetNoticeCandidate(
+        spend=resolved_spend,
+        thresholds=thresholds,
+        source=source,
+        period_key=period_key,
+        prefix_template=prefix_template,
+    )
 
 
 async def _load_key_spend(valid_token: UserAPIKeyAuth) -> float | None:
@@ -246,6 +261,7 @@ async def _claim_budget_notice(
         source=candidate.source,
         content=threshold.content,
         period_key=candidate.period_key,
+        prefix_template=candidate.prefix_template,
     )
 
 
@@ -271,7 +287,10 @@ async def resolve_budget_notice(
 
 
 def format_budget_notice_message(notice: BudgetNotice) -> str:
-    prefix: Final = f"当前 Key 已达到 ￥{format_budget_notice_amount(notice.threshold)} 金额档位"
+    prefix: Final = notice.prefix_template.replace(
+        BUDGET_NOTICE_THRESHOLD_PLACEHOLDER,
+        format_budget_notice_amount(notice.threshold),
+    )
     return f"{prefix}，{notice.content}" if notice.content else prefix
 
 

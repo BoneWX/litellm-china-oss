@@ -135,6 +135,7 @@ def test_team_monthly_notice_tracks_each_member_key_window_and_retry_succeeds(ga
         model: Final = scenario.model(input_cost_per_token=0.001, output_cost_per_token=0.002)
         team_id: Final = scenario.team(
             metadata={
+                "key_budget_notice_prefix_template": "提醒：成员 Key 本月已达到 ￥${threshold}",
                 "key_budget_notice_period": "monthly",
                 "key_budget_notice_thresholds": [{"amount": 0.05, "content": "本月用量已到档位"}],
             }
@@ -146,7 +147,9 @@ def test_team_monthly_notice_tracks_each_member_key_window_and_retry_succeeds(ga
             lambda response: response.status_code == 400,
             seconds=30,
         )
-        assert interruption.json()["error"]["message"] == "当前 Key 已达到 ￥0.05 金额档位，本月用量已到档位"
+        assert interruption.json()["error"]["message"] == (
+            "提醒：成员 Key 本月已达到 ￥0.05，本月用量已到档位"
+        )
         assert interruption.headers["x-should-retry"] == "false"
 
         retried: Final = _chat(gateway, model, key, "team-monthly-retry")

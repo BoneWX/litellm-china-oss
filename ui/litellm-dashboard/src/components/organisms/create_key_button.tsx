@@ -60,8 +60,10 @@ import { END_USER_BUDGET_HINT, EndUserBudgetSelect } from "../key_team_helpers/E
 import { BudgetWindowEntry, BudgetWindowsEditor } from "../key_team_helpers/BudgetWindowsEditor";
 import { KeyBudgetNoticeField } from "../key_team_helpers/KeyBudgetNoticeField";
 import {
+  BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE,
   type BudgetNoticeThresholdRow,
   normalizeBudgetNoticeThresholds,
+  readTeamBudgetNoticePrefixTemplate,
   TEAM_BUDGET_NOTICE_THRESHOLDS_KEY,
 } from "../key_team_helpers/budgetNoticeThresholds";
 import { ModelMaxBudget, ModelMaxBudgetEditor } from "../key_team_helpers/ModelMaxBudgetEditor";
@@ -315,6 +317,9 @@ const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOp
   const teamBudgetNoticeThresholds = normalizeBudgetNoticeThresholds(
     selectedCreateKeyTeam?.metadata?.[TEAM_BUDGET_NOTICE_THRESHOLDS_KEY],
   );
+  const teamBudgetNoticePrefixTemplate = selectedCreateKeyTeam
+    ? readTeamBudgetNoticePrefixTemplate(selectedCreateKeyTeam.metadata)
+    : BUDGET_NOTICE_DEFAULT_PREFIX_TEMPLATE;
   const teamAdminEditableFields = parseTeamAdminEditableFields(uiSettingsData?.values);
   const keyOwnerViewer = { userRole, userId: userID, teamAdminEditableFields, teams };
   const ownerScope = anotherUserScope(keyOwnerViewer);
@@ -1138,6 +1143,7 @@ const CreateKey: React.FC<CreateKeyProps> = ({ team, teams, data, addKey, autoOp
                         inheritTeamDefault={inheritTeamBudgetNotice}
                         onInheritTeamDefaultChange={setInheritTeamBudgetNotice}
                         teamThresholds={teamBudgetNoticeThresholds}
+                        prefixTemplate={teamBudgetNoticePrefixTemplate}
                         customThresholds={budgetNoticeThresholds}
                         onCustomThresholdsChange={setBudgetNoticeThresholds}
                       />

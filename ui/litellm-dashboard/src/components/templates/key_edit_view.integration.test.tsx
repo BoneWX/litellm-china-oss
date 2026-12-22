@@ -2631,6 +2631,7 @@ describe("KeyEditView", () => {
     it("shows inherited team notice thresholds and submits a key override after inheritance is disabled", async () => {
       const onSubmitMock = vi.fn().mockResolvedValue(undefined);
       const teamMetadata = {
+        key_budget_notice_prefix_template: "提醒：该 Key 累计消费已达到 ￥${threshold}",
         key_budget_notice_thresholds: [
           { amount: 100, content: "请关注余额" },
           { amount: 300, content: "请及时充值" },
@@ -2646,14 +2647,14 @@ describe("KeyEditView", () => {
 
       const inheritSwitch = screen.getByRole("switch", { name: /inherit team default notices/i });
       expect(inheritSwitch).toBeChecked();
-      expect(screen.getByText("The current Key has reached the ￥100 amount tier. 请关注余额")).toBeInTheDocument();
-      expect(screen.getByText("The current Key has reached the ￥300 amount tier. 请及时充值")).toBeInTheDocument();
+      expect(screen.getByText("提醒：该 Key 累计消费已达到 ￥100，请关注余额")).toBeInTheDocument();
+      expect(screen.getByText("提醒：该 Key 累计消费已达到 ￥300，请及时充值")).toBeInTheDocument();
 
       await userEvent.click(inheritSwitch);
       await userEvent.click(screen.getByRole("button", { name: /add threshold/i }));
       await userEvent.type(screen.getByLabelText("Notice threshold 1"), "200");
       await userEvent.type(screen.getByLabelText("Additional notice content 1"), "请及时充值");
-      expect(screen.getByText("The current Key has reached the ￥200 amount tier. 请及时充值")).toBeInTheDocument();
+      expect(screen.getByText("提醒：该 Key 累计消费已达到 ￥200，请及时充值")).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
       await waitFor(() => expect(onSubmitMock).toHaveBeenCalledTimes(1));
@@ -2664,6 +2665,18 @@ describe("KeyEditView", () => {
       expect(onSubmitMock.mock.calls[0][1]).toEqual(
         expect.arrayContaining(["budget_notice_thresholds", "inherit_team_budget_notice"]),
       );
+    });
+
+    it("uses the built-in notice template for a personal key", async () => {
+      const onSubmitMock = vi.fn().mockResolvedValue(undefined);
+      renderForPayload(onSubmitMock, {
+        ...MOCK_KEY_DATA,
+        team_id: null,
+        metadata: { budget_notice_thresholds: [{ amount: 50, content: "" }] },
+      });
+      await screen.findByRole("button", { name: /save changes/i });
+
+      expect(screen.getByText("当前 Key 已达到 ￥50 金额档位")).toBeInTheDocument();
     });
 
     it("drops the policy and prompt keys entirely for a role that cannot see those fields", async () => {

@@ -448,7 +448,7 @@ describe("TeamInfoView - member budget reset prompt", () => {
     await user.click(screen.getByRole("button", { name: /add threshold/i }));
     await user.type(screen.getByLabelText("Notice threshold 2"), "300");
     await user.type(screen.getByLabelText("Additional notice content 2"), "请及时充值");
-    expect(screen.getByText("The current Key has reached the ￥300 amount tier. 请及时充值")).toBeInTheDocument();
+    expect(screen.getByText("当前 Key 已达到 ￥300 金额档位，请及时充值")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() => expect(networking.teamUpdateCall).toHaveBeenCalledTimes(1));
@@ -523,6 +523,88 @@ describe("TeamInfoView - member budget reset prompt", () => {
     await waitFor(() => expect(networking.teamUpdateCall).toHaveBeenCalledTimes(1));
     const metadata = vi.mocked(networking.teamUpdateCall).mock.calls[0][1].metadata as Record<string, unknown>;
     expect(metadata).not.toHaveProperty("key_budget_notice_period");
+    expect(metadata).toMatchObject({
+      key_budget_notice_thresholds: [{ amount: 100, content: "" }],
+    });
+  });
+
+  it("saves a full-sentence custom member Key notice template and blocks a missing placeholder", async () => {
+    const user = userEvent.setup({ delay: null });
+    const data = {
+      ...createMockTeamData({ metadata: { key_budget_notice_thresholds: [100] } }),
+      team_memberships: [],
+    } as TeamData;
+    vi.mocked(networking.teamInfoCall).mockResolvedValue(data);
+    vi.mocked(networking.teamUpdateCall).mockResolvedValue({ data: savedTeam, team_id: "123" });
+
+    renderWithProviders(<TeamInfoView {...props} />);
+    await waitFor(() => expect(screen.queryAllByText("Test Team").length).toBeGreaterThan(0));
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: /edit settings/i }));
+    await user.click(screen.getByText("Team Member Settings"));
+
+    const templateInput = await screen.findByLabelText("Response Notice Opening Template");
+    expect(templateInput).toHaveValue("");
+    expect(screen.getByText("当前 Key 已达到 ￥100 金额档位")).toBeInTheDocument();
+
+    fireEvent.change(templateInput, { target: { value: "没有金额占位符" } });
+    expect(
+      screen.getByText("The template must include ${threshold} and no other ${...} placeholders"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() =>
+      expect(toast.fromError).toHaveBeenCalledWith(
+        "The template must include ${threshold} and no other ${...} placeholders",
+      ),
+    );
+    expect(networking.teamUpdateCall).not.toHaveBeenCalled();
+
+    fireEvent.change(templateInput, {
+      target: { value: "提醒：该 Key 累计消费已达到 ￥${threshold}" },
+    });
+    expect(screen.getByText("提醒：该 Key 累计消费已达到 ￥100")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => expect(networking.teamUpdateCall).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(networking.teamUpdateCall).mock.calls[0][1].metadata).toMatchObject({
+      key_budget_notice_prefix_template: "提醒：该 Key 累计消费已达到 ￥${threshold}",
+      key_budget_notice_thresholds: [{ amount: 100, content: "" }],
+    });
+  });
+
+  it("shows a stored custom notice template in settings and removes it when reset to default", async () => {
+    const user = userEvent.setup({ delay: null });
+    const data = {
+      ...createMockTeamData({
+        metadata: {
+          key_budget_notice_prefix_template: "注意：该 Key 已达到 ￥${threshold}",
+          key_budget_notice_thresholds: [100],
+        },
+      }),
+      team_memberships: [],
+    } as TeamData;
+    vi.mocked(networking.teamInfoCall).mockResolvedValue(data);
+    vi.mocked(networking.teamUpdateCall).mockResolvedValue({ data: savedTeam, team_id: "123" });
+
+    renderWithProviders(<TeamInfoView {...props} />);
+    await waitFor(() => expect(screen.queryAllByText("Test Team").length).toBeGreaterThan(0));
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    expect(await screen.findByText("注意：该 Key 已达到 ￥100")).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: /edit settings/i }));
+    await user.click(screen.getByText("Team Member Settings"));
+    const templateInput = await screen.findByLabelText("Response Notice Opening Template");
+    expect(templateInput).toHaveValue("注意：该 Key 已达到 ￥${threshold}");
+    expect(screen.getByText("注意：该 Key 已达到 ￥100")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Use built-in default" }));
+    expect(templateInput).toHaveValue("");
+    expect(screen.getByText("当前 Key 已达到 ￥100 金额档位")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => expect(networking.teamUpdateCall).toHaveBeenCalledTimes(1));
+    const metadata = vi.mocked(networking.teamUpdateCall).mock.calls[0][1].metadata as Record<string, unknown>;
+    expect(metadata).not.toHaveProperty("key_budget_notice_prefix_template");
     expect(metadata).toMatchObject({
       key_budget_notice_thresholds: [{ amount: 100, content: "" }],
     });
