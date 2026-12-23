@@ -142,6 +142,12 @@ function renderWidget(
 interface GatewayOptions {
   models?: ModelGroup[];
   callableModels?: string[] | (() => Promise<Response>);
+  ariaModels?:
+    | { enabled: boolean; models: ModelGroup[] }
+    | Response
+    | (() => { enabled: boolean; models: ModelGroup[] } | Response);
+  chatResponse?: (request: RecordedRequest) => Response | Promise<Response>;
+  reportUnavailable?: (modelGroup: string) => void;
   write?: () => Promise<Response>;
   read?: () => Promise<Response>;
   usage?: () => Promise<Response>;
@@ -175,6 +181,15 @@ function gateway(
     if (path.endsWith("/ui/litellm-runtime-config.json")) return json({});
     if (path.endsWith("/management/v1/users/me")) return json({ ...signedInUser, user_email: null });
     requests.push(recorded);
+    if (path.endsWith("/aria/models/report-unavailable")) {
+      if (typeof body.model_group === "string") options.reportUnavailable?.(body.model_group);
+      return json({ status: "unavailable", model_group: body.model_group });
+    }
+    if (path.endsWith("/aria/models")) {
+      const ariaModels = typeof options.ariaModels === "function" ? options.ariaModels() : options.ariaModels;
+      if (ariaModels instanceof Response) return ariaModels;
+      return json(ariaModels ?? { enabled: false, models: [] });
+    }
     if (path.endsWith("/litellm-ui-config")) {
       const uiConfig = {
         proxy_base_url: MANAGEMENT,
@@ -203,6 +218,7 @@ function gateway(
       return json({ data: names.map((id) => ({ id })) });
     }
     if (path.endsWith("/chat/completions")) {
+      if (options.chatResponse) return options.chatResponse(recorded);
       const reply = replies.shift();
       return completionResponse(typeof reply === "function" ? reply(recorded) : await reply);
     }
@@ -293,8 +309,9 @@ describe("Aria Agent in the gateway", () => {
 
     expect(within(dialog).getByText("analyze_user_spend_anomalies")).toBeInTheDocument();
     expect(within(dialog).getByText("get_session_cost_summary")).toBeInTheDocument();
+    expect(within(dialog).getByText("analyze_user_workload")).toBeInTheDocument();
     expect(within(dialog).getByText("request_logs")).toBeInTheDocument();
-    expect(within(dialog).getAllByText("Custom")).toHaveLength(2);
+    expect(within(dialog).getAllByText("Custom")).toHaveLength(3);
     expect(within(dialog).getAllByText("Built-in")).toHaveLength(34);
   });
 
@@ -1385,6 +1402,150 @@ describe("Aria Agent in the gateway", () => {
     expect(screen.getByRole("textbox", { name: "Message Aria Agent" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
     expect(requests.filter((request) => request.url.endsWith("/chat/completions"))).toHaveLength(0);
+  });
+
+  it("uses the worker-verified Aria model list without upstream model discovery", async () => {
+    const requests = gateway([answer("Verified model answered.")], {
+      ariaModels: {
+        enabled: true,
+        models: [
+          { model_group: "verified-embedding", mode: "embedding" },
+          { model_group: "verified-chat", mode: "chat" },
+        ],
+      },
+    });
+    renderWidget();
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Aria Agent" }));
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Aria Agent model" })).toHaveValue("verified-chat"),
+    );
+    act(() => send("Use the verified model"));
+
+    expect(await screen.findByText("Verified model answered.")).toBeInTheDocument();
+    expect(requests.find((request) => request.url.endsWith("/chat/completions"))?.body.model).toBe("verified-chat");
+    expect(
+      requests.filter((request) => {
+        const path = new URL(request.url).pathname;
+        return path.endsWith("/models") && !path.endsWith("/aria/models");
+      }),
+    ).toEqual([]);
+    expect(requests.filter((request) => request.url.endsWith("/model_group/info"))).toEqual([]);
+    const verifiedListing = requests.find((request) => new URL(request.url).pathname.endsWith("/aria/models"));
+    expect(verifiedListing?.headers.get("X-Gateway-Session")).toBe("Bearer sk-session-first-admin");
+  });
+
+  it("fails closed when the strict Aria model lookup errors", async () => {
+    const requests = gateway([], {
+      ariaModels: () => json({ error: { message: "model catalog unavailable" } }, 500),
+      callableModels: ["should-not-be-used"],
+    });
+    renderWidget();
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Aria Agent" }));
+
+    expect(await screen.findByText(/Could not load models/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Ask Aria…")).toBeDisabled();
+    expect(
+      requests.filter((request) => {
+        const path = new URL(request.url).pathname;
+        return path.endsWith("/models") && !path.endsWith("/aria/models");
+      }),
+    ).toEqual([]);
+    expect(requests.filter((request) => request.url.endsWith("/model_group/info"))).toEqual([]);
+  });
+
+  it("fails closed when a strict allowlist is configured for a different inference origin", async () => {
+    const requests = gateway([], {
+      settings: { target: EXTERNAL_INFERENCE, status: 200 },
+      ariaModels: {
+        enabled: true,
+        models: [{ model_group: "verified-chat", mode: "chat" }],
+      },
+    });
+    renderWidget();
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Aria Agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use configured gateway" }));
+
+    expect(await screen.findByText(/Could not load models/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Ask Aria…")).toBeDisabled();
+    expect(requests.some((request) => request.url.startsWith(EXTERNAL_INFERENCE))).toBe(false);
+    expect(requests.filter((request) => request.url.endsWith("/model_group/info"))).toEqual([]);
+  });
+
+  it.each(["proxy_admin", "internal_user"])(
+    "reports a model after a model-not-found response for %s and switches to the next verified model",
+    async (role) => {
+      session(role);
+      let verifiedModels: ModelGroup[] = [
+        { model_group: "bad-model", mode: "chat" },
+        { model_group: "good-model", mode: "chat" },
+      ];
+      const requests = gateway([], {
+        ariaModels: () => ({ enabled: true, models: verifiedModels }),
+        reportUnavailable: (modelGroup) => {
+          verifiedModels = verifiedModels.filter((model) => model.model_group !== modelGroup);
+        },
+        chatResponse: (request) => {
+          if (request.body.model === "bad-model") {
+            return json(
+              {
+                error: {
+                  message: "404 model group 'bad-model' failed with NotFoundError",
+                  type: "not_found_error",
+                  code: "not_found_error",
+                },
+              },
+              404,
+            );
+          }
+          return completionResponse(answer("Recovered on the next model."));
+        },
+      });
+      renderWidget();
+      await userEvent.setup().click(await screen.findByRole("button", { name: "Aria Agent" }));
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Aria Agent model" })).toHaveValue("bad-model"));
+
+      act(() => send("Try the first model"));
+
+      expect(await screen.findByText(/model group 'bad-model' failed/)).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Aria Agent model" })).toHaveValue("good-model"));
+      const report = requests.find((request) => request.url.endsWith("/aria/models/report-unavailable"));
+      expect(report?.body).toEqual({ model_group: "bad-model" });
+
+      act(() => send("Try the next model"));
+      expect(await screen.findByText("Recovered on the next model.")).toBeInTheDocument();
+      expect(requests.filter((request) => request.url.endsWith("/chat/completions")).at(-1)?.body.model).toBe(
+        "good-model",
+      );
+    },
+  );
+
+  it("does not report a runtime 404 from external inference to the management gateway", async () => {
+    const requests = gateway([], {
+      settings: { target: EXTERNAL_INFERENCE, status: 200 },
+      chatResponse: () =>
+        json(
+          {
+            error: {
+              message: "404 model group 'chat-model' failed with NotFoundError",
+              type: "not_found_error",
+              code: "not_found_error",
+            },
+          },
+          404,
+        ),
+    });
+    renderWidget();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Aria Agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use configured gateway" }));
+    await selectModel();
+
+    act(() => send("Try the external model"));
+
+    expect(await screen.findByText(/model group 'chat-model' failed/)).toBeInTheDocument();
+    expect(requests.filter((request) => request.url.endsWith("/aria/models/report-unavailable"))).toEqual([]);
   });
 
   it("should send a callable team model's public name and respect its inference mode", async () => {

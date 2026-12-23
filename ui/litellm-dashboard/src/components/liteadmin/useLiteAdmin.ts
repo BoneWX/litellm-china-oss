@@ -2,12 +2,19 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { v4 as uuidv4 } from "uuid";
 import type { ChatMessage } from "@/components/chat/types";
+import type { ModelGroup } from "@/components/llm_calls/fetch_models";
 import { getProxyBaseUrl } from "@/components/networking";
 import { extractProxyErrorMessage } from "@/lib/http/client";
 import { toast } from "@/lib/toast";
 import { getCookie } from "@/utils/cookieUtils";
 import { checkTokenValidity } from "@/utils/jwtUtils";
 import { runLiteAdmin } from "./agent";
+import {
+  isAriaModelUnavailableError,
+  isSameGatewayOrigin,
+  liteAdminModelsQueryKey,
+  reportAriaModelUnavailable,
+} from "./ariaModels";
 import type { ActionResult, AriaAccess, LiteAdminAction } from "./operations";
 import type { UsageChart } from "./usageChart";
 
@@ -49,7 +56,7 @@ const RESOURCE_QUERIES = new Set([
   "budgets",
 ]);
 
-export function useLiteAdmin(session: LiteAdminSession) {
+export function useLiteAdmin(session: LiteAdminSession, onModelUnavailable?: (model: string) => void) {
   const queryClient = useQueryClient();
   const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -171,6 +178,22 @@ export function useLiteAdmin(session: LiteAdminSession) {
         if (turn.outcome === "submitted") toast.warning(INTERRUPTED_WRITE);
         setEntries([]);
       } else if (!turn.controller.signal.aborted && turn.outcome !== "unknown") {
+        if (isAriaModelUnavailableError(error)) {
+          const queryKey = liteAdminModelsQueryKey(
+            session.accessToken,
+            session.managementBaseUrl,
+            session.inferenceBaseUrl,
+          );
+          queryClient.setQueryData<ModelGroup[]>(queryKey, (current) =>
+            current ? current.filter((item) => item.model_group !== model) : current,
+          );
+          onModelUnavailable?.(model);
+          if (isSameGatewayOrigin(session.inferenceBaseUrl, session.managementBaseUrl)) {
+            void reportAriaModelUnavailable(session.accessToken, model)
+              .then(() => queryClient.invalidateQueries({ queryKey }))
+              .catch(() => undefined);
+          }
+        }
         const context = turn.outcome === "completed" ? "Completed changes are shown above. " : "";
         setEntries((current) => [
           ...current,

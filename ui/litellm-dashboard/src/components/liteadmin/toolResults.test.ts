@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generatedKey, projectToolResult } from "./toolResults";
+import { WORKLOAD_EXCERPT_CHARACTERS } from "./workloadAnalysis";
 
 describe("model result privacy", () => {
   it("preserves key policy and hashes while excluding credentials, raw keys and arbitrary metadata", () => {
@@ -387,6 +388,163 @@ describe("model result privacy", () => {
       nested: { note: "[redacted]", long_value: "x".repeat(400) },
       values: ["[redacted]"],
     });
+  });
+
+  it("keeps bounded workload excerpts while redacting secrets and excluding unapproved content", () => {
+    const excerpt = `请处理 sk-secret 和 captured-token\n${"x".repeat(1_200)}`;
+    const noScopeLimitation =
+      "No business scope was supplied, so explain the observed work and likely cost drivers without judging whether it was authorized.";
+    const raw = {
+      user_id: "user-1",
+      period: { start_date: "2031-05-01", end_date: "2031-05-02" },
+      requested_session_id: null,
+      requested_session_found: null,
+      business_scope: "只做 billing 开发，密钥 sk-secret",
+      scope_provided: true,
+      sampling: {
+        sessions_discovered: 1,
+        sessions_sampled: 1,
+        requests_sampled: 1,
+        requests_with_user_messages: 1,
+        requests_without_recorded_content: 0,
+        request_details_unavailable: 0,
+        session_results_truncated: false,
+        request_scan_truncated_sessions: 0,
+      },
+      sessions: [
+        {
+          session_id: "session-1",
+          spend_usd: 20,
+          request_count: 4,
+          average_prompt_tokens: 30_000,
+          models: ["deepseek-flash"],
+          candidate_requests_scanned: 1,
+          candidate_requests_truncated: false,
+          request_samples: [
+            {
+              request_id: "request-1",
+              start_time: "2031-05-01T08:00:00Z",
+              model: "deepseek-flash",
+              provider: "deepseek",
+              session_id: "session-1",
+              status: "success",
+              spend_usd: 8,
+              total_tokens: 1_000,
+              prompt_tokens: 900,
+              completion_tokens: 100,
+              input_output_ratio: 9,
+              cache_hit: false,
+              duration_ms: 1_000,
+              sample_reasons: ["highest_spend", "latest_sampled"],
+              content_status: "recorded",
+              user_message_count: 2,
+              omitted_user_messages: 1,
+              user_messages: [
+                {
+                  selection: "latest",
+                  text: excerpt,
+                  original_characters: excerpt.length,
+                  truncated: true,
+                },
+              ],
+              system_message: "private system text",
+              response: "private response text",
+            },
+          ],
+          raw_messages: ["private raw message"],
+        },
+      ],
+      limitations: [noScopeLimitation],
+      response: "private top-level response",
+    };
+
+    const result = projectToolResult("workload", raw, ["captured-token"]) as {
+      business_scope: string;
+      limitations: string[];
+      sessions: { request_samples: { user_messages: { text: string }[]; [key: string]: unknown }[] }[];
+    };
+    const sample = result.sessions[0].request_samples[0];
+    const serialized = JSON.stringify(result);
+
+    expect(result.business_scope).toBe("只做 billing 开发，密钥 [redacted]");
+    expect(result.limitations).toEqual([noScopeLimitation]);
+    expect(sample.user_messages[0].text).toContain("[redacted]");
+    expect(sample.user_messages[0].text.length).toBeLessThanOrEqual(WORKLOAD_EXCERPT_CHARACTERS);
+    expect(serialized).not.toContain("captured-token");
+    expect(serialized).not.toContain("private system text");
+    expect(serialized).not.toContain("private response text");
+    expect(serialized).not.toContain("private raw message");
+    expect(sample).not.toHaveProperty("system_message");
+    expect(sample).not.toHaveProperty("response");
+  });
+
+  it("keeps the maximum workload projection below the model result size limit", () => {
+    const sessionId = (session: number) => `session-${session}-${"s".repeat(200)}`.slice(0, 200);
+    const requestId = (session: number, request: number) =>
+      `request-${session}-${request}-${"i".repeat(200)}`.slice(0, 200);
+    const sample = (session: number, request: number) => ({
+      request_id: requestId(session, request),
+      start_time: "2031-05-01T08:00:00Z",
+      model: `model-${"m".repeat(200)}`,
+      provider: `provider-${"p".repeat(200)}`,
+      session_id: sessionId(session),
+      status: "success",
+      spend_usd: 8,
+      total_tokens: 1_000,
+      prompt_tokens: 900,
+      completion_tokens: 100,
+      input_output_ratio: 9,
+      cache_hit: false,
+      duration_ms: 1_000,
+      sample_reasons: ["highest_spend", "earliest_sampled", "latest_sampled"],
+      content_status: "recorded",
+      user_message_count: 2,
+      omitted_user_messages: 0,
+      user_messages: [
+        { selection: "longest", text: "a".repeat(2_000), original_characters: 2_000, truncated: true },
+        { selection: "latest", text: "b".repeat(2_000), original_characters: 2_000, truncated: true },
+      ],
+    });
+    const raw = {
+      user_id: "user-1",
+      period: { start_date: "2031-05-01", end_date: "2031-05-02" },
+      requested_session_id: sessionId(0),
+      requested_session_found: true,
+      business_scope: "s".repeat(5_000),
+      scope_provided: true,
+      sampling: {
+        sessions_discovered: 100,
+        sessions_sampled: 3,
+        requests_sampled: 9,
+        requests_with_user_messages: 9,
+        requests_without_recorded_content: 0,
+        request_details_unavailable: 0,
+        session_results_truncated: true,
+        request_scan_truncated_sessions: 3,
+      },
+      sessions: Array.from({ length: 3 }, (_, session) => ({
+        session_id: sessionId(session),
+        spend_usd: 50,
+        request_count: 100,
+        average_prompt_tokens: 400_000,
+        models: Array.from({ length: 20 }, () => `model-${"m".repeat(200)}`),
+        candidate_requests_scanned: 100,
+        candidate_requests_truncated: true,
+        request_samples: Array.from({ length: 3 }, (_, request) => sample(session, request)),
+      })),
+      limitations: Array.from({ length: 10 }, (_, index) => `limitation-${index}-${"l".repeat(500)}`),
+    };
+
+    const result = projectToolResult("workload", raw, []) as {
+      requested_session_id: string;
+      sessions: { session_id: string; request_samples: { request_id: string }[] }[];
+    };
+
+    expect(result).not.toHaveProperty("notice");
+    expect(result.requested_session_id).toBe(sessionId(0));
+    expect(result.sessions[0].session_id).toBe(sessionId(0));
+    expect(result.sessions[0].request_samples[0].request_id).toBe(requestId(0, 0));
+    expect(JSON.stringify(result).length).toBeLessThan(24_000);
   });
 
   it("extracts a generated key only from the explicit response field", () => {
