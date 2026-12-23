@@ -1334,53 +1334,61 @@ describe("SDK conversation and action lifecycle", () => {
     expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Done");
   });
 
-  it.each(["teams_list", "key_create"])("stops after six model completions containing %s", async (name) => {
-    const input = options();
-    const args = name === "teams_list" ? teamsArgs : keyFields;
-    const model = transport(Array.from({ length: 6 }, () => completion([call(name, args)])));
-    await runLiteAdmin(input, model.client);
-    expect(model.requests).toHaveLength(6);
-    expect(managementFetch).toHaveBeenCalledTimes(6);
-    expect(input.onMessage).toHaveBeenCalledExactlyOnceWith(
-      "I reached the step limit. Any completed actions remain applied; check the relevant page before continuing.",
-    );
-  });
-
-  it("allows twelve actions and a final answer", async () => {
+  it("allows 32 sequential tool actions and a final answer", async () => {
+    const toolRounds = 32;
     const model = transport([
-      completion(Array.from({ length: 12 }, (_, index) => call("teams_list", teamsArgs, String(index)))),
+      ...Array.from({ length: toolRounds }, (_, index) =>
+        completion([call("teams_list", teamsArgs, `round-${index}`)]),
+      ),
       completion(),
     ]);
     const input = options();
     await runLiteAdmin(input, model.client);
-    expect(managementFetch).toHaveBeenCalledTimes(12);
+    expect(model.requests).toHaveLength(33);
+    expect(managementFetch).toHaveBeenCalledTimes(toolRounds);
     expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Done");
   });
 
-  it("blocks a thirteenth tool in one completion", async () => {
+  it("allows 32 tool actions in one completion and a final answer", async () => {
     const model = transport([
-      completion(Array.from({ length: 13 }, (_, index) => call("teams_list", teamsArgs, String(index)))),
+      completion(Array.from({ length: 32 }, (_, index) => call("teams_list", teamsArgs, String(index)))),
+      completion(),
+    ]);
+    const input = options();
+    await runLiteAdmin(input, model.client);
+    expect(managementFetch).toHaveBeenCalledTimes(32);
+    expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Done");
+  });
+
+  it("blocks the 33rd tool action", async () => {
+    const model = transport([
+      completion(Array.from({ length: 33 }, (_, index) => call("teams_list", teamsArgs, String(index)))),
     ]);
     await expect(runLiteAdmin(options(), model.client)).rejects.toThrow("action limit");
-    expect(managementFetch).toHaveBeenCalledTimes(12);
+    expect(managementFetch).toHaveBeenCalledTimes(32);
     expect(model.requests).toHaveLength(1);
   });
 
   it.each([200, 503])(
-    "counts prior results across rounds before reviewing a thirteenth action (HTTP %s)",
+    "counts prior results across rounds before reviewing an over-budget action (HTTP %s)",
     async (status) => {
       managementFetch.mockImplementation(async () => json({}, status));
       const input = options();
+      const rounds = 8;
       const model = transport([
-        ...Array.from({ length: 4 }, (_, round) =>
-          completion(Array.from({ length: 3 }, (_, index) => call("teams_list", teamsArgs, `${round}-${index}`))),
+        ...Array.from({ length: rounds }, (_, round) =>
+          completion(
+            Array.from({ length: Math.min(4, 32 - round * 4) }, (_, index) =>
+              call("teams_list", teamsArgs, `${round}-${index}`),
+            ),
+          ),
         ),
         completion([call("key_create", keyFields)]),
       ]);
       await expect(runLiteAdmin(input, model.client)).rejects.toThrow("action limit");
-      expect(managementFetch).toHaveBeenCalledTimes(12);
+      expect(managementFetch).toHaveBeenCalledTimes(32);
       expect(input.confirm).not.toHaveBeenCalled();
-      expect(model.requests).toHaveLength(5);
+      expect(model.requests).toHaveLength(rounds + 1);
     },
   );
 
@@ -1388,7 +1396,7 @@ describe("SDK conversation and action lifecycle", () => {
     const input = options();
     const model = transport([
       completion([
-        ...Array.from({ length: 12 }, (_, index) => call("unknown_tool", {}, String(index))),
+        ...Array.from({ length: 32 }, (_, index) => call("unknown_tool", {}, String(index))),
         call("key_create", keyFields, "valid"),
       ]),
     ]);

@@ -6,6 +6,8 @@ import { createGatewayClient } from "@/components/llm_calls/gateway_client";
 import { createLiteAdminOperations, type AriaAccess, type OperationContext } from "./operations";
 
 export const MAX_INPUT_LENGTH = 8_000;
+const MAX_ARIA_TOOL_ACTIONS = 32;
+const MAX_ARIA_CHAT_COMPLETIONS = MAX_ARIA_TOOL_ACTIONS + 1;
 
 export function getPreferredLiteAdminModel(models: readonly ModelGroup[]): string | null {
   const chatModels = models.filter(({ mode }) => isModeCompatibleWithEndpoint(mode, EndpointType.CHAT));
@@ -100,7 +102,7 @@ export async function runLiteAdmin(options: LiteAdminOptions, client?: OpenAI): 
     assertCurrent: active,
     beforeTool: () => {
       active();
-      if (runner.messages.filter((message) => message.role === "tool").length >= 12) {
+      if (runner.messages.filter((message) => message.role === "tool").length >= MAX_ARIA_TOOL_ACTIONS) {
         throw new Error("The action limit was reached. Check completed actions before continuing.");
       }
     },
@@ -129,7 +131,12 @@ export async function runLiteAdmin(options: LiteAdminOptions, client?: OpenAI): 
     parallel_tool_calls: false,
     max_tokens: 2_048,
   };
-  const runnerOptions = { signal: options.signal, maxChatCompletions: 6, maxRetries: 0, timeout: 60_000 };
+  const runnerOptions = {
+    signal: options.signal,
+    maxChatCompletions: MAX_ARIA_CHAT_COMPLETIONS,
+    maxRetries: 0,
+    timeout: 60_000,
+  };
   const runner = modelClient.chat.completions.runTools(parameters, runnerOptions);
   runner.on("chatCompletion", (completion) => {
     active();
