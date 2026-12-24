@@ -592,8 +592,12 @@ async def test_mid_stream_failure_bills_nothing_when_the_provider_runs_the_respo
 
 def test_partial_response_on_disconnect_bills_the_relayed_text_at_the_served_service_tier():
     iterator: Final = _live_iterator(_make_logging_obj())
-    for event in (_CREATED_WITH_PRIORITY_TIER, _text_delta("Once upon a time ", 1), _text_delta("a fox slept.", 2)):
+    assert iterator.relayed_no_billable_output is True
+    iterator._process_chunk(json.dumps(_CREATED_WITH_PRIORITY_TIER))
+    assert iterator.relayed_no_billable_output is True
+    for event in (_text_delta("Once upon a time ", 1), _text_delta("a fox slept.", 2)):
         iterator._process_chunk(json.dumps(event))
+    assert iterator.relayed_no_billable_output is False
 
     incomplete_event: Final = iterator.partial_response_on_disconnect()
 

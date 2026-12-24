@@ -7154,8 +7154,10 @@ async def test_bridge_partial_response_on_disconnect_bills_the_relayed_chat_chun
         responses_api_request={},
         custom_llm_provider="openai",
     )
+    assert iterator.relayed_no_billable_output is True
     assert iterator.partial_response_on_disconnect() is None, "nothing relayed yet, nothing to bill"
     events: Final = [await iterator.__anext__() for _ in range(6)]
+    assert iterator.relayed_no_billable_output is False
     relayed_text: Final = "".join(
         getattr(event, "delta", "") for event in events if event.type == "response.output_text.delta"
     )

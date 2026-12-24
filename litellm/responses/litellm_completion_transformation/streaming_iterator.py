@@ -1580,6 +1580,12 @@ class LiteLLMCompletionStreamingIterator(ResponsesAPIStreamingIterator):
         stamp_responses_usage_cost(partial, self.litellm_logging_obj)
         return ResponseIncompleteEvent(type=ResponsesAPIStreamEvents.RESPONSE_INCOMPLETE, response=partial)
 
+    @property
+    def relayed_no_billable_output(self) -> bool:
+        return self.completed_response is None and not (
+            self.collected_chat_completion_chunks or self.litellm_custom_stream_wrapper.chunks
+        )
+
     def _emit_terminal_response_event(
         self, litellm_model_response: ModelResponse
     ) -> ResponseCompletedEvent | ResponseIncompleteEvent | None:

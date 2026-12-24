@@ -1152,6 +1152,15 @@ class BaseResponsesAPIStreamingIterator:
         stamp_responses_usage_cost(partial, self.logging_obj)
         return ResponseIncompleteEvent(type=ResponsesAPIStreamEvents.RESPONSE_INCOMPLETE, response=partial)
 
+    @property
+    def relayed_no_billable_output(self) -> bool:
+        return not (
+            self._replays_stored_stream
+            or self._billed_without_disconnect()
+            or self._generated_content
+            or self._generated_tool_arguments
+        )
+
     def _billed_without_disconnect(self) -> bool:
         return self.completed_response is not None or self._failure_handled
 

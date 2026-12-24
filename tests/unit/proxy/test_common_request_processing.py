@@ -11384,6 +11384,69 @@ class TestDetachedStreamFailureHook:
         assert [call["original_exception"] for call in recorder.calls] == [upstream_failure]
 
     @pytest.mark.asyncio
+    async def test_client_leaving_before_the_first_chunk_reports_a_499_failure_before_the_budget_is_released(
+        self, monkeypatch
+    ):
+        recorder: Final = _FailureHookRecorder()
+        provider_is_working: Final = asyncio.Event()
+        failures_reported_when_budget_released: Final[list[int]] = []
+
+        async def record_release(_budget_reservation: object) -> None:
+            failures_reported_when_budget_released.append(len(recorder.calls))
+
+        monkeypatch.setattr(
+            "litellm.proxy.spend_tracking.budget_reservation.release_budget_reservation_on_cancel", record_release
+        )
+
+        def iterator_hook_for(_logging_obj):
+            async def iterator_hook(**_kwargs):
+                provider_is_working.set()
+                await asyncio.Event().wait()
+                yield b"event: message_start\n\n"
+
+            return iterator_hook
+
+        logging_obj, stream = self._armed_stream(recorder, iterator_hook_for)
+
+        first_chunk: Final = asyncio.create_task(stream.__anext__())
+        await asyncio.wait_for(provider_is_working.wait(), timeout=5)
+        first_chunk.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first_chunk
+
+        reported: Final = [call["original_exception"] for call in recorder.calls]
+        assert [(type(error), error.status_code) for error in reported] == [(HTTPException, 499)], reported
+        assert recorder.calls[0]["request_data"]["litellm_logging_obj"] is logging_obj
+        assert failures_reported_when_budget_released == [1]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("response", "reported_statuses"),
+        [
+            pytest.param(SimpleNamespace(chunks=[]), [499], id="translated stream without a provider chunk"),
+            pytest.param(SimpleNamespace(), [], id="stream that keeps no chunk list and bills itself"),
+        ],
+    )
+    async def test_client_leaving_after_only_a_litellm_written_opening_frame_reports_a_499_failure(
+        self, response: SimpleNamespace, reported_statuses: list[int]
+    ):
+        recorder: Final = _FailureHookRecorder()
+
+        def iterator_hook_for(_logging_obj):
+            async def iterator_hook(**_kwargs):
+                yield b"event: message_start\n\n"
+                await asyncio.Event().wait()
+
+            return iterator_hook
+
+        _, stream = self._armed_stream(recorder, iterator_hook_for, response)
+
+        assert await stream.__anext__() == "data: chunk\n\n"
+        await stream.aclose()
+
+        assert [call["original_exception"].status_code for call in recorder.calls] == reported_statuses
+
+    @pytest.mark.asyncio
     async def test_failure_reported_after_the_stream_ends_still_reaches_the_failure_hook(self):
         recorder = _FailureHookRecorder()
         upstream_failure = RuntimeError("upstream Responses stream failed after the client stream closed")

@@ -177,6 +177,12 @@ class AnthropicResponsesStreamWrapper:
         self._current_block_index += 1
         return self._current_block_index
 
+    @property
+    def relayed_no_provider_output(self) -> bool:
+        return getattr(self.responses_stream, "relayed_no_billable_output", False) is True and not (  # pyright: ignore[reportAny]  # responses_stream is untyped
+            self._sent_message_stop or self._stream_failed
+        )
+
     def _open_block(self, item_id: str | None, content_block: Mapping[str, object]) -> int:
         block_idx = self._next_block_index()
         if item_id:
@@ -577,6 +583,10 @@ class AnthropicResponsesSSEByteStream:
 
     async def aclose(self) -> None:
         await self._frames.aclose()
+
+    @property
+    def relayed_no_provider_output(self) -> bool:
+        return self._wrapper.relayed_no_provider_output
 
     def partial_response_on_disconnect(self) -> "ResponseIncompleteEvent | None":
         return self._wrapper.partial_response_on_disconnect()
