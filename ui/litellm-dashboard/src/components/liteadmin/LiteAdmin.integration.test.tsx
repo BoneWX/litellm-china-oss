@@ -293,6 +293,7 @@ describe("Aria Agent in the gateway", () => {
         expect(completions[0].body.tools).toEqual([
           expect.objectContaining({ function: expect.objectContaining({ name: "render_usage_chart" }) }),
           expect.objectContaining({ function: expect.objectContaining({ name: "get_usage_data" }) }),
+          expect.objectContaining({ function: expect.objectContaining({ name: "get_monthly_usage_comparison" }) }),
         ]);
       }
       expect(requests.filter((request) => request.url.endsWith("/key/generate"))).toHaveLength(0);
@@ -311,7 +312,8 @@ describe("Aria Agent in the gateway", () => {
     expect(within(dialog).getByText("get_session_cost_summary")).toBeInTheDocument();
     expect(within(dialog).getByText("analyze_user_workload")).toBeInTheDocument();
     expect(within(dialog).getByText("request_logs")).toBeInTheDocument();
-    expect(within(dialog).getAllByText("Custom")).toHaveLength(3);
+    expect(within(dialog).getByText("get_monthly_usage_comparison")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("Custom")).toHaveLength(4);
     expect(within(dialog).getAllByText("Built-in")).toHaveLength(34);
   });
 
@@ -555,6 +557,7 @@ describe("Aria Agent in the gateway", () => {
     expect(completions.at(-1)?.body.tools).toEqual([
       expect.objectContaining({ function: expect.objectContaining({ name: "render_usage_chart" }) }),
       expect.objectContaining({ function: expect.objectContaining({ name: "get_usage_data" }) }),
+      expect.objectContaining({ function: expect.objectContaining({ name: "get_monthly_usage_comparison" }) }),
     ]);
   });
 
@@ -659,8 +662,14 @@ describe("Aria Agent in the gateway", () => {
       if (!writable) {
         const names =
           scope === "global"
-            ? ["render_usage_chart", "get_usage_data", "get_team_usage_data", "get_tag_usage_data"]
-            : ["render_usage_chart", "get_usage_data"];
+            ? [
+                "render_usage_chart",
+                "get_usage_data",
+                "get_monthly_usage_comparison",
+                "get_team_usage_data",
+                "get_tag_usage_data",
+              ]
+            : ["render_usage_chart", "get_usage_data", "get_monthly_usage_comparison"];
         expect(completions[0].body.tools).toEqual(names.map(tool));
       } else {
         expect(completions[0].body.tools).toEqual(
@@ -735,6 +744,7 @@ describe("Aria Agent in the gateway", () => {
     expect(completions.at(-1)?.body.tools).toEqual([
       expect.objectContaining({ function: expect.objectContaining({ name: "render_usage_chart" }) }),
       expect.objectContaining({ function: expect.objectContaining({ name: "get_usage_data" }) }),
+      expect.objectContaining({ function: expect.objectContaining({ name: "get_monthly_usage_comparison" }) }),
     ]);
     expect(requests.filter((request) => request.url.endsWith("/key/generate"))).toHaveLength(0);
   });
@@ -1169,8 +1179,14 @@ describe("Aria Agent in the gateway", () => {
       await screen.findByText("Usage is available.");
       const names =
         role === "proxy_admin_viewer"
-          ? ["render_usage_chart", "get_usage_data", "get_team_usage_data", "get_tag_usage_data"]
-          : ["render_usage_chart", "get_usage_data"];
+          ? [
+              "render_usage_chart",
+              "get_usage_data",
+              "get_monthly_usage_comparison",
+              "get_team_usage_data",
+              "get_tag_usage_data",
+            ]
+          : ["render_usage_chart", "get_usage_data", "get_monthly_usage_comparison"];
       const completion = requests.find((request) => request.url.endsWith("/chat/completions"));
       expect(completion?.body.tools).toEqual(
         names.map((name) => expect.objectContaining({ function: expect.objectContaining({ name }) })),

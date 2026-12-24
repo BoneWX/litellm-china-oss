@@ -29,11 +29,15 @@
     "tools": {
       "render_usage_chart": {
         "description": "Render a chart from a usage lookup already completed in the current turn.",
-        "help": "Builds a chart from a usage lookup already completed in the current turn. Use the lookup's source_id. Chart types cover spend, model and provider costs, requests, tokens, and token composition. A later chart replaces the previous chart in the same answer."
+        "help": "Builds a chart from a usage lookup already completed in the current turn. Use the lookup's source_id. Chart types cover daily or monthly spend, model and provider costs, requests, tokens, and token composition. A monthly comparison lookup supports the monthly_spend view. A later chart replaces the previous chart in the same answer."
       },
       "get_usage_data": {
         "description": "View dated usage totals, daily trends and top models, providers and keys.",
         "help": "Reads dated usage within the current account's permission scope, including total spend, requests, token counts, daily trends, and the top models, providers, and keys. Cache token counts are reported separately and are not added to total tokens."
+      },
+      "get_monthly_usage_comparison": {
+        "description": "Compare monthly spend, requests, tokens and leading model changes over up to 36 calendar months.",
+        "help": "Aggregates daily usage on the server into calendar-month totals for up to 36 months, including spend, requests, tokens, month-over-month changes, and the top three models each month. Use it once for multi-month or start-to-date comparisons instead of repeating get_usage_data for every month. Results stay within the signed-in account's permission scope and no configuration is changed."
       },
       "get_team_usage_data": {
         "description": "View dated usage across teams, including model and provider breakdowns.",

@@ -4,7 +4,15 @@ import { formatCurrency } from "@/utils/currency";
 
 export const usageChartRequestSchema = z.strictObject({
   source_id: z.string().min(1).max(100),
-  view: z.enum(["daily_spend", "model_spend", "provider_spend", "daily_requests", "daily_tokens", "token_breakdown"]),
+  view: z.enum([
+    "daily_spend",
+    "monthly_spend",
+    "model_spend",
+    "provider_spend",
+    "daily_requests",
+    "daily_tokens",
+    "token_breakdown",
+  ]),
 });
 
 type UsageChartView = z.infer<typeof usageChartRequestSchema>["view"];
@@ -24,6 +32,27 @@ const usageReportSchema = z.object({
   top_models: z.array(metrics.extend({ name: z.string().nullish() })).max(20),
   top_providers: z.array(metrics.extend({ name: z.string().nullish() })).max(20),
 });
+const monthlyUsageReportSchema = z.object({
+  months: z
+    .array(
+      metrics.extend({
+        month: z.string().min(1),
+        period_start: z.iso.date(),
+        spend_usd: z.number().finite(),
+      }),
+    )
+    .max(36),
+  top_models: z
+    .array(
+      z.object({
+        model: z.string().min(1),
+        spend_usd: z.number().finite(),
+        api_requests: z.number().finite(),
+        total_tokens: z.number().finite(),
+      }),
+    )
+    .max(6),
+});
 const queryFields = {
   start_date: z.iso.date(),
   end_date: z.iso.date(),
@@ -35,6 +64,8 @@ const usageQuerySchema = z.object(queryFields);
 
 export interface UsageChartSource {
   report: z.infer<typeof usageReportSchema>;
+  monthly?: ReadonlyArray<{ month: string; spend_usd: number }>;
+  allowedViews?: readonly UsageChartView[];
   period: string;
   scope: string;
 }
@@ -68,6 +99,48 @@ export function usageChartSource(
   return { report: report.data, period: `${start_date} to ${end_date} (UTC)`, scope };
 }
 
+export function monthlyUsageChartSource(
+  value: unknown,
+  query: unknown,
+  access: AriaAccess,
+): UsageChartSource | undefined {
+  const report = monthlyUsageReportSchema.safeParse(value);
+  const args = usageQuerySchema.safeParse(query);
+  if (!report.success || !args.success) return undefined;
+  const { start_date, end_date, user_id } = args.data;
+  const scopeForCaller = () => {
+    if (access.mode === "usage" && access.scope.type === "user") return "Your usage";
+    if (user_id) return `User ${user_id}`;
+    return "Gateway usage";
+  };
+  const scope = scopeForCaller();
+  return {
+    report: {
+      daily: report.data.months.map((month) => ({
+        date: month.period_start,
+        spend: month.spend_usd,
+        api_requests: month.api_requests,
+        total_tokens: month.total_tokens,
+        prompt_tokens: month.prompt_tokens,
+        completion_tokens: month.completion_tokens,
+        cache_read_input_tokens: month.cache_read_input_tokens,
+        cache_creation_input_tokens: month.cache_creation_input_tokens,
+      })),
+      top_models: report.data.top_models.map((model) => ({
+        name: model.model,
+        spend: model.spend_usd,
+        api_requests: model.api_requests,
+        total_tokens: model.total_tokens,
+      })),
+      top_providers: [],
+    },
+    monthly: report.data.months.map(({ month, spend_usd }) => ({ month, spend_usd })),
+    allowedViews: ["monthly_spend", "model_spend", "token_breakdown"],
+    period: `${start_date} to ${end_date} (UTC)`,
+    scope,
+  };
+}
+
 function knownTotal(values: readonly (number | null | undefined)[]): number | null {
   if (values.length === 0 || values.some((value) => value == null)) return null;
   return values.reduce<number>((total, value) => total + (value ?? 0), 0);
@@ -89,7 +162,20 @@ const dailyViews = {
 } as const;
 
 export function buildUsageChart(source: UsageChartSource, view: UsageChartView): UsageChart | undefined {
+  if (source.allowedViews && !source.allowedViews.includes(view)) return undefined;
   const base = { period: source.period, scope: source.scope };
+  if (view === "monthly_spend") {
+    if (!source.monthly?.length) return undefined;
+    const data = source.monthly.map(({ month, spend_usd }) => ({ label: month, value: spend_usd }));
+    return {
+      ...base,
+      kind: "line",
+      title: "Monthly spend",
+      unit: "usd",
+      total: knownTotal(data.map((point) => point.value)),
+      data,
+    };
+  }
   if (view === "model_spend" || view === "provider_spend") {
     const data = rankedData(source, view === "model_spend" ? "top_models" : "top_providers");
     if (data.length === 0) return undefined;

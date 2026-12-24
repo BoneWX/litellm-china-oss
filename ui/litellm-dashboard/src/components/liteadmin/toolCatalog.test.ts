@@ -5,10 +5,14 @@ import { ARIA_TOOL_CATALOG, getAriaToolCatalog } from "./toolCatalog";
 const CHINESE_TEXT = /[\u3400-\u9fff]/u;
 
 describe("Aria tool catalog", () => {
-  it("should expose only the signed-in user's two usage tools", () => {
+  it("should expose only the signed-in user's three usage tools", () => {
     const tools = getAriaToolCatalog({ mode: "usage", scope: { type: "user", userId: "user-1" } });
 
-    expect(tools.map(({ name }) => name)).toEqual(["render_usage_chart", "get_usage_data"]);
+    expect(tools.map(({ name }) => name)).toEqual([
+      "render_usage_chart",
+      "get_usage_data",
+      "get_monthly_usage_comparison",
+    ]);
   });
 
   it("should expose global usage tools without administrative writes", () => {
@@ -17,21 +21,23 @@ describe("Aria tool catalog", () => {
     expect(tools.map(({ name }) => name)).toEqual([
       "render_usage_chart",
       "get_usage_data",
+      "get_monthly_usage_comparison",
       "get_team_usage_data",
       "get_tag_usage_data",
     ]);
     expect(tools.every(({ mode }) => mode === "read")).toBe(true);
   });
 
-  it("should list every administrator tool once and identify the three custom analysis tools", () => {
+  it("should list every administrator tool once and identify the four custom tools", () => {
     const tools = getAriaToolCatalog({ mode: "admin", licensed: true });
     const custom = tools.filter(({ origin }) => origin === "custom");
 
-    expect(tools).toHaveLength(37);
+    expect(tools).toHaveLength(38);
     expect(new Set(tools.map(({ name }) => name)).size).toBe(tools.length);
     expect(custom.map(({ name }) => name).toSorted()).toEqual([
       "analyze_user_spend_anomalies",
       "analyze_user_workload",
+      "get_monthly_usage_comparison",
       "get_session_cost_summary",
     ]);
     expect(tools.every(({ description }) => description.length > 0)).toBe(true);
@@ -41,13 +47,14 @@ describe("Aria tool catalog", () => {
     const tools = getAriaToolCatalog({ mode: "admin", licensed: false });
     const names = tools.map(({ name }) => name);
 
-    expect(tools).toHaveLength(34);
+    expect(tools).toHaveLength(35);
     expect(names).toEqual(
       expect.arrayContaining([
         "key_create",
         "request_logs",
         "analyze_user_spend_anomalies",
         "analyze_user_workload",
+        "get_monthly_usage_comparison",
         "get_session_cost_summary",
       ]),
     );

@@ -718,6 +718,7 @@ from litellm.proxy.list_api.common import (
     request_validation_problem,
 )
 from litellm.proxy.liteadmin_model_endpoints import router as liteadmin_model_router
+from litellm.proxy.liteadmin_usage_endpoints import router as liteadmin_usage_router
 from litellm.proxy.litellm_pre_call_utils import (
     SCHEDULER_PRIORITY_HEADER,
     LiteLLMProxyRequestSetup,
@@ -22566,6 +22567,7 @@ app.include_router(tag_management_router)
 app.include_router(workflow_management_router)
 app.include_router(memory_router)
 app.include_router(liteadmin_model_router)
+app.include_router(liteadmin_usage_router)
 app.include_router(plugin_router)
 app.include_router(cost_tracking_settings_router)
 app.include_router(holiday_calendar_router)

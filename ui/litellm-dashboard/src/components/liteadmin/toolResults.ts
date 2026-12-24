@@ -7,10 +7,22 @@ import {
   WORKLOAD_USER_MESSAGES_PER_REQUEST,
 } from "./workloadAnalysis";
 
-export type ResultKind = "key" | "team" | "user" | "budget" | "spend" | "usage" | "log" | "analysis" | "workload";
+export type ResultKind =
+  | "key"
+  | "team"
+  | "user"
+  | "budget"
+  | "spend"
+  | "usage"
+  | "monthly_usage"
+  | "log"
+  | "analysis"
+  | "workload";
 
 const limitedList = <Schema extends z.ZodType<unknown>>(schema: Schema, limit = 50) =>
   z.preprocess((value) => (Array.isArray(value) ? value.slice(0, limit) : value), z.array(schema));
+const MONTHLY_USAGE_MODEL_CHARACTERS = 200;
+const MONTHLY_USAGE_RESULT_CHARACTERS = 64_000;
 
 function sumKnownTokenCounts(left: number | null | undefined, right: number | null | undefined): number | undefined {
   return left == null || right == null ? undefined : left + right;
@@ -255,6 +267,58 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
         top_api_keys: top("api_keys"),
       };
     });
+  const monthlyModelName = z.string().transform((input) => redactText(input, MONTHLY_USAGE_MODEL_CHARACTERS));
+  const monthlyUsageModel = z.object({
+    model: monthlyModelName,
+    spend_usd: z.number().finite(),
+    spend_share_percent: number,
+    spend_change_percent: number,
+    api_requests: z.number().finite(),
+    request_change_percent: number,
+    total_tokens: z.number().finite(),
+    token_change_percent: number,
+  });
+  const monthlyUsagePoint = z.object({
+    month: text,
+    period_start: text,
+    period_end: text,
+    spend_usd: z.number().finite(),
+    spend_change_usd: number,
+    spend_change_percent: number,
+    api_requests: z.number().finite(),
+    request_change_percent: number,
+    total_tokens: z.number().finite(),
+    token_change_percent: number,
+    prompt_tokens: number,
+    completion_tokens: number,
+    cache_read_input_tokens: number,
+    cache_creation_input_tokens: number,
+    top_models: limitedList(monthlyUsageModel, 3),
+  });
+  const monthlyOverallModel = z.object({
+    model: monthlyModelName,
+    spend_usd: z.number().finite(),
+    spend_share_percent: number,
+    api_requests: z.number().finite(),
+    total_tokens: z.number().finite(),
+    first_month: text,
+    last_month: text,
+    peak_spend_month: text,
+    latest_month_spend_change_percent: number,
+  });
+  const monthlyUsage = z
+    .object({
+      scope: z.enum(["gateway", "user"]),
+      user_id: text,
+      period: z.object({
+        start_date: text,
+        end_date: text,
+        month_count: z.number().int().nonnegative(),
+      }),
+      months: limitedList(monthlyUsagePoint, 36),
+      top_models: limitedList(monthlyOverallModel, 6),
+    })
+    .transform(redactValue);
   const teamEnvelope = {
     ...pagination,
     teams: limitedList(team).optional(),
@@ -353,6 +417,7 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
     ]),
     spend: limitedList(spend),
     usage,
+    monthly_usage: monthlyUsage,
     log: z.object({ ...pagination, data: limitedList(log) }),
     analysis: z.unknown().transform(redactValue),
     workload,
@@ -360,7 +425,8 @@ export function projectToolResult(kind: ResultKind, value: unknown, secrets: rea
   const parsed = schemas[kind].safeParse(value);
   if (!parsed.success)
     return { notice: "The gateway returned an unsupported result shape. Open the resource to inspect it." };
-  if (JSON.stringify(parsed.data).length > 24_000) {
+  const maxCharacters = kind === "monthly_usage" ? MONTHLY_USAGE_RESULT_CHARACTERS : 24_000;
+  if (JSON.stringify(parsed.data).length > maxCharacters) {
     return { notice: "The result is too large to summarize safely. Use a smaller page or narrower filters." };
   }
   return parsed.data;

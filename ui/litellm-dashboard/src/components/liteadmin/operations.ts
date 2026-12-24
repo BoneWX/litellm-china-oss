@@ -16,6 +16,7 @@ import {
 import { generatedKey, projectToolResult, type ResultKind } from "./toolResults";
 import {
   buildUsageChart,
+  monthlyUsageChartSource,
   usageChartRequestSchema,
   usageChartSource,
   type UsageChart,
@@ -98,6 +99,15 @@ const dated = <Shape extends z.ZodRawShape>(shape: Shape) =>
     const days = (Date.parse(value.end_date) - Date.parse(value.start_date)) / 86_400_000;
     return days >= 0 && days <= 366;
   }, "Choose an ordered date range of at most 366 days.");
+const MAX_MONTHLY_USAGE_MONTHS = 36;
+const monthlyDated = <Shape extends z.ZodRawShape>(shape: Shape) =>
+  object({ start_date: z.iso.date(), end_date: z.iso.date(), ...shape }).refine((value: Record<string, unknown>) => {
+    if (typeof value.start_date !== "string" || typeof value.end_date !== "string") return false;
+    if (value.end_date < value.start_date) return false;
+    const [startYear, startMonth] = value.start_date.split("-").map(Number);
+    const [endYear, endMonth] = value.end_date.split("-").map(Number);
+    return (endYear - startYear) * 12 + endMonth - startMonth + 1 <= MAX_MONTHLY_USAGE_MONTHS;
+  }, `Choose an ordered date range of at most ${MAX_MONTHLY_USAGE_MONTHS} calendar months.`);
 
 const keysListFields = {
   page,
@@ -203,7 +213,7 @@ export function createLiteAdminOperations(context: OperationContext) {
   const chartDefinition = {
     name: "render_usage_chart",
     description:
-      "Show one chart with the answer using the source_id of a successful usage lookup in this turn. Choose daily_spend for spend over time, model_spend or provider_spend for cost comparisons, daily_requests or daily_tokens for trends, or token_breakdown for input/output/cache analysis. Values come directly from that lookup. Follow with a short explanation, not a duplicate table. A later chart replaces the earlier chart for this answer. Read-only.",
+      "Show one chart with the answer using the source_id of a successful usage lookup in this turn. Choose daily_spend for daily spend, monthly_spend for a monthly comparison, model_spend or provider_spend for cost comparisons, daily_requests or daily_tokens for trends, or token_breakdown for input/output/cache analysis. Values come directly from that lookup. Follow with a short explanation, not a duplicate table. A later chart replaces the earlier chart for this answer. Read-only.",
     parameters: usageChartRequestSchema,
     function: (rawArgs: unknown) => {
       active();
@@ -285,7 +295,11 @@ export function createLiteAdminOperations(context: OperationContext) {
           let reportScope: "Gateway usage" | "All teams" | "All tags" = "Gateway usage";
           if (name === "get_team_usage_data") reportScope = "All teams";
           if (name === "get_tag_usage_data") reportScope = "All tags";
-          const source = kind === "usage" ? usageChartSource(result, args, context.access, reportScope) : undefined;
+          const source = (() => {
+            if (kind === "usage") return usageChartSource(result, args, context.access, reportScope);
+            if (kind === "monthly_usage") return monthlyUsageChartSource(result, args, context.access);
+            return undefined;
+          })();
           const sourceId = source ? uuidv4() : undefined;
           if (source && sourceId) usageSources.set(sourceId, source);
           return {
@@ -315,6 +329,18 @@ export function createLiteAdminOperations(context: OperationContext) {
           });
         },
       ),
+      operation("read", "monthly_usage")(
+        "get_monthly_usage_comparison",
+        "Compare monthly spend, requests, tokens and leading model changes over up to 36 calendar months. Use this once for multi-month or start-to-date comparisons instead of repeating get_usage_data for each month",
+        monthlyDated({}),
+        (a) => {
+          if (!userId.trim()) throw new Error("A signed-in user is required to query usage.");
+          return apiClient.get<unknown>("/aria/usage/monthly-comparison", {
+            ...auth,
+            query: { ...a, user_id: userId },
+          });
+        },
+      ),
     ];
   }
 
@@ -325,6 +351,12 @@ export function createLiteAdminOperations(context: OperationContext) {
       "View dated global or user usage totals, daily trends, and top models, providers and keys with prompt, completion, cache-read and cache-creation token counts when available. Do not add cache counts to total_tokens",
       dated({ user_id: optionalText }),
       (a) => apiClient.get<unknown>("/user/daily/activity/aggregated", { ...auth, query: { ...a, api_key_limit: 20 } }),
+    ),
+    operation("read", "monthly_usage")(
+      "get_monthly_usage_comparison",
+      "Compare monthly spend, requests, tokens and leading model changes over up to 36 calendar months. Use this once for multi-month or start-to-date comparisons instead of repeating get_usage_data for each month",
+      monthlyDated({ user_id: optionalText }),
+      (a) => apiClient.get<unknown>("/aria/usage/monthly-comparison", { ...auth, query: a }),
     ),
     operation("read", "usage")(
       "get_team_usage_data",
