@@ -47,6 +47,53 @@ const userFields = {
 const pages = { page: 1, page_size: 20, search: null };
 const teamsArgs = { ...pages, organization_id: null };
 const dates = { start_date: "2031-05-01", end_date: "2031-05-02" };
+const monthlyComparison = (scope: "gateway" | "user" = "gateway", userId: string | null = null) => ({
+  scope,
+  user_id: userId,
+  period: { start_date: "2026-01-01", end_date: "2026-03-31", month_count: 3 },
+  months: [
+    {
+      month: "2026-01",
+      period_start: "2026-01-01",
+      period_end: "2026-01-31",
+      spend_usd: 15,
+      spend_change_usd: null,
+      spend_change_percent: null,
+      api_requests: 15,
+      request_change_percent: null,
+      total_tokens: 150,
+      token_change_percent: null,
+      prompt_tokens: 120,
+      completion_tokens: 30,
+      cache_read_input_tokens: 50,
+      top_models: [
+        {
+          model: "alpha",
+          spend_usd: 13,
+          spend_share_percent: 86.67,
+          spend_change_percent: null,
+          api_requests: 13,
+          request_change_percent: null,
+          total_tokens: 130,
+          token_change_percent: null,
+        },
+      ],
+    },
+  ],
+  top_models: [
+    {
+      model: "alpha",
+      spend_usd: 13,
+      spend_share_percent: 86.67,
+      api_requests: 13,
+      total_tokens: 130,
+      first_month: "2026-01",
+      last_month: "2026-01",
+      peak_spend_month: "2026-01",
+      latest_month_spend_change_percent: null,
+    },
+  ],
+});
 const call = (name: string, args: unknown, id = "call") => ({
   id,
   type: "function" as const,
@@ -220,6 +267,7 @@ describe("fixed management operations", () => {
     ["team_spend_report", "/team/spend/report", "GET", { ...dates, team_id: "team-1" }, false],
     ["key_spend_report", "/key/spend/report", "GET", { ...dates, api_key: keyHash }, false],
     ["get_usage_data", "/user/daily/activity/aggregated", "GET", { ...dates, user_id: null }, false],
+    ["get_monthly_usage_comparison", "/aria/usage/monthly-comparison", "GET", { ...dates, user_id: null }, false],
     ["get_team_usage_data", "/team/daily/activity/aggregated", "GET", { ...dates, team_ids: "team-1,team-2" }, false],
     ["get_tag_usage_data", "/tag/daily/activity/aggregated", "GET", { ...dates, tags: "production,feature-a" }, false],
     [
@@ -958,9 +1006,88 @@ describe("usage access", () => {
     expect(model.requests[0].tools?.map((tool) => (tool.type === "function" ? tool.function.name : null))).toEqual([
       "render_usage_chart",
       "get_usage_data",
+      "get_monthly_usage_comparison",
       "get_team_usage_data",
       "get_tag_usage_data",
     ]);
+  });
+
+  it("should fetch a server-aggregated monthly comparison in one tool call", async () => {
+    managementFetch.mockImplementation(async () => json(monthlyComparison()));
+    const input = options();
+    const args = { start_date: "2026-01-01", end_date: "2026-03-31", user_id: null };
+    const model = transport([
+      completion([call("get_monthly_usage_comparison", args)]),
+      (request) =>
+        completion([
+          call(
+            "render_usage_chart",
+            { source_id: chartSourceId(request), view: "monthly_spend" },
+            "call-monthly-chart",
+          ),
+        ]),
+      completion([], "Monthly comparison ready."),
+    ]);
+
+    await runLiteAdmin(input, model.client);
+
+    expect(managementFetch).toHaveBeenCalledTimes(1);
+    const url = new URL(String(managementFetch.mock.calls[0][0]));
+    expect(url.pathname).toBe("/root/aria/usage/monthly-comparison");
+    expect(url.searchParams.get("start_date")).toBe("2026-01-01");
+    expect(url.searchParams.get("end_date")).toBe("2026-03-31");
+    expect(url.searchParams.has("user_id")).toBe(false);
+    expect(model.requests[1].messages.at(-1)).toMatchObject({
+      role: "tool",
+      content: expect.stringContaining('"month_count":3'),
+    });
+    expect(model.requests[1].messages.at(-1)?.content).toContain('"model":"alpha"');
+    expect(input.onChart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Monthly spend",
+        data: [{ label: "2026-01", value: 15 }],
+      }),
+    );
+    expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Monthly comparison ready.");
+  });
+
+  it("should bind monthly comparison to the signed-in user's identity", async () => {
+    managementFetch.mockImplementation(async () => json(monthlyComparison("user", "signed-in-user")));
+    const input = {
+      ...options(),
+      access: { mode: "usage", scope: { type: "user", userId: "signed-in-user" } } as const,
+    };
+    const model = transport([
+      completion([call("get_monthly_usage_comparison", { start_date: "2026-01-01", end_date: "2026-03-31" })]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(input, model.client);
+
+    const url = new URL(String(managementFetch.mock.calls[0][0]));
+    expect(url.pathname).toBe("/root/aria/usage/monthly-comparison");
+    expect(url.searchParams.get("user_id")).toBe("signed-in-user");
+    expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Done");
+  });
+
+  it("should reject a monthly comparison wider than 36 calendar months before calling the gateway", async () => {
+    const input = options();
+    const model = transport([
+      completion([
+        call("get_monthly_usage_comparison", {
+          start_date: "2024-01-01",
+          end_date: "2027-01-01",
+          user_id: null,
+        }),
+      ]),
+      completion(),
+    ]);
+
+    await runLiteAdmin(input, model.client);
+
+    expect(managementFetch).not.toHaveBeenCalled();
+    expect(model.requests).toHaveLength(2);
+    expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Done");
   });
 
   it.each([
@@ -1000,6 +1127,7 @@ describe("usage access", () => {
 
   it.each([
     ["get_usage_data", { ...dates, user_id: "other-user" }],
+    ["get_monthly_usage_comparison", { start_date: "2026-01-01", end_date: "2026-03-31", user_id: "other-user" }],
     ["get_team_usage_data", { ...dates, team_ids: null }],
     ["get_tag_usage_data", { ...dates, tags: null }],
   ])("should reject usage outside the signed-in user's scope through %s", async (name, args) => {
@@ -1334,53 +1462,61 @@ describe("SDK conversation and action lifecycle", () => {
     expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Done");
   });
 
-  it.each(["teams_list", "key_create"])("stops after six model completions containing %s", async (name) => {
-    const input = options();
-    const args = name === "teams_list" ? teamsArgs : keyFields;
-    const model = transport(Array.from({ length: 6 }, () => completion([call(name, args)])));
-    await runLiteAdmin(input, model.client);
-    expect(model.requests).toHaveLength(6);
-    expect(managementFetch).toHaveBeenCalledTimes(6);
-    expect(input.onMessage).toHaveBeenCalledExactlyOnceWith(
-      "I reached the step limit. Any completed actions remain applied; check the relevant page before continuing.",
-    );
-  });
-
-  it("allows twelve actions and a final answer", async () => {
+  it("allows 32 sequential tool actions and a final answer", async () => {
+    const toolRounds = 32;
     const model = transport([
-      completion(Array.from({ length: 12 }, (_, index) => call("teams_list", teamsArgs, String(index)))),
+      ...Array.from({ length: toolRounds }, (_, index) =>
+        completion([call("teams_list", teamsArgs, `round-${index}`)]),
+      ),
       completion(),
     ]);
     const input = options();
     await runLiteAdmin(input, model.client);
-    expect(managementFetch).toHaveBeenCalledTimes(12);
+    expect(model.requests).toHaveLength(33);
+    expect(managementFetch).toHaveBeenCalledTimes(toolRounds);
     expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Done");
   });
 
-  it("blocks a thirteenth tool in one completion", async () => {
+  it("allows 32 tool actions in one completion and a final answer", async () => {
     const model = transport([
-      completion(Array.from({ length: 13 }, (_, index) => call("teams_list", teamsArgs, String(index)))),
+      completion(Array.from({ length: 32 }, (_, index) => call("teams_list", teamsArgs, String(index)))),
+      completion(),
+    ]);
+    const input = options();
+    await runLiteAdmin(input, model.client);
+    expect(managementFetch).toHaveBeenCalledTimes(32);
+    expect(input.onMessage).toHaveBeenCalledExactlyOnceWith("Done");
+  });
+
+  it("blocks the 33rd tool action", async () => {
+    const model = transport([
+      completion(Array.from({ length: 33 }, (_, index) => call("teams_list", teamsArgs, String(index)))),
     ]);
     await expect(runLiteAdmin(options(), model.client)).rejects.toThrow("action limit");
-    expect(managementFetch).toHaveBeenCalledTimes(12);
+    expect(managementFetch).toHaveBeenCalledTimes(32);
     expect(model.requests).toHaveLength(1);
   });
 
   it.each([200, 503])(
-    "counts prior results across rounds before reviewing a thirteenth action (HTTP %s)",
+    "counts prior results across rounds before reviewing an over-budget action (HTTP %s)",
     async (status) => {
       managementFetch.mockImplementation(async () => json({}, status));
       const input = options();
+      const rounds = 8;
       const model = transport([
-        ...Array.from({ length: 4 }, (_, round) =>
-          completion(Array.from({ length: 3 }, (_, index) => call("teams_list", teamsArgs, `${round}-${index}`))),
+        ...Array.from({ length: rounds }, (_, round) =>
+          completion(
+            Array.from({ length: Math.min(4, 32 - round * 4) }, (_, index) =>
+              call("teams_list", teamsArgs, `${round}-${index}`),
+            ),
+          ),
         ),
         completion([call("key_create", keyFields)]),
       ]);
       await expect(runLiteAdmin(input, model.client)).rejects.toThrow("action limit");
-      expect(managementFetch).toHaveBeenCalledTimes(12);
+      expect(managementFetch).toHaveBeenCalledTimes(32);
       expect(input.confirm).not.toHaveBeenCalled();
-      expect(model.requests).toHaveLength(5);
+      expect(model.requests).toHaveLength(rounds + 1);
     },
   );
 
@@ -1388,7 +1524,7 @@ describe("SDK conversation and action lifecycle", () => {
     const input = options();
     const model = transport([
       completion([
-        ...Array.from({ length: 12 }, (_, index) => call("unknown_tool", {}, String(index))),
+        ...Array.from({ length: 32 }, (_, index) => call("unknown_tool", {}, String(index))),
         call("key_create", keyFields, "valid"),
       ]),
     ]);

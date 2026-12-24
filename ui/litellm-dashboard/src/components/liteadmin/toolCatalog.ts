@@ -42,6 +42,14 @@ export const ARIA_TOOL_CATALOG: readonly AriaToolCatalogEntry[] = [
     availability: "user",
   },
   {
+    name: "get_monthly_usage_comparison",
+    group: "usage",
+    description: "Compare monthly spend, requests, tokens and leading model changes over up to 36 calendar months.",
+    origin: "custom",
+    mode: "read",
+    availability: "user",
+  },
+  {
     name: "get_team_usage_data",
     group: "usage",
     description: "View dated usage across teams, including model and provider breakdowns.",

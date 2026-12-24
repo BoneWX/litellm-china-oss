@@ -258,6 +258,145 @@ describe("model result privacy", () => {
     expect(projectToolResult("usage", raw, [])).toEqual(expected);
   });
 
+  it("projects monthly usage comparisons without leaking raw daily rows or extra backend fields", () => {
+    const raw = {
+      scope: "user",
+      user_id: "user-captured-token",
+      period: { start_date: "2026-01-01", end_date: "2026-03-31", month_count: 3 },
+      months: [
+        {
+          month: "2026-01",
+          period_start: "2026-01-01",
+          period_end: "2026-01-31",
+          spend_usd: 15,
+          spend_change_usd: null,
+          spend_change_percent: null,
+          api_requests: 15,
+          request_change_percent: null,
+          total_tokens: 150,
+          token_change_percent: null,
+          prompt_tokens: 120,
+          completion_tokens: 30,
+          cache_read_input_tokens: 50,
+          cache_creation_input_tokens: 25,
+          top_models: [
+            {
+              model: "alpha captured-token",
+              spend_usd: 13,
+              spend_share_percent: 86.67,
+              spend_change_percent: null,
+              api_requests: 13,
+              request_change_percent: null,
+              total_tokens: 130,
+              token_change_percent: null,
+            },
+          ],
+          raw_daily_rows: [{ prompt: "private prompt" }],
+        },
+      ],
+      top_models: [
+        {
+          model: "alpha captured-token",
+          spend_usd: 13,
+          spend_share_percent: 86.67,
+          api_requests: 13,
+          total_tokens: 130,
+          first_month: "2026-01",
+          last_month: "2026-01",
+          peak_spend_month: "2026-01",
+          latest_month_spend_change_percent: null,
+        },
+      ],
+      raw_prompts: ["private prompt"],
+    };
+
+    const projected = projectToolResult("monthly_usage", raw, ["captured-token"]);
+
+    expect(JSON.stringify(projected)).not.toContain("captured-token");
+    expect(JSON.stringify(projected)).not.toContain("private prompt");
+    expect(projected).toMatchObject({
+      scope: "user",
+      user_id: "user-[redacted]",
+      period: { month_count: 3 },
+      months: [
+        {
+          month: "2026-01",
+          spend_usd: 15,
+          cache_creation_input_tokens: 25,
+          top_models: [{ model: "alpha [redacted]" }],
+        },
+      ],
+      top_models: [{ model: "alpha [redacted]", peak_spend_month: "2026-01" }],
+    });
+  });
+
+  it("keeps a full 36-month comparison with long model names inside the tool result budget", () => {
+    const months = Array.from({ length: 36 }, (_, index) => {
+      const month = `${2024 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+      const totalTokens = 1_234_567_890 + index * 98_765;
+      return {
+        month,
+        period_start: `${month}-01`,
+        period_end: `${month}-28`,
+        spend_usd: 12_345.678901 + index * 321.456789,
+        spend_change_usd: index === 0 ? null : 321.456789,
+        spend_change_percent: index === 0 ? null : 12.34,
+        api_requests: 987_654 + index * 123,
+        request_change_percent: index === 0 ? null : 3.21,
+        total_tokens: totalTokens,
+        token_change_percent: index === 0 ? null : 8.76,
+        prompt_tokens: Math.round(totalTokens * 0.82),
+        completion_tokens: Math.round(totalTokens * 0.18),
+        cache_read_input_tokens: 456_789_012 + index * 345,
+        cache_creation_input_tokens: 123_456_789 + index * 234,
+        top_models: Array.from({ length: 3 }, (_, modelIndex) => ({
+          model: `model-${modelIndex}-${"x".repeat(240)}`,
+          spend_usd: 4_000.123456 + modelIndex * 100,
+          spend_share_percent: 33.33,
+          spend_change_percent: 5.43,
+          api_requests: 321_000 + modelIndex,
+          request_change_percent: 2.1,
+          total_tokens: 400_000_000 + modelIndex,
+          token_change_percent: 6.54,
+        })),
+      };
+    });
+    const topModels = Array.from({ length: 6 }, (_, index) => ({
+      model: `model-${index}-${"x".repeat(240)}`,
+      spend_usd: 123_456.789012 - index,
+      spend_share_percent: 16.67,
+      api_requests: 5_432_100 - index,
+      total_tokens: 6_000_000_000 - index,
+      first_month: "2024-01",
+      last_month: "2026-12",
+      peak_spend_month: "2026-12",
+      latest_month_spend_change_percent: 12.34,
+    }));
+
+    const projected = projectToolResult(
+      "monthly_usage",
+      {
+        scope: "gateway",
+        user_id: null,
+        period: { start_date: "2024-01-01", end_date: "2026-12-31", month_count: 36 },
+        months,
+        top_models: topModels,
+      },
+      [],
+    ) as {
+      notice?: string;
+      months?: Array<{ top_models: Array<{ model: string }> }>;
+      top_models?: Array<{ model: string }>;
+    };
+
+    expect(projected.notice).toBeUndefined();
+    expect(projected.months).toHaveLength(36);
+    expect(projected.months?.[0].top_models.map((model) => model.model.length)).toEqual([200, 200, 200]);
+    expect(projected.months?.[0].top_models[0].model).toMatch(/^model-0-/);
+    expect(projected.top_models).toHaveLength(6);
+    expect(JSON.stringify(projected).length).toBeLessThanOrEqual(64_000);
+  });
+
   it.each([0, 1, 2])(
     "should leave partially reported token counts unavailable when day %s omits them",
     (missingDay) => {

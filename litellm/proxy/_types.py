@@ -591,6 +591,7 @@ class LiteLLMRoutes(enum.Enum):
         "/v2/key/info",
         "/model_group/info",
         "/aria/models",
+        "/aria/usage/monthly-comparison",
         "/health",
         "/health/services",
         "/key/list",

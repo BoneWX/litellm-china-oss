@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildUsageChart,
   formatUsageChartValue,
+  monthlyUsageChartSource,
   usageChartRequestSchema,
   usageChartSource,
   type UsageChartSource,
@@ -52,10 +53,90 @@ describe("usage chart sources", () => {
   it("should accept only a source reference and a supported view in chart requests", () => {
     const request = { source_id: "recorded-lookup", view: "daily_spend" };
     expect(usageChartRequestSchema.safeParse(request).success).toBe(true);
+    expect(usageChartRequestSchema.safeParse({ ...request, view: "monthly_spend" }).success).toBe(true);
     expect(usageChartRequestSchema.safeParse({ ...request, data: [{ value: 999 }] }).success).toBe(false);
     expect(usageChartRequestSchema.safeParse({ ...request, source_id: "" }).success).toBe(false);
     expect(usageChartRequestSchema.safeParse({ ...request, view: "arbitrary_chart" }).success).toBe(false);
   });
+
+  it("should build monthly spend and overall model charts from a monthly comparison response", () => {
+    const monthly = {
+      months: [
+        {
+          month: "2026-01",
+          period_start: "2026-01-01",
+          spend_usd: 15,
+          api_requests: 15,
+          total_tokens: 150,
+          prompt_tokens: 120,
+          completion_tokens: 30,
+          cache_read_input_tokens: 50,
+          cache_creation_input_tokens: 10,
+        },
+        {
+          month: "2026-02",
+          period_start: "2026-02-01",
+          spend_usd: 24,
+          api_requests: 12,
+          total_tokens: 240,
+          prompt_tokens: 200,
+          completion_tokens: 40,
+          cache_read_input_tokens: 80,
+          cache_creation_input_tokens: 20,
+        },
+      ],
+      top_models: [{ model: "alpha", spend_usd: 25, api_requests: 19, total_tokens: 250 }],
+    };
+    const monthlySource = monthlyUsageChartSource(
+      monthly,
+      { start_date: "2026-01-01", end_date: "2026-02-28" },
+      { mode: "usage", scope: { type: "global" } },
+    );
+
+    expect(monthlySource?.scope).toBe("Gateway usage");
+    expect(buildUsageChart(monthlySource!, "monthly_spend")).toMatchObject({
+      title: "Monthly spend",
+      total: 39,
+      data: [
+        { label: "2026-01", value: 15 },
+        { label: "2026-02", value: 24 },
+      ],
+    });
+    expect(buildUsageChart(monthlySource!, "model_spend")?.data).toEqual([
+      { label: "alpha", value: 25 },
+      { label: "Other", value: 14 },
+    ]);
+    expect(buildUsageChart(monthlySource!, "token_breakdown")?.data).toEqual([
+      { label: "Prompt", value: 320 },
+      { label: "Completion", value: 70 },
+      { label: "Cache read", value: 130 },
+      { label: "Cache creation", value: 30 },
+    ]);
+  });
+
+  it.each(["daily_spend", "daily_requests", "daily_tokens", "provider_spend"] as const)(
+    "should not present monthly comparison data as a %s chart",
+    (view) => {
+      const monthlySource = monthlyUsageChartSource(
+        {
+          months: [
+            {
+              month: "2026-01",
+              period_start: "2026-01-01",
+              spend_usd: 15,
+              api_requests: 15,
+              total_tokens: 150,
+            },
+          ],
+          top_models: [{ model: "alpha", spend_usd: 15, api_requests: 15, total_tokens: 150 }],
+        },
+        { start_date: "2026-01-01", end_date: "2026-01-31" },
+        admin,
+      );
+
+      expect(buildUsageChart(monthlySource!, view)).toBeUndefined();
+    },
+  );
 });
 
 describe("usage chart values", () => {
@@ -184,7 +265,7 @@ describe("usage chart values", () => {
     expect(chart?.data).toEqual([{ label: "Known model", value: 5 }]);
   });
 
-  it.each(["daily_spend", "model_spend", "provider_spend", "token_breakdown"] as const)(
+  it.each(["daily_spend", "monthly_spend", "model_spend", "provider_spend", "token_breakdown"] as const)(
     "should omit %s when its source has no recorded rows",
     (view) => expect(buildUsageChart(source({ daily: [], top_models: [], top_providers: [] }), view)).toBeUndefined(),
   );
