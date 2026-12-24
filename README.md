@@ -265,6 +265,7 @@ general_settings:
 - DeepSeek 归并为 `deepseek-flash` 和 `deepseek-v4-pro` 两个官方模型。
 - DeepSeek 旧模型名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 仍可调用，并按 Flash 价格归并到 `deepseek-flash`。
 - 智谱按上传账单中的 `模型编码（推理专用）` 动态归并，不预设固定模型列表。
+- 智谱 `search-prime`、`web-reader` 等应用组件计入官方总额，并按模型费用占比分摊，不输出独立模型行。
 - 网关公开模型与实际 LiteLLM Model Name 从 Router 自动读取。只有唯一落到一个官方模型时才自动映射，出现歧义时停止导出。
 - 网关有费用时按原始 Spend 占比分摊；网关费用为 0 时按 Prompt + Completion Tokens 分摊；Token 也为 0 时按请求次数分摊。
 - 请求数、成功失败数、Token 数和每日汇总保持网关原值。

@@ -63,6 +63,8 @@ _ZHIPU_REQUIRED_COLUMNS: Final = frozenset(
     )
 )
 _ZHIPU_REQUEST_COUNT_COLUMN: Final = "请求次数 (仅API)"
+_ZHIPU_PRODUCT_TYPE_COLUMN: Final = "产品类型"
+_ZHIPU_COMPONENT_PRODUCT_TYPE: Final = "应用组件"
 _ZHIPU_SETTLED_STATUS_ALIASES: Final = frozenset(
     (
         "success",
@@ -416,12 +418,14 @@ def _zhipu_row(
         if request_column is not None
         else _ZERO
     )
+    product_type: Final = str(_cell(values, headers, _ZHIPU_PRODUCT_TYPE_COLUMN) or "").strip()
+    is_component: Final = product_type == _ZHIPU_COMPONENT_PRODUCT_TYPE
     return NormalizedBillRow(
         date=_zhipu_date(_cell(values, headers, "账期(自然日)"), row_number=row_number),
         provider="zhipu",
         account_alias=str(_cell(values, headers, "apiKey") or "").strip() or None,
-        model=model,
-        billing_type="settled",
+        model=None if is_component else model,
+        billing_type="application_component" if is_component else "settled",
         quantity=quantity,
         unit_price=None,
         cost=total,
@@ -494,12 +498,12 @@ def _model_targets(bill: NormalizedBill) -> Mapping[str, Decimal]:
         else _DEEPSEEK_OFFICIAL_MODELS
     )
     model_totals: Final = {model: sum((row.cost for row in bill.rows if row.model == model), _ZERO) for model in models}
-    if bill.provider == "zhipu":
-        return model_totals
     tool_cost: Final = sum((row.cost for row in bill.rows if row.model is None), _ZERO)
     total_model_cost: Final = sum(model_totals.values(), _ZERO)
     if tool_cost > 0 and total_model_cost == 0:
-        raise OfficialBillExportError("DeepSeek tool cost cannot be allocated without model cost")
+        if bill.provider == "deepseek":
+            raise OfficialBillExportError("DeepSeek tool cost cannot be allocated without model cost")
+        raise OfficialBillExportError("Zhipu application component cost cannot be allocated without model cost")
     return {
         model: cost + (tool_cost * cost / total_model_cost if total_model_cost else _ZERO)
         for model, cost in model_totals.items()

@@ -2,6 +2,7 @@ import csv
 import io
 from decimal import Decimal
 from types import MappingProxyType
+from typing import Final
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -74,7 +75,11 @@ def _deepseek_csv(rows: tuple[tuple[str, ...], ...]) -> bytes:
     return output.getvalue().encode()
 
 
-def _zhipu_xlsx(rows: tuple[tuple[str | int | float | None, ...], ...]) -> bytes:
+def _zhipu_xlsx(
+    rows: tuple[tuple[str | int | float | None, ...], ...],
+    *,
+    product_types: tuple[str | None, ...] | None = None,
+) -> bytes:
     workbook = Workbook()
     sheet = workbook.active
     assert sheet is not None
@@ -84,6 +89,7 @@ def _zhipu_xlsx(rows: tuple[tuple[str | int | float | None, ...], ...]) -> bytes
             "账期(自然日)",
             "apiKey",
             "模型编码（推理专用）",
+            "产品类型",
             "总消费金额（结算金额加总）",
             "应付金额",
             "已付款金额",
@@ -92,8 +98,9 @@ def _zhipu_xlsx(rows: tuple[tuple[str | int | float | None, ...], ...]) -> bytes
             "请求次数 (仅API)",
         )
     )
-    for row in rows:
-        sheet.append(row)
+    resolved_product_types: Final = product_types or tuple("模型推理" for _ in rows)
+    for row, product_type in zip(rows, resolved_product_types, strict=True):
+        sheet.append((*row[:3], product_type, *row[3:]))
     output = io.BytesIO()
     workbook.save(output)
     workbook.close()
@@ -229,6 +236,61 @@ def test_zhipu_bill_filters_billing_identity_and_aligns_each_model() -> None:
         ("team-b", "glm-a", Decimal("9.00")),
         ("team-b", "glm-b", Decimal("6.00")),
     )
+
+
+def test_zhipu_application_component_cost_is_allocated_across_bill_models() -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx(
+            (
+                ("2025-01-01", "mine", "glm-a", "30", "30", "30", "CNY", "SUCCESS", 2),
+                ("2025-01-01", "mine", "glm-b", "20", "20", "20", "CNY", "SUCCESS", 3),
+                ("2025-01-01", "mine", "search-prime", "5", "5", "5", "CNY", "SUCCESS", 1),
+                ("2025-01-01", "mine", "web-reader", "5", "5", "5", "CNY", "SUCCESS", 1),
+            ),
+            product_types=("模型推理", "模型推理", "应用组件", "应用组件"),
+        ),
+        billing_identity="mine",
+    )
+
+    assert bill.total_cost == Decimal(60)
+    assert tuple((row.model, row.billing_type) for row in bill.rows) == (
+        ("glm-a", "settled"),
+        ("glm-b", "settled"),
+        (None, "application_component"),
+        (None, "application_component"),
+    )
+
+    rows = align_export_rows(
+        (
+            _export_row(entity_id="team-a", model="glm-a", spend=10),
+            _export_row(entity_id="team-a", model="glm-b", spend=10),
+        ),
+        bill,
+        export_type=ExportType.DAILY_WITH_MODELS,
+    )
+
+    assert tuple((row.model, row.spend) for row in rows) == (
+        ("glm-a", Decimal("36.00")),
+        ("glm-b", Decimal("24.00")),
+    )
+    assert sum((row.spend for row in rows), Decimal(0)) == Decimal("60.00")
+
+
+def test_zhipu_application_component_cost_requires_model_cost() -> None:
+    bill = parse_zhipu_bill(
+        _zhipu_xlsx(
+            (("2025-01-01", "mine", "search-prime", "5", "5", "5", "CNY", "SUCCESS", 1),),
+            product_types=("应用组件",),
+        ),
+        billing_identity="mine",
+    )
+
+    with pytest.raises(OfficialBillExportError, match="application component cost cannot be allocated"):
+        align_export_rows(
+            (),
+            bill,
+            export_type=ExportType.DAILY_WITH_MODELS,
+        )
 
 
 def test_deepseek_v4_flash_gateway_model_maps_to_the_official_flash_model() -> None:
