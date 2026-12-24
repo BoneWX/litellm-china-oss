@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Final, Literal, Never, cast
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
+from litellm._logging import verbose_logger
 from litellm.exceptions import AuthenticationError, UnsupportedParamsError
 from litellm.litellm_core_utils.url_utils import ensure_api_route
 from litellm.llms.openai.responses.transformation import OpenAIResponsesAPIConfig
@@ -45,7 +46,6 @@ _SUPPORTED_PARAM_SET: Final = frozenset(_SUPPORTED_PARAMS)
 _ALWAYS_REJECTED_PARAMS: Final = frozenset(("previous_response_id", "conversation", "prompt"))
 _TRUE_ONLY_UNSUPPORTED_PARAMS: Final = frozenset(("store", "background"))
 _NOOP_UNSUPPORTED_PARAMS: Final = frozenset(("store", "background", "truncation"))
-_ALLOWED_TOOL_TYPES: Final = frozenset(("function", "custom", "tool_search", "web_search"))
 _GENERIC_STREAM_EVENTS: Final = frozenset(("response.reasoning_text.delta", "response.reasoning_text.done"))
 _TOOL_LIST: Final = TypeAdapter(list[Mapping[str, object]])
 
@@ -75,10 +75,35 @@ def _reject_unsupported_state(params: Mapping[str, object], model: str) -> None:
         )
 
 
-def _validate_tools(params: Mapping[str, object], model: str) -> None:
+def _tool_supported_for_model(tool: Mapping[str, object], model_name: str) -> bool:
+    tool_type = tool.get("type")
+    if tool_type == "function":
+        return True
+    if tool_type == "web_search":
+        return model_name == "deepseek-v4-pro"
+    if tool_type == "tool_search":
+        execution = tool.get("execution")
+        return model_name == "deepseek-flash" and execution in (None, "client")
+    if tool_type == "custom":
+        return tool.get("name") == "apply_patch"
+    return False
+
+
+def _tool_label(tool: Mapping[str, object]) -> str:
+    tool_type = tool.get("type")
+    if tool_type == "custom":
+        return f"custom:{tool.get('name')}"
+    return str(tool_type)
+
+
+def _tools_for_model(
+    params: Mapping[str, object],
+    model: str,
+    drop_params: bool,
+) -> list[Mapping[str, object]] | None:
     raw_tools: Final = params.get("tools")
     if raw_tools is None:
-        return
+        return None
     try:
         tools: Final = _TOOL_LIST.validate_python(raw_tools)
     except ValidationError as exc:
@@ -88,43 +113,50 @@ def _validate_tools(params: Mapping[str, object], model: str) -> None:
             model=model,
         ) from exc
     model_name: Final = model.strip().rsplit("/", 1)[-1]
-    for tool in tools:
-        tool_type = tool.get("type")
-        if tool_type not in _ALLOWED_TOOL_TYPES:
-            raise UnsupportedParamsError(
-                message=f"DeepSeek Responses does not support tool type: {tool_type!r}",
-                status_code=400,
-                model=model,
-            )
-        if tool_type == "web_search" and model_name != "deepseek-v4-pro":
-            raise UnsupportedParamsError(
-                message="DeepSeek web_search is supported only by deepseek-v4-pro",
-                status_code=400,
-                model=model,
-            )
-        if tool_type == "tool_search":
-            execution = tool.get("execution")
-            if model_name != "deepseek-flash" or (execution is not None and execution != "client"):
-                raise UnsupportedParamsError(
-                    message="DeepSeek tool_search requires deepseek-flash with client execution",
-                    status_code=400,
-                    model=model,
-                )
-        if tool_type == "custom" and tool.get("name") != "apply_patch":
-            raise UnsupportedParamsError(
-                message="DeepSeek custom tools support only apply_patch",
-                status_code=400,
-                model=model,
-            )
-
-
-def _validate_unsupported_tool_controls(params: Mapping[str, object], model: str) -> None:
-    if params.get("parallel_tool_calls") is False or params.get("max_tool_calls") is not None:
+    supported: Final = [tool for tool in tools if _tool_supported_for_model(tool, model_name)]
+    unsupported: Final = [tool for tool in tools if not _tool_supported_for_model(tool, model_name)]
+    if unsupported and not drop_params:
+        labels: Final = ", ".join(_tool_label(tool) for tool in unsupported)
         raise UnsupportedParamsError(
-            message="DeepSeek always enables parallel tool calls and ignores max_tool_calls",
+            message=f"DeepSeek Responses does not support tools for {model}: {labels}",
             status_code=400,
             model=model,
         )
+    if unsupported:
+        verbose_logger.warning(
+            "DeepSeek Responses: dropping unsupported tools for %s: %s",
+            model,
+            ", ".join(_tool_label(tool) for tool in unsupported),
+        )
+    return supported
+
+
+def _unsupported_tool_controls_to_drop(
+    params: Mapping[str, object],
+    model: str,
+    drop_params: bool,
+) -> frozenset[str]:
+    dropped: Final = frozenset(
+        key
+        for key, unsupported in (
+            ("parallel_tool_calls", params.get("parallel_tool_calls") is False),
+            ("max_tool_calls", params.get("max_tool_calls") is not None),
+        )
+        if unsupported
+    )
+    if dropped and not drop_params:
+        raise UnsupportedParamsError(
+            message=f"DeepSeek Responses cannot honor tool controls {', '.join(sorted(dropped))} for {model}",
+            status_code=400,
+            model=model,
+        )
+    if dropped:
+        verbose_logger.warning(
+            "DeepSeek Responses: dropping ignored tool controls for %s: %s",
+            model,
+            ", ".join(sorted(dropped)),
+        )
+    return dropped
 
 
 def _reject_or_drop_unsupported_params(
@@ -181,10 +213,15 @@ class DeepSeekResponsesAPIConfig(OpenAIResponsesAPIConfig):
     ) -> dict[str, object]:
         params: Final[Mapping[str, object]] = response_api_optional_params
         _reject_unsupported_state(params, model)
-        _validate_tools(params, model)
-        _validate_unsupported_tool_controls(params, model)
+        tools: Final = _tools_for_model(params, model, drop_params)
+        dropped_controls: Final = _unsupported_tool_controls_to_drop(params, model, drop_params)
         _reject_or_drop_unsupported_params(params, model, drop_params)
-        return {key: value for key, value in params.items() if key in _SUPPORTED_PARAM_SET and value is not None}
+        mapped: Final = {
+            key: value
+            for key, value in params.items()
+            if key in _SUPPORTED_PARAM_SET and value is not None and key not in dropped_controls
+        }
+        return mapped if tools is None else {**mapped, "tools": tools}
 
     def validate_environment(
         self,

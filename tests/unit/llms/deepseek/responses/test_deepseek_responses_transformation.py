@@ -196,14 +196,22 @@ def test_benign_unsupported_fields_are_dropped_without_losing_supported_semantic
         ("deepseek-flash", {"type": "custom", "name": "not_apply_patch"}),
     ),
 )
-def test_model_specific_or_unknown_tools_are_rejected_instead_of_silently_ignored(
-    model: str, tool: dict[str, object]
-) -> None:
+def test_model_specific_unsupported_tools_are_dropped_under_drop_params(model: str, tool: dict[str, object]) -> None:
+    mapped = DeepSeekResponsesAPIConfig().map_openai_params(
+        _params({"tools": [tool]}),
+        model=model,
+        drop_params=True,
+    )
+
+    assert mapped["tools"] == []
+
+
+def test_model_specific_unsupported_tools_are_rejected_without_drop_params() -> None:
     with pytest.raises(UnsupportedParamsError):
         DeepSeekResponsesAPIConfig().map_openai_params(
-            _params({"tools": [tool]}),
-            model=model,
-            drop_params=True,
+            _params({"tools": [{"type": "custom", "name": "not_apply_patch"}]}),
+            model="deepseek-flash",
+            drop_params=False,
         )
 
 
@@ -218,13 +226,14 @@ def test_model_specific_or_unknown_tools_are_rejected_instead_of_silently_ignore
         {"name": "missing_type"},
     ),
 )
-def test_unsupported_tool_types_are_rejected_instead_of_returning_a_false_success(tool: dict[str, object]) -> None:
-    with pytest.raises(UnsupportedParamsError):
-        DeepSeekResponsesAPIConfig().map_openai_params(
-            _params({"tools": [tool]}),
-            model="deepseek-flash",
-            drop_params=True,
-        )
+def test_unsupported_tool_types_are_dropped_under_drop_params(tool: dict[str, object]) -> None:
+    mapped = DeepSeekResponsesAPIConfig().map_openai_params(
+        _params({"tools": [tool]}),
+        model="deepseek-flash",
+        drop_params=True,
+    )
+
+    assert mapped["tools"] == []
 
 
 @pytest.mark.parametrize(
@@ -234,14 +243,24 @@ def test_unsupported_tool_types_are_rejected_instead_of_returning_a_false_succes
         {"max_tool_calls": 3},
     ),
 )
-def test_ignored_tool_controls_are_rejected_when_the_client_requests_a_different_limit(
+def test_ignored_tool_controls_are_dropped_under_drop_params(
     params: dict[str, object],
 ) -> None:
+    mapped = DeepSeekResponsesAPIConfig().map_openai_params(
+        _params(params),
+        model="deepseek-flash",
+        drop_params=True,
+    )
+
+    assert mapped == {}
+
+
+def test_ignored_tool_controls_are_rejected_without_drop_params() -> None:
     with pytest.raises(UnsupportedParamsError):
         DeepSeekResponsesAPIConfig().map_openai_params(
-            _params(params),
+            _params({"parallel_tool_calls": False}),
             model="deepseek-flash",
-            drop_params=True,
+            drop_params=False,
         )
 
 
@@ -262,6 +281,19 @@ def test_deepseek_supported_tools_remain_forwarded(model: str, tool: dict[str, o
     )
 
     assert mapped["tools"] == [tool]
+
+
+def test_unsupported_custom_tools_are_filtered_without_dropping_supported_tools() -> None:
+    function_tool: Final[dict[str, object]] = {"type": "function", "name": "read_file"}
+    custom_tool: Final[dict[str, object]] = {"type": "custom", "name": "browser"}
+
+    mapped = DeepSeekResponsesAPIConfig().map_openai_params(
+        _params({"tools": [function_tool, custom_tool, {"type": "custom", "name": "apply_patch"}]}),
+        model="deepseek-flash",
+        drop_params=True,
+    )
+
+    assert mapped["tools"] == [function_tool, {"type": "custom", "name": "apply_patch"}]
 
 
 def test_benign_unsupported_fields_fail_when_drop_params_is_disabled() -> None:
