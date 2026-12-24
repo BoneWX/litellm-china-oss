@@ -663,6 +663,67 @@ def test_response_cost_calculator_uses_router_model_id_from_litellm_metadata():
         litellm.model_cost.pop(custom_model_id, None)
 
 
+def test_response_cost_calculator_prices_a_forwarded_credential_clone_from_its_source_deployment():
+    from litellm.litellm_core_utils.litellm_logging import Logging as LiteLLMLoggingObj
+    from litellm.types.llms.openai import ResponsesAPIResponse
+
+    source_model_id = "gpt-5-configured-deployment"
+    clone_model_id = "gpt-5-request-scoped-clone"
+    configured_input_cost = 125.0
+    configured_output_cost = 10.0
+    litellm.register_model(
+        model_cost={
+            source_model_id: {
+                "input_cost_per_token": configured_input_cost,
+                "output_cost_per_token": configured_output_cost,
+                "max_tokens": 128000,
+                "max_input_tokens": 128000,
+                "max_output_tokens": 16384,
+                "litellm_provider": "openai",
+            }
+        }
+    )
+    try:
+        logging_obj = LiteLLMLoggingObj(
+            model="gpt-5",
+            messages=[{"role": "user", "content": "Hi"}],
+            stream=True,
+            call_type="aresponses",
+            start_time=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+            litellm_call_id="forwarded-credential-cost",
+            function_id="test-fn",
+        )
+        logging_obj.update_environment_variables(
+            model="gpt-5",
+            user="",
+            optional_params={},
+            litellm_params={
+                "api_base": "",
+                "input_cost_per_token": configured_input_cost,
+                "output_cost_per_token": configured_output_cost,
+                "litellm_metadata": {
+                    "model_info": {
+                        "id": clone_model_id,
+                        "original_model_id": source_model_id,
+                    },
+                },
+            },
+        )
+        response_obj = ResponsesAPIResponse(
+            id="resp_forwarded_credential",
+            created_at=1234567890,
+            model="gpt-5",
+            output=[],
+            usage={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
+        )
+
+        cost = logging_obj.response_cost_calculator(result=response_obj)
+
+        assert cost == pytest.approx(10 * configured_input_cost + 5 * configured_output_cost)
+    finally:
+        litellm.model_cost.pop(source_model_id, None)
+
+
 def test_logging_success_path_reads_custom_pydantic_hidden_params() -> None:
     class CustomLLMResponse(BaseModel):
         _hidden_params = {"response_cost": 0.25, "custom_field": "preserved"}
@@ -1266,6 +1327,57 @@ class TestGetRouterModelId:
         """Should return None when no model_info is present."""
         logging_obj.litellm_params = {"api_base": ""}
         assert logging_obj.get_router_model_id() is None
+
+    def test_falls_back_to_original_model_id_when_clone_is_unregistered(self, logging_obj):
+        litellm.model_cost["configured-deploy-1"] = {
+            "input_cost_per_token": 1e-06,
+            "output_cost_per_token": 2e-06,
+            "litellm_provider": "anthropic",
+            "mode": "chat",
+        }
+        logging_obj.litellm_params = {
+            "litellm_metadata": {
+                "model_info": {
+                    "id": "request-scoped-clone-1",
+                    "original_model_id": "configured-deploy-1",
+                },
+            },
+        }
+        try:
+            assert logging_obj.get_router_model_id() == "configured-deploy-1"
+        finally:
+            litellm.model_cost.pop("configured-deploy-1", None)
+
+    def test_prefers_a_registered_clone_id_over_the_original(self, logging_obj):
+        litellm.model_cost["registered-clone-1"] = {
+            "input_cost_per_token": 0.0,
+            "output_cost_per_token": 0.0,
+            "litellm_provider": "anthropic",
+            "mode": "chat",
+        }
+        logging_obj.litellm_params = {
+            "litellm_metadata": {
+                "model_info": {
+                    "id": "registered-clone-1",
+                    "original_model_id": "configured-deploy-1",
+                },
+            },
+        }
+        try:
+            assert logging_obj.get_router_model_id() == "registered-clone-1"
+        finally:
+            litellm.model_cost.pop("registered-clone-1", None)
+
+    def test_returns_clone_id_when_neither_id_is_registered(self, logging_obj):
+        logging_obj.litellm_params = {
+            "litellm_metadata": {
+                "model_info": {
+                    "id": "unknown-clone-1",
+                    "original_model_id": "unknown-configured-1",
+                },
+            },
+        }
+        assert logging_obj.get_router_model_id() == "unknown-clone-1"
 
     def test_returns_none_when_no_litellm_params(self):
         """Should return None when litellm_params is not set."""
