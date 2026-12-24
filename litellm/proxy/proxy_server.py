@@ -16158,6 +16158,7 @@ async def _count_request_tokens(
             _deployment_api_base(deployment_view, routed_request),
             routed_request,
             _count_drop_policy(routed_deployment, routed_request),
+            deployment_model_info=None if routed_deployment is None else routed_deployment.get("model_info"),
         )
     )
     if isinstance(chat_count, ChatCountBridgeError):

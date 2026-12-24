@@ -61,6 +61,31 @@ async def test_claude_count_request_leaves_out_every_cache_control_mark(drop_par
         assert kept in counted
 
 
+@pytest.mark.asyncio
+async def test_deepseek_count_follows_the_deployment_responses_opt_in() -> None:
+    policy: Final = DropPolicy(drop_params=True, additional_drop_params=frozenset())
+    request: Final[dict[str, JsonValue]] = {"model": "deepseek-flash", "input": "Hello"}
+
+    bridged: Final = await chat_count_request(
+        model="deepseek-flash",
+        custom_llm_provider="deepseek",
+        api_base=None,
+        responses_request=request,
+        policy=policy,
+    )
+    native: Final = await chat_count_request(
+        model="deepseek-flash",
+        custom_llm_provider="deepseek",
+        api_base=None,
+        responses_request=request,
+        policy=policy,
+        deployment_model_info={"supported_endpoints": ["/v1/responses"]},
+    )
+
+    assert isinstance(bridged, ChatCountRequest)
+    assert native is None
+
+
 _WEATHER_TOOL: Final[dict[str, JsonValue]] = {
     "type": "function",
     "name": "get_weather",
@@ -88,7 +113,12 @@ async def test_claude_count_request_counts_additional_tools_input_items_as_tools
     hoisted: Final = await _claude_count(
         {
             "input": [
-                {"type": "additional_tools", "role": "developer", "content": "Reply PINEAPPLE.", "tools": [_WEATHER_TOOL]},
+                {
+                    "type": "additional_tools",
+                    "role": "developer",
+                    "content": "Reply PINEAPPLE.",
+                    "tools": [_WEATHER_TOOL],
+                },
                 _QUESTION,
             ]
         },
@@ -138,7 +168,13 @@ async def test_claude_count_request_rejects_a_malformed_tool_flag_without_drop_p
 @pytest.mark.asyncio
 async def test_claude_count_request_leaves_a_non_string_role_for_the_count_endpoint_to_judge() -> None:
     counted: Final = await _claude_count(
-        {"input": [{"type": "additional_tools", "tools": [_WEATHER_TOOL]}, _QUESTION, {"role": ["user"], "content": "?"}]},
+        {
+            "input": [
+                {"type": "additional_tools", "tools": [_WEATHER_TOOL]},
+                _QUESTION,
+                {"role": ["user"], "content": "?"},
+            ]
+        },
         DropPolicy(drop_params=False, additional_drop_params=frozenset()),
     )
 

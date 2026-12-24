@@ -12,16 +12,19 @@ import pytest
 import respx
 
 import litellm
+from litellm.exceptions import UnsupportedParamsError
 from litellm.litellm_core_utils.litellm_logging import Logging as LiteLLMLoggingObj
+from litellm.llms.deepseek.responses.transformation import DeepSeekResponsesAPIConfig
 from litellm.llms.openai.responses.transformation import OpenAIResponsesAPIConfig
 from litellm.llms.openai_like.responses.transformation import OpenAILikeResponsesConfig
-from litellm.responses.main import _resolve_responses_api_provider_config
+from litellm.responses.main import _resolve_responses_api_provider_config, provider_stores_the_conversation
 from litellm.types.llms.openai import ResponsesAPIResponse
 from litellm.types.utils import ModelResponse
 
 API_BASE = "https://backend.example/v1"
 RESPONSES_URL = f"{API_BASE}/responses"
 CHAT_URL = f"{API_BASE}/chat/completions"
+DEEPSEEK_RESPONSES_URL = "https://api.deepseek.com/responses"
 OPT_IN = {"supported_endpoints": ["/v1/chat/completions", "/v1/responses"]}
 
 RESPONSES_BODY = {
@@ -123,6 +126,162 @@ def test_resolver_keeps_native_provider_config():
     """`openai/` already routes /v1/responses natively; the opt-in must not swap its config."""
     config = _resolve_responses_api_provider_config("gpt-4.1", "openai", OPT_IN, None)
     assert type(config) is OpenAIResponsesAPIConfig
+
+
+@pytest.mark.parametrize("model", ("deepseek-flash", "deepseek-v4-pro"))
+def test_resolver_requires_explicit_opt_in_for_deepseek_native_responses(model: str):
+    assert _resolve_responses_api_provider_config(model, "deepseek", None, None) is None
+    config = _resolve_responses_api_provider_config(model, "deepseek", OPT_IN, None)
+    assert type(config) is DeepSeekResponsesAPIConfig
+
+
+@pytest.mark.parametrize("model", ("deepseek-chat", "deepseek-reasoner", "deepseek-v4-flash-vision-exp"))
+def test_resolver_keeps_legacy_deepseek_models_on_existing_route(model: str):
+    config = _resolve_responses_api_provider_config(model, "deepseek", OPT_IN, None)
+    assert config is None
+
+
+def test_deepseek_native_route_reports_that_it_does_not_store_conversations():
+    assert provider_stores_the_conversation("deepseek/deepseek-flash", "deepseek", {"model_info": OPT_IN}) is False
+    assert (
+        provider_stores_the_conversation(
+            "deepseek/deepseek-flash",
+            "deepseek",
+            {"model_info": OPT_IN, "use_chat_completions_api": True},
+        )
+        is False
+    )
+    assert provider_stores_the_conversation("gpt-4.1", "openai", {}) is True
+
+
+@respx.mock
+async def test_deepseek_native_responses_preserves_phase(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek")
+    native_body = {
+        **RESPONSES_BODY,
+        "model": "deepseek-flash",
+        "output": [
+            {
+                "type": "message",
+                "id": "msg_deepseek",
+                "status": "completed",
+                "role": "assistant",
+                "phase": "final_answer",
+                "content": [{"type": "output_text", "text": "native", "annotations": []}],
+            }
+        ],
+    }
+    native_route = respx.post(DEEPSEEK_RESPONSES_URL).mock(return_value=httpx.Response(200, json=native_body))
+    chat_route = respx.post("https://api.deepseek.com/beta/chat/completions").mock(
+        return_value=httpx.Response(200, json=CHAT_BODY)
+    )
+
+    result = await litellm.aresponses(
+        model="deepseek/deepseek-flash",
+        input="hi",
+        model_info=OPT_IN,
+    )
+
+    assert native_route.call_count == 1
+    assert chat_route.call_count == 0
+    assert result.output[0].phase == "final_answer"
+
+
+@respx.mock
+async def test_deepseek_native_stream_forwards_reasoning_and_phase_events(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek")
+    monkeypatch.setitem(
+        litellm.model_cost,
+        "deepseek/deepseek-flash",
+        {"litellm_provider": "deepseek", "supports_native_streaming": True},
+    )
+    terminal_body = {
+        **RESPONSES_BODY,
+        "model": "deepseek-flash",
+        "output": [
+            {
+                "type": "message",
+                "id": "msg_deepseek",
+                "status": "completed",
+                "role": "assistant",
+                "phase": "final_answer",
+                "content": [{"type": "output_text", "text": "native", "annotations": []}],
+            }
+        ],
+    }
+    events = [
+        {"type": "response.created", "response": terminal_body, "sequence_number": 0},
+        {
+            "type": "response.reasoning_text.delta",
+            "item_id": "rs_deepseek",
+            "output_index": 0,
+            "content_index": 0,
+            "delta": "working",
+            "sequence_number": 1,
+        },
+        {
+            "type": "response.output_item.done",
+            "item": terminal_body["output"][0],
+            "output_index": 0,
+            "sequence_number": 2,
+        },
+        {"type": "response.completed", "response": terminal_body, "sequence_number": 3},
+    ]
+    stream_body = "".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events)
+    native_route = respx.post(DEEPSEEK_RESPONSES_URL).mock(
+        return_value=httpx.Response(200, text=stream_body, headers={"content-type": "text/event-stream"})
+    )
+
+    stream = await litellm.aresponses(
+        model="deepseek/deepseek-flash",
+        input="hi",
+        stream=True,
+        model_info=OPT_IN,
+    )
+    received = [event async for event in stream]
+
+    assert native_route.call_count == 1
+    assert [event.type for event in received] == [
+        "response.created",
+        "response.reasoning_text.delta",
+        "response.output_item.done",
+        "response.completed",
+    ]
+    assert received[2].item.phase == "final_answer"
+
+
+@respx.mock
+async def test_deepseek_without_opt_in_still_uses_the_chat_bridge(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek")
+    native_route = respx.post(DEEPSEEK_RESPONSES_URL).mock(return_value=httpx.Response(200, json=RESPONSES_BODY))
+    chat_route = respx.post("https://api.deepseek.com/beta/chat/completions").mock(
+        return_value=httpx.Response(200, json=CHAT_BODY)
+    )
+
+    result = await litellm.aresponses(
+        model="deepseek/deepseek-flash",
+        input="hi",
+    )
+
+    assert native_route.call_count == 0
+    assert chat_route.call_count == 1
+    assert result.output[0].content[0].text == "bridged"
+
+
+@respx.mock
+async def test_deepseek_native_rejects_previous_response_id(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek")
+    native_route = respx.post(DEEPSEEK_RESPONSES_URL).mock(return_value=httpx.Response(200, json=RESPONSES_BODY))
+
+    with pytest.raises(UnsupportedParamsError, match="stateless"):
+        await litellm.aresponses(
+            model="deepseek/deepseek-flash",
+            input="hi",
+            previous_response_id="resp_previous",
+            model_info=OPT_IN,
+        )
+
+    assert native_route.call_count == 0
 
 
 @respx.mock

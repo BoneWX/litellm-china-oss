@@ -14,6 +14,7 @@
 
 | 日期 | 模块 | 更新内容 |
 | --- | --- | --- |
+| 2026-12-23 | DeepSeek Responses | 增加按部署开启的原生 Responses API 透传，保留消息 phase 与 DeepSeek 原生事件，未开启的部署继续使用 Chat Completions 桥接 |
 | 2026-12-17 | 成本优化 | 完成成本优化页面及共享节省图表、日期选择器的简体中文覆盖，技术名称保持原文，英文继续作为默认和回退语言 |
 | 2026-12-15 | 代码审计 | 为风险发现保留精确的消息内容块、字符偏移、行列号、命中次数和脱敏片段，便于复核与定位原始请求 |
 | 2026-12-15 | 策略关联 | 移除策略关联页的企业版功能提示及相关中英文文案，策略关联继续作为开源能力开放 |
@@ -282,6 +283,30 @@ general_settings:
 `zhipu_model_aliases` 仅用于自动映射无法唯一判断的覆盖场景，不再需要维护完整的网关别名列表。
 
 完整格式、费用口径和接口说明见 [官方账单对齐用量导出方案](docs/official-bill-aligned-usage-export.md)。
+
+### DeepSeek 原生 Responses API
+
+DeepSeek 为 `deepseek-flash` 和 `deepseek-v4-pro` 提供原生 `/responses` 接口。LiteLLM 默认继续把 DeepSeek 的 `/v1/responses` 请求桥接到 Chat Completions，只有部署在 `model_info.supported_endpoints` 中明确声明 `/v1/responses` 时才使用原生透传。
+
+```yaml
+model_list:
+  - model_name: deepseek-native
+    litellm_params:
+      model: deepseek/deepseek-flash
+      api_key: os.environ/DEEPSEEK_API_KEY
+    model_info:
+      supported_endpoints:
+        - /v1/chat/completions
+        - /v1/responses
+```
+
+原生路线保留 DeepSeek 返回的 `phase`、`reasoning_text` 事件和未知扩展字段，并关闭 LiteLLM 误判为支持的原生 file search 与 WebSocket。`deepseek-chat`、`deepseek-reasoner` 等旧模型不会进入该路线。
+
+工具按 DeepSeek 的模型能力校验。`function` 两者都支持，`custom` 仅支持 `apply_patch`，客户端执行的 `tool_search` 仅支持 `deepseek-flash`，`web_search` 仅支持 `deepseek-v4-pro`。DeepSeek 会忽略 `parallel_tool_calls` 和 `max_tool_calls`，客户端不能依赖这两个参数改变上游行为。
+
+DeepSeek 原生 Responses API 是无状态接口，不支持 `previous_response_id`、`conversation`、`store=true` 和 `background=true`。原生路线收到这些请求时会返回 `400`，避免 LiteLLM 静默删除参数后丢失上下文或异步任务语义。客户端需要每轮发送完整历史，或显式使用 `use_chat_completions_api=true` 继续走 LiteLLM 保存和重放的桥接路线。
+
+原生透传只解决 Responses 协议语义保留问题，不会改变模型是否遵守 Codex 的 `commentary` 输出约定。
 
 ### 中国节假日感知的分时计费
 

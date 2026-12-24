@@ -747,10 +747,14 @@ def _resolve_responses_api_provider_config(
     model: str, custom_llm_provider: str, model_info: object, api_base: str | None
 ) -> BaseResponsesAPIConfig | None:
     provider_config: Final = ProviderConfigManager.get_provider_responses_api_config(
-        model=model, provider=custom_llm_provider, api_base=api_base
+        model=model, provider=custom_llm_provider, api_base=api_base, model_info=model_info
     )
-    if provider_config is not None or not _deployment_passes_through_responses(model_info):
+    if provider_config is not None:
+        if provider_config.requires_deployment_opt_in() and not _deployment_passes_through_responses(model_info):
+            return None
         return provider_config
+    if custom_llm_provider == "deepseek" or not _deployment_passes_through_responses(model_info):
+        return None
     return OpenAILikeResponsesConfig()
 
 
@@ -808,16 +812,21 @@ def provider_stores_the_conversation(model: str, custom_llm_provider: str | None
     """
     api_base: Final = _api_base_kwarg(kwargs)
     litellm_params: Final = GenericLiteLLMParams(**kwargs)
-    return not _will_bridge_to_chat_completions(
-        model,
+    resolved_provider: Final = (
         custom_llm_provider
         or declared_authenticating_provider(model)
-        or litellm.get_llm_provider(model=model, api_base=api_base, litellm_params=litellm_params)[1],
-        bool(kwargs.get("use_chat_completions_api")),
+        or litellm.get_llm_provider(model=model, api_base=api_base, litellm_params=litellm_params)[1]
+    )
+    normalized_model: Final = _normalize_openai_chat_completions_responses_model(model)
+    provider_config: Final = _resolve_responses_api_provider_config(
+        _dispatched_model_name(normalized_model[0], resolved_provider, api_base, litellm_params),
+        resolved_provider,
         kwargs.get("model_info"),
         api_base,
-        litellm_params,
     )
+    if provider_config is None or bool(kwargs.get("use_chat_completions_api")) or normalized_model[1]:
+        return False
+    return provider_config.stores_conversation()
 
 
 def _is_a_client_input_item(
@@ -1684,6 +1693,23 @@ def responses(
         else:
             responses_api_provider_config = _resolve_responses_api_provider_config(
                 model, custom_llm_provider, deployment_model_info, litellm_params.api_base
+            )
+
+        if (
+            previous_response_id is not None
+            and responses_api_provider_config is not None
+            and not use_chat_completions_api
+            and not responses_api_provider_config.stores_conversation()
+        ):
+            raise UnsupportedParamsError(
+                message=(
+                    f"{custom_llm_provider} native Responses API is stateless and does not support "
+                    "previous_response_id. Resend the full conversation in input, or set "
+                    "use_chat_completions_api=True to use LiteLLM's stored replay."
+                ),
+                status_code=400,
+                model=model,
+                llm_provider=custom_llm_provider,
             )
 
         if (
