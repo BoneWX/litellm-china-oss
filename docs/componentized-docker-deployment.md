@@ -69,8 +69,10 @@ Windows 本地源码
 在 Windows 仓库根目录执行：
 
 ```powershell
-pwsh ./scripts/release.ps1 -Upload
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -Upload
 ```
+
+Windows 自带的 PowerShell 5.1 使用 `powershell.exe`。命令中的 `pwsh` 只适用于另行安装的 PowerShell 7。
 
 脚本自动读取 `pyproject.toml` 中的版本，生成类似 `v1.109.0-20261228143000-0fb3e4bb` 的固定版本。也可以显式传入 `-Version`。
 
@@ -196,7 +198,7 @@ litellm-offline_prometheus_data
 首次安装时，Windows 执行：
 
 ```powershell
-pwsh ./scripts/release.ps1 -Version v1.109.0-20261228-initial -Upload
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -Version v1.109.0-20261228-initial -Upload
 ```
 
 在服务器执行对应发布包中的部署脚本：

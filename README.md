@@ -547,7 +547,7 @@ litellm:v1.109.0-china-20261117-5a410421
 单机生产环境使用本地发布脚本，不依赖 GitHub Actions 或 Jenkins：
 
 ```powershell
-pwsh ./scripts/release.ps1 -Upload
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -Upload
 ```
 
 脚本在 Windows 上构建 runtime、UI 和 migrations，生成镜像归档、SHA256、版本清单及部署包，再通过办公网络传到 `litellm-ai`。服务器上使用发布包内的 `deploy-production.sh` 完成备份、迁移、切换和健康检查。具体步骤见[单机 LiteLLM 分体部署](docs/componentized-docker-deployment.md)。
