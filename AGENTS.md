@@ -162,6 +162,10 @@ Before requesting maintainer review, verify the current PR tip passes required C
 - 单机生产目标拓扑和命令见 `docker/production/docker-compose.yml`、`docker/production/compose.env.example` 与 `docs/componentized-docker-deployment.md`。nginx 示例为 `docker/production/nginx/componentized.conf.example`，指标抓取示例为 `docker/production/prometheus.yml.example`
 - 只有 nginx 可以公开 80 和 443。PostgreSQL、OCR、runtime 和 UI 不发布宿主机端口，Prometheus 只绑定回环地址。metrics 使用与 runtime 相同的镜像和独立的内部容器，不新建应用镜像
 - PostgreSQL 和 Prometheus 必须继续引用外部卷 `litellm_postgres_data` 和 `litellm-offline_prometheus_data`。禁止使用 `docker compose down -v` 验证部署
+- GitHub 在这个项目中只用于同步源码，不承担生产镜像构建、生产验证或生产部署。不要为了生产发布新增 GitHub Actions、Jenkins、自托管 Runner 或外部 Registry 依赖
+- 正式镜像在个人 Windows 开发机通过 `scripts/release.ps1` 构建。该脚本拒绝脏工作区正式发布，生成三个同版本镜像、镜像归档、SHA256、`release.json` 和配套部署文件。`-AllowDirty` 只用于本地测试构建，不能与 `-Upload` 同时使用
+- 生产升级通过办公网络传到 `litellm-ai` 后执行发布包内的 `deploy-production.sh <version>`。脚本负责归档校验、镜像导入、PostgreSQL 备份、兼容迁移、版本切换、健康检查和失败时恢复上一版本。回退使用 `deploy-production.sh <version> --rollback`
+- 当前生效的镜像标签单独保存在 `/opt/litellm/litellm-offline/production/release.env`，不要写回 `compose.env`。发布失败时保留旧 `release.env`，避免服务器重启后误用未验证版本
 - 修改生产路由时同步更新 Nginx 路由边界。修改配置或迁移启动方式时同步更新 Compose、部署文档和镜像级测试。组件镜像至少通过 `docker compose ... config --no-env-resolution --no-interpolate -q` 以及对应镜像测试后才能发布
 
 ## Documentation updates

@@ -14,7 +14,7 @@ nginx、OCR adapter、PostgreSQL、Prometheus 继续作为基础设施容器。P
 
 metrics 共享目录由同镜像的一次性初始化容器设置权限。该容器只执行目录所有者调整，完成后退出。
 
-生产 Compose 位于 [`docker/production/docker-compose.yml`](../docker/production/docker-compose.yml)，变量模板位于 [`docker/production/compose.env.example`](../docker/production/compose.env.example)。
+生产 Compose 位于 [`docker/production/docker-compose.yml`](../docker/production/docker-compose.yml)，固定部署变量模板位于 [`docker/production/compose.env.example`](../docker/production/compose.env.example)，当前生效镜像标签单独保存在 [`release.env.example`](../docker/production/release.env.example)。
 
 ## 拓扑
 
@@ -50,50 +50,63 @@ UI 只需要 nginx 和静态文件。把它放进 runtime 镜像会让每次前�
 
 runtime 保留完整 LiteLLM 能力，包括模型请求、管理 API、SAML、Admin MCP、Bedrock realtime 和当前后台任务。它与现有单体功能保持一致，不改变线上请求路径。
 
+## 发布方式
+
+GitHub 只用于同步源码，不承担生产镜像构建、生产验证或生产部署。该项目不使用 GitHub Actions、Jenkins、自托管 Runner 或外部 Registry 作为生产发布链路。
+
+正式镜像在个人 Windows 主机上构建，然后通过办公网络传到 `litellm-ai`：
+
+```text
+Windows 本地源码
+  -> scripts/release.ps1
+  -> runtime / UI / migrations 镜像
+  -> 镜像归档、SHA256、release.json、部署包
+  -> 办公网络 SCP
+  -> deploy-production.sh
+  -> litellm-ai
+```
+
+在 Windows 仓库根目录执行：
+
+```powershell
+pwsh ./scripts/release.ps1 -Upload
+```
+
+脚本自动读取 `pyproject.toml` 中的版本，生成类似 `v1.109.0-20261228143000-0fb3e4bb` 的固定版本。也可以显式传入 `-Version`。
+
+发布脚本会拒绝包含未提交修改的工作区。`-AllowDirty` 只用于本地测试构建，并且不能和 `-Upload` 同时使用。测试构建会附加 `-dirty-<时间>` 标签，防止被误认为正式版本。
+
 ## 镜像
 
-### Runtime
+`runtime/Dockerfile` 生成完整 LiteLLM 应用，使用 Uvicorn 直接启动 `litellm.proxy.proxy_server:app`。它不经过会自动执行数据库迁移的 `litellm` CLI，默认设置 `DISABLE_SCHEMA_UPDATE=true` 和 `LITELLM_UI_ENABLED=false`。
 
-构建完整运行镜像：
+runtime 镜像保留 Python Prisma 查询引擎、Rust 扩展、管理 API 和模型接口，但不安装 Node 运行时，也不复制 Next.js 页面产物。配置文件通过 `CONFIG_FILE_PATH=/app/config.yaml` 加载。
 
-```bash
-docker build \
-  -f runtime/Dockerfile \
-  -t "litellm-runtime:${RELEASE_TAG}" \
-  .
-```
+`ui/Dockerfile` 生成独立管理页面。UI 容器以 nginx 提供静态页面，并读取 `LITELLM_BACKEND_URL` 生成前端运行时配置。该地址应该是浏览器可访问的公开来源地址。
 
-`runtime/Dockerfile` 使用 Uvicorn 直接启动 `litellm.proxy.proxy_server:app`。它不经过会自动执行数据库迁移的 `litellm` CLI。
-
-runtime 镜像保留 Python Prisma 查询引擎和生成的客户端，但不安装 Node 运行时，也不复制 Next.js 页面产物。镜像默认设置 `DISABLE_SCHEMA_UPDATE=true` 和 `LITELLM_UI_ENABLED=false`。配置文件通过 `CONFIG_FILE_PATH=/app/config.yaml` 加载。
-
-### UI
-
-构建独立管理页面：
-
-```bash
-docker build \
-  -f ui/Dockerfile \
-  -t "litellm-ui:${RELEASE_TAG}" \
-  .
-```
-
-UI 容器以 nginx 提供静态页面，并读取 `LITELLM_BACKEND_URL` 生成前端运行时配置。该地址应该是浏览器可访问的公开来源地址。
-
-### Migrations
-
-构建一次性迁移镜像：
-
-```bash
-docker build \
-  -f migrations/Dockerfile \
-  -t "litellm-migrations:${RELEASE_TAG}" \
-  .
-```
-
-迁移镜像只通过 Compose 的 `migration` profile 显式运行，不随普通 `docker compose up` 启动。
+`migrations/Dockerfile` 生成一次性迁移镜像。迁移只通过 Compose 的 `migration` profile 显式运行，不随普通 `docker compose up` 启动。
 
 同一次发布中的三个 LiteLLM 镜像使用相同版本标签。nginx、PostgreSQL、Prometheus 和 OCR 继续使用现有本地镜像。
+
+## 发布包
+
+`scripts/release.ps1` 为每个版本生成独立目录：
+
+```text
+dist/releases/<version>/
+  litellm-images-<version>.tar
+  litellm-images-<version>.tar.sha256
+  release.json
+  deployment/
+    docker-compose.yml
+    deploy-production.sh
+    compose.env.example
+    release.env.example
+    nginx/componentized.conf.example
+    prometheus.yml.example
+```
+
+`release.json` 记录 Git 提交、构建时间、平台、三个镜像标签和镜像 ID。镜像归档只包含程序与运行环境，不包含 `.env`、数据库密码、模型 API Key 或证书私钥。
 
 ## 配置与密钥
 
@@ -107,6 +120,8 @@ docker build \
   custom_callbacks.py
   ssl/
   production/
+    compose.env
+    release.env
     env/
       runtime.env
       migrations.env
@@ -120,6 +135,8 @@ docker build \
 `green/config.yaml`、`green/models` 和 `custom_callbacks.py` 以只读方式挂载到 runtime。备份目录保持可写，因为当前清理和归档任务仍在唯一 runtime 进程内执行。
 
 `runtime.env` 包含数据库连接、主密钥、模型供应商、OCR、邮件和账单相关变量。`migrations.env` 只需要数据库连接。PostgreSQL 密码放在单独文件中，并通过 Docker secret 提供。
+
+`compose.env` 保存数据库名称、资源限制、路径和端口等稳定配置。`release.env` 只保存当前生效的三个镜像标签，由部署脚本在健康检查成功后原子替换。发布失败时保留旧文件，避免服务器重启后误用未验证镜像。
 
 仓库中的环境文件只包含变量名称和占位值。服务器上的真实文件权限应限制为部署用户可读，不能提交到 Git。
 
@@ -165,57 +182,56 @@ litellm-offline_prometheus_data
 
 满足以下条件后才可以切换生产流量。
 
-1. 三个组件镜像使用同一版本号完成构建。
+1. Windows 已通过 `scripts/release.ps1` 构建并上传同版本发布包。
 2. `runtime.env`、`migrations.env` 和 `postgres_password` 已按实际变量拆分。
-3. `green/config.yaml`、`green/models` 和回调文件检查通过。
-4. Nginx 目标配置已替换域名和证书路径，并通过 `nginx -t`。
-5. Prometheus 目标配置指向 `metrics:4001`。
-6. 已备份 PostgreSQL 并确认两个外部卷存在。
-7. 确认旧 Compose 项目和应用容器已经停止，避免端口和数据连接冲突。
+3. `compose.env` 已按生产路径、端口和资源限制填写。
+4. `green/config.yaml`、`green/models` 和回调文件检查通过。
+5. Nginx 目标配置已替换域名和证书路径。
+6. Prometheus 目标配置指向 `metrics:4001`。
+7. 已确认两个现有外部卷存在。
+8. 首次从旧单体项目切换时，先停止旧 Compose 项目，避免端口和数据连接冲突。
 
 ## 切换步骤
 
-1. 构建同版本的 runtime、UI 和 migrations 镜像。
-2. 备份 PostgreSQL。
-3. 准备 `/opt/litellm/litellm-offline/production` 下的环境文件、密钥、Nginx 配置和 Prometheus 配置。
-4. 停止旧 Compose 项目。
-5. 检查 Compose 渲染结果。
-6. 启动 PostgreSQL 并确认它使用现有数据卷。
-7. 单独执行 migrations。
-8. 启动 runtime、UI、OCR、metrics、nginx 和 Prometheus。
-9. 检查模型请求、管理 API、管理页面、指标和后台任务日志。
+首次安装时，Windows 执行：
 
-Compose 配置检查：
-
-```bash
-docker compose \
-  --env-file docker/production/compose.env \
-  -f docker/production/docker-compose.yml \
-  config --no-env-resolution --no-interpolate -q
+```powershell
+pwsh ./scripts/release.ps1 -Version v1.109.0-20261228-initial -Upload
 ```
 
-执行迁移：
+在服务器执行对应发布包中的部署脚本：
 
 ```bash
-docker compose \
-  --env-file docker/production/compose.env \
-  -f docker/production/docker-compose.yml \
-  --profile migration run --rm migrations
+bash /opt/litellm/litellm-offline/releases/v1.109.0-20261228-initial/deployment/deploy-production.sh \
+  v1.109.0-20261228-initial
 ```
 
-启动常驻组件：
+部署脚本按以下顺序执行：
 
-```bash
-docker compose \
-  --env-file docker/production/compose.env \
-  -f docker/production/docker-compose.yml \
-  up -d postgres ocr-adapter litellm metrics ui nginx prometheus
-```
+1. 校验镜像归档 SHA256。
+2. 导入三个镜像并检查标签。
+3. 生成临时 `release.env`。
+4. 检查 Compose 配置。
+5. 启动 PostgreSQL。
+6. 备份数据库到 `/opt/litellm/backups`。
+7. 在旧应用仍运行的情况下执行兼容数据库迁移。
+8. 使用新版本启动全部服务并等待健康检查。
+9. 验证 Nginx 到 runtime、UI 和内部 metrics 的请求。
+10. 健康检查通过后，原子更新 `production/release.env`。
+
+迁移失败时旧应用继续运行。新版本启动失败时，脚本使用上一份 `release.env` 重新启动旧版本。迁移必须遵循先扩展、后切换、最后清理的兼容原则。
 
 ## 发布与回退
 
-每次升级先执行兼容旧版本的数据库迁移，再替换 runtime 和 UI。runtime 必须保持单副本；不能通过增加 runtime 容器绕过当前调度器边界。
+日常升级只需在 Windows 执行 `scripts/release.ps1 -Upload`，然后在服务器运行新发布包中的部署脚本。runtime 必须保持单副本，不能通过增加 runtime 容器绕过当前调度器边界。
 
-回退应用时使用上一组同版本 runtime、UI 和 migrations 镜像。数据库迁移采用先扩展、后切换、最后清理的方式，在旧版本仍可能需要回退时不能立即删除字段或表。
+应用回退使用保留在服务器上的历史发布包：
+
+```bash
+bash /opt/litellm/litellm-offline/releases/<previous-version>/deployment/deploy-production.sh \
+  <previous-version> --rollback
+```
+
+回退模式仍然校验镜像、导入镜像和备份数据库，但跳过数据库迁移。数据库迁移采用先扩展、后切换、最后清理的方式，在旧版本仍可能需要回退时不能立即删除字段或表。
 
 第一阶段接受短暂停机。优先保证端口收敛、自动重启、资源限制、配置只读、备份恢复和明确的数据卷，不引入 Kubernetes 或多主机编排。
