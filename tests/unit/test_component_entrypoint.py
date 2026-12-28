@@ -17,6 +17,7 @@ COMPONENT_ENTRYPOINT = REPO_ROOT / "docker" / "component_entrypoint.sh"
 PROD_ENTRYPOINT = REPO_ROOT / "docker" / "prod_entrypoint.sh"
 GATEWAY_DOCKERFILE = REPO_ROOT / "gateway" / "Dockerfile"
 BACKEND_DOCKERFILE = REPO_ROOT / "backend" / "Dockerfile"
+RUNTIME_DOCKERFILE = REPO_ROOT / "runtime" / "Dockerfile"
 BUILD_FROM_PIP_DOCKERFILE = REPO_ROOT / "docker" / "build_from_pip" / "Dockerfile.build_from_pip"
 TERRAFORM_ECS = REPO_ROOT / "terraform" / "litellm" / "aws" / "ecs.tf"
 TERRAFORM_CLOUDRUN = REPO_ROOT / "terraform" / "litellm" / "gcp" / "cloudrun.tf"
@@ -343,6 +344,7 @@ def test_entrypoint_script_has_no_carriage_returns() -> None:
     [
         (GATEWAY_DOCKERFILE, "python -m gateway.launch"),
         (BACKEND_DOCKERFILE, "uvicorn backend.main:app"),
+        (RUNTIME_DOCKERFILE, "uvicorn litellm.proxy.proxy_server:app"),
     ],
 )
 def test_component_images_launch_uvicorn_through_the_entrypoint(dockerfile: Path, launcher: str) -> None:
@@ -396,7 +398,7 @@ def test_gateway_image_execs_the_supervisor_with_its_worker_count(
     assert tuple(record.read_text().splitlines())[:2] == (expected_exec, expected_args)
 
 
-@pytest.mark.parametrize("dockerfile", [GATEWAY_DOCKERFILE, BACKEND_DOCKERFILE])
+@pytest.mark.parametrize("dockerfile", [GATEWAY_DOCKERFILE, BACKEND_DOCKERFILE, RUNTIME_DOCKERFILE])
 def test_component_images_make_the_entrypoint_executable(dockerfile: Path) -> None:
     body = dockerfile.read_text()
     assert "chmod +x docker/component_entrypoint.sh" in body

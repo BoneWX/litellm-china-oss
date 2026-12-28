@@ -1,19 +1,22 @@
-# 组件化 Docker Compose 部署设计
+# 单机 LiteLLM 分体部署
 
-这份文档描述 LiteLLM 在单台 Linux 服务器上的组件化部署目标。生产环境继续使用 Docker Compose，不引入 Kubernetes。生产配置只使用 `green/config.yaml`、`green/models` 和 `ssl`，不再维护蓝绿切换。
+生产环境使用单台 Linux 服务器上的 Docker Compose，不引入 Kubernetes。部署只读取 `green/config.yaml` 和 `green/models`，不再维护蓝绿切换。
 
-生产 Compose 文件位于 [`docker/production/docker-compose.yml`](../docker/production/docker-compose.yml)，部署变量模板位于 [`docker/production/compose.env.example`](../docker/production/compose.env.example)。
+当前只拆出三类独立产物。
 
-## 当前为什么不能直接切换
+| 产物 | 运行方式 | 职责 |
+|---|---|---|
+| `litellm-runtime` | 一个长期运行的容器 | 模型接口、管理 API、唯一的后台调度器 |
+| `litellm-ui` | 一个长期运行的容器 | 管理页面静态资源 |
+| `litellm-migrations` | 每次升级时运行一次 | 数据库结构迁移和必要的一次性修复 |
 
-当前生产环境运行的是单个 LiteLLM 容器。它同时提供模型接口、管理接口、管理页面和后台任务。直接把这个容器替换成 gateway、backend 和 worker 会带来两个问题。
+nginx、OCR adapter、PostgreSQL、Prometheus 继续作为基础设施容器。Prometheus 使用同一个 `litellm-runtime` 镜像启动 metrics 附属容器，不增加新的应用镜像类型。
 
-- gateway 和 backend 目前都会导入完整的 `litellm.proxy.proxy_server:app`。路由虽然会在启动后裁剪，完整应用的初始化和内存开销仍然存在。
-- 完整应用启动时会注册全部定时任务。gateway、backend 和 worker 同时运行时，系统任务可能重复执行。
+metrics 共享目录由同镜像的一次性初始化容器设置权限。该容器只执行目录所有者调整，完成后退出。
 
-新的 Compose 是目标拓扑。启用前必须先完成组件主体拆分和任务所有权改造。
+生产 Compose 位于 [`docker/production/docker-compose.yml`](../docker/production/docker-compose.yml)，变量模板位于 [`docker/production/compose.env.example`](../docker/production/compose.env.example)。
 
-## 目标拓扑
+## 拓扑
 
 ```text
 公网
@@ -21,42 +24,80 @@
   v
 nginx（唯一公开 80/443）
   |
-  +-- gateway -> ocr-adapter
-  |      |
-  |      `-> PostgreSQL
+  +-- /ui、前端资源 -> ui
   |
-  +-- backend -> PostgreSQL
-  |
-  `-- ui
+  `-- 模型、管理 API、MCP、供应商接口 -> litellm
+                                           |
+                                           +-> ocr-adapter
+                                           +-> PostgreSQL
 
-worker ------> PostgreSQL
-migrations --> PostgreSQL
-prometheus --> gateway / backend
+metrics（与 litellm 共用镜像和指标目录）
+  |
+  `-> prometheus
+
+migrations（一次性任务） -> PostgreSQL
 ```
 
-gateway、backend、worker 使用同一份 LiteLLM 核心代码和同一个数据库。它们通过进程角色和依赖范围区分，不拆成互相同步调用的网络微服务。
+gateway、backend 和 worker 暂不成为独立生产容器。当前服务器只有四个 CPU、约 15 GiB 内存，LiteLLM 单进程负载较低，拆分更多完整应用进程会增加内存和调度器重复执行风险。代码内部可以继续建立模块和任务边界，待实际出现扩容、后台任务干扰或独立发布需求后再拆进程。
 
-当前不引入 Redis。初期 worker 只有一个副本，集群任务由它独占执行。只有 gateway 需要多个独立进程并共享限流、预算和任务锁时，再增加 Redis。
+`litellm-runtime` 只能运行一个副本和一个应用进程。它目前承载完整应用生命周期和后台调度器，增加副本或 Uvicorn worker 前必须先完成任务所有权、分布式锁和组件身份改造。
 
-## 容器职责
+## 为什么采用这三个产物
 
-| 服务 | 职责 | 对外端口 |
-|---|---|---|
-| `nginx` | HTTPS、静态公开文件和组件路由 | 80、443 |
-| `gateway` | 模型请求、认证、限流、路由、成本与消费事件 | 无 |
-| `backend` | 管理 API、配置、用户、预算和报表查询 | 无 |
-| `ui` | 管理页面静态资源 | 无 |
-| `worker` | 预算重置、清理归档、报表和密钥轮换 | 无 |
-| `migrations` | 数据库结构迁移，执行后退出 | 无 |
-| `ocr-adapter` | OCR 处理 | 无 |
-| `postgres` | 业务数据库 | 无 |
-| `prometheus` | 内部指标采集 | 宿主机回环地址 |
+UI 只需要 nginx 和静态文件。把它放进 runtime 镜像会让每次前端调整都进入完整的 Python、Rust 和 Prisma 构建流程，也会让后端镜像携带不需要的页面文件。
 
-gateway 和 backend 同时加入 `edge` 与 `internal` 两个 Docker 网络。nginx 和 ui 只能访问 `edge`。worker、migrations、ocr-adapter、postgres 和 prometheus 只能访问 `internal`。PostgreSQL、OCR、gateway 和 backend 不再把端口发布到宿主机。
+数据库迁移是一次性操作。把它放进常驻服务会在每次启动时执行迁移判断，并要求运行镜像携带完整迁移启动流程。独立 migrations 镜像可以让运行服务只连接已经迁移完成的数据库。
+
+runtime 保留完整 LiteLLM 能力，包括模型请求、管理 API、SAML、Admin MCP、Bedrock realtime 和当前后台任务。它与现有单体功能保持一致，不改变线上请求路径。
+
+## 镜像
+
+### Runtime
+
+构建完整运行镜像：
+
+```bash
+docker build \
+  -f runtime/Dockerfile \
+  -t "litellm-runtime:${RELEASE_TAG}" \
+  .
+```
+
+`runtime/Dockerfile` 使用 Uvicorn 直接启动 `litellm.proxy.proxy_server:app`。它不经过会自动执行数据库迁移的 `litellm` CLI。
+
+runtime 镜像保留 Python Prisma 查询引擎和生成的客户端，但不安装 Node 运行时，也不复制 Next.js 页面产物。镜像默认设置 `DISABLE_SCHEMA_UPDATE=true` 和 `LITELLM_UI_ENABLED=false`。配置文件通过 `CONFIG_FILE_PATH=/app/config.yaml` 加载。
+
+### UI
+
+构建独立管理页面：
+
+```bash
+docker build \
+  -f ui/Dockerfile \
+  -t "litellm-ui:${RELEASE_TAG}" \
+  .
+```
+
+UI 容器以 nginx 提供静态页面，并读取 `LITELLM_BACKEND_URL` 生成前端运行时配置。该地址应该是浏览器可访问的公开来源地址。
+
+### Migrations
+
+构建一次性迁移镜像：
+
+```bash
+docker build \
+  -f migrations/Dockerfile \
+  -t "litellm-migrations:${RELEASE_TAG}" \
+  .
+```
+
+迁移镜像只通过 Compose 的 `migration` profile 显式运行，不随普通 `docker compose up` 启动。
+
+同一次发布中的三个 LiteLLM 镜像使用相同版本标签。nginx、PostgreSQL、Prometheus 和 OCR 继续使用现有本地镜像。
 
 ## 配置与密钥
 
-生产配置统一放在：
+生产文件统一放在：
 
 ```text
 /opt/litellm/litellm-offline/
@@ -67,9 +108,7 @@ gateway 和 backend 同时加入 `edge` 与 `internal` 两个 Docker 网络。ng
   ssl/
   production/
     env/
-      gateway.env
-      backend.env
-      worker.env
+      runtime.env
       migrations.env
     secrets/
       postgres_password
@@ -78,92 +117,75 @@ gateway 和 backend 同时加入 `edge` 与 `internal` 两个 Docker 网络。ng
     prometheus.yml
 ```
 
-`green/config.yaml`、`green/models`、证书和自定义回调均只读挂载。gateway、backend 和 worker 不修改配置文件，配置变更通过管理 API 写入数据库。
+`green/config.yaml`、`green/models` 和 `custom_callbacks.py` 以只读方式挂载到 runtime。备份目录保持可写，因为当前清理和归档任务仍在唯一 runtime 进程内执行。
 
-环境文件按权限拆分，不能把当前所有变量复制给每个容器。
+`runtime.env` 包含数据库连接、主密钥、模型供应商、OCR、邮件和账单相关变量。`migrations.env` 只需要数据库连接。PostgreSQL 密码放在单独文件中，并通过 Docker secret 提供。
 
-- `gateway.env` 包含数据库、主密钥、LiteLLM 加密盐、模型供应商密钥和 OCR 配置。
-- `backend.env` 包含数据库、主密钥、LiteLLM 加密盐、管理认证和邮件配置。
-- `worker.env` 包含数据库、主密钥、邮件、账单和备份目录相关配置。
-- `migrations.env` 只包含数据库连接。
-- `postgres_password` 只保存 PostgreSQL 容器初始化所需的数据库密码。文件中不要包含结尾说明文字。
+仓库中的环境文件只包含变量名称和占位值。服务器上的真实文件权限应限制为部署用户可读，不能提交到 Git。
 
-这些文件只保存在服务器，权限设置为仅部署用户可读。真实的 `.env`、数据库密码、模型 API Key 和证书私钥不能提交到仓库。
+## Nginx
 
-## 镜像与构建
+`docker/production/nginx/componentized.conf.example` 提供了目标配置模板。
 
-目标发布需要五个本地镜像：
+- `/ui` 和前端静态资源进入 UI 容器。
+- 模型接口、管理 API、MCP 和供应商转发进入 runtime 容器。
+- `/scripts` 与 `/codex/models.json` 继续由 nginx 直接提供。
+- 80 和 443 是唯一公开端口。
+
+部署时需要把示例中的域名和证书文件名替换为生产值，并保存为：
 
 ```text
-litellm-gateway:<version>
-litellm-backend:<version>
-litellm-worker:<version>
-litellm-migrations:<version>
-litellm-ui:<version>
+/opt/litellm/litellm-offline/production/nginx/componentized.conf
 ```
 
-同一次发布中的 LiteLLM 镜像使用相同版本标签。gateway、backend 和 worker 在构建时共享 Python 依赖、Rust 扩展和 Prisma 产物，再生成不同运行目标。migrations 使用独立的轻量依赖链。
+## 指标
 
-现有 `nginx-litellm`、`postgres-litellm`、`prometheus-litellm` 和 `ocr-adapter` 镜像继续使用。Compose 默认 `pull_policy` 为 `never`，发布前必须显式构建或导入对应版本的镜像。
+`docker/production/prometheus.yml.example` 中的抓取目标是 `metrics:4001`。runtime 和 metrics 共享 `PROMETHEUS_MULTIPROC_DIR`，metrics 容器提供无需虚拟 Key 的内部 `/metrics`。
 
-## 路由配置与指标配置
+部署时需要把示例保存为：
 
-现有 Nginx `default.conf` 把所有请求转发给单一 `litellm` 容器，不能直接用于组件拓扑。组件路由配置必须等代码中的路由归属完成后再生成，当前不通过路径前缀猜测 gateway 和 backend 的边界。
+```text
+/opt/litellm/litellm-offline/production/prometheus.yml
+```
 
-路由归属完成后，Nginx 至少需要把以下请求分开处理：
+Prometheus 只绑定宿主机回环地址，不直接暴露到公网。
 
-- 模型、Embedding、图片、语音、Responses、MCP、实时通信和供应商转发进入 gateway。
-- 管理 API 进入 backend。
-- `/ui`、构建资源和前端运行时配置进入 ui。
-- `/codex/models.json`、`/scripts` 等公开静态内容继续由 nginx 提供。
+## 数据卷
 
-Prometheus 也需要把抓取目标从 `litellm:4000` 改为实际组件地址。指标抓取路径和鉴权方式在 gateway 与 backend 的指标端点确定后再更新。
-
-## 启用前提
-
-在切换生产流量前，需要逐项满足下面的条件。
-
-1. gateway、backend 和 worker 分别拥有明确的组件身份和启动入口。
-2. gateway 只运行请求相关和本进程需要的后台工作。
-3. backend 不启动集群定时任务。
-4. worker 独占集群级定时任务，并且初期只有一个副本。
-5. gateway worker 心跳带有组件标签，统计时不会被 backend 或 worker 污染。
-6. gateway 和 backend 按组件注册路由，不再先启动完整应用再裁剪路由。
-7. 数据库结构更新由 migrations 镜像执行，gateway、backend 和 worker 不在启动时执行 DDL。
-8. componentized Nginx 配置通过路由测试，未知路径默认拒绝。
-9. 组件镜像在同一服务器上通过无外网、非 root 启动测试。
-10. 记录当前内存和请求峰值，再确认 Compose 中的资源上限。
-
-任何一个条件未满足时，继续运行当前单体 Compose。新的 Compose 文件不能作为只替换镜像名称的部署步骤。
-
-## 数据保留
-
-Compose 显式引用现有外部卷：
+Compose 显式引用既有外部卷：
 
 ```text
 litellm_postgres_data
 litellm-offline_prometheus_data
 ```
 
-这两个卷不会由新项目重新创建。停止旧项目不会删除已有数据。切换前仍需先完成 PostgreSQL 备份，并验证备份可以恢复。不要使用 `docker compose down -v`。
+新项目不会创建新的数据库卷。切换前仍需要完成 PostgreSQL 备份并验证恢复。不要执行 `docker compose down -v`。
 
-## 迁移步骤
+## 启用前提
 
-代码前提满足并准备好四个环境文件、PostgreSQL 密码文件、Nginx 配置和 Prometheus 配置后，按以下顺序执行。下面的命令只描述目标流程，不会由本仓库自动运行。
+满足以下条件后才可以切换生产流量。
 
-1. 构建或导入同版本的五个组件镜像。
-2. 备份 PostgreSQL，并验证现有两个数据卷的名称。
-3. 配置 `docker/production/compose.env`，不要把该文件提交到仓库。
-4. 停止旧 Compose 项目。此时 Nginx 会短暂不可用。
-5. 使用新配置检查渲染结果。
-6. 只启动 PostgreSQL，确认它连接到现有数据卷。
-7. 单独执行数据库 migration Job。
-8. 启动 gateway、worker 和 OCR 服务。
-9. 检查 gateway 健康状态、OCR 健康状态和 worker 日志。
-10. 启动 backend、ui 和 nginx。
-11. 验证模型请求、管理 API、管理页面、静态文件和指标。
+1. 三个组件镜像使用同一版本号完成构建。
+2. `runtime.env`、`migrations.env` 和 `postgres_password` 已按实际变量拆分。
+3. `green/config.yaml`、`green/models` 和回调文件检查通过。
+4. Nginx 目标配置已替换域名和证书路径，并通过 `nginx -t`。
+5. Prometheus 目标配置指向 `metrics:4001`。
+6. 已备份 PostgreSQL 并确认两个外部卷存在。
+7. 确认旧 Compose 项目和应用容器已经停止，避免端口和数据连接冲突。
 
-Compose 渲染检查不解析真实环境文件：
+## 切换步骤
+
+1. 构建同版本的 runtime、UI 和 migrations 镜像。
+2. 备份 PostgreSQL。
+3. 准备 `/opt/litellm/litellm-offline/production` 下的环境文件、密钥、Nginx 配置和 Prometheus 配置。
+4. 停止旧 Compose 项目。
+5. 检查 Compose 渲染结果。
+6. 启动 PostgreSQL 并确认它使用现有数据卷。
+7. 单独执行 migrations。
+8. 启动 runtime、UI、OCR、metrics、nginx 和 Prometheus。
+9. 检查模型请求、管理 API、管理页面、指标和后台任务日志。
+
+Compose 配置检查：
 
 ```bash
 docker compose \
@@ -172,7 +194,7 @@ docker compose \
   config --no-env-resolution --no-interpolate -q
 ```
 
-数据库迁移必须显式执行：
+执行迁移：
 
 ```bash
 docker compose \
@@ -181,21 +203,19 @@ docker compose \
   --profile migration run --rm migrations
 ```
 
-常驻组件启动：
+启动常驻组件：
 
 ```bash
 docker compose \
   --env-file docker/production/compose.env \
   -f docker/production/docker-compose.yml \
-  up -d postgres gateway worker backend ui nginx ocr-adapter prometheus
+  up -d postgres ocr-adapter litellm metrics ui nginx prometheus
 ```
 
 ## 发布与回退
 
-初期每次发布使用同一提交生成全部 LiteLLM 组件镜像，并作为一个批次升级。独立升级 gateway 或 backend 只有在其 API 兼容范围明确后再启用。
+每次升级先执行兼容旧版本的数据库迁移，再替换 runtime 和 UI。runtime 必须保持单副本；不能通过增加 runtime 容器绕过当前调度器边界。
 
-升级顺序保持为：备份数据库，构建新版本镜像，执行兼容旧版本的数据库迁移，替换 worker 和 gateway，替换 backend 和 ui，最后验证并清理旧镜像。
+回退应用时使用上一组同版本 runtime、UI 和 migrations 镜像。数据库迁移采用先扩展、后切换、最后清理的方式，在旧版本仍可能需要回退时不能立即删除字段或表。
 
-回退应用时使用上一组同版本组件镜像。数据库迁移遵循先扩展、后切换、最后清理的顺序，不能在旧版本仍可能回退时立即删除字段或表。
-
-单机 Compose 不提供 Kubernetes 式滚动发布。第一阶段接受短暂停机，优先保证自动重启、端口收敛、资源隔离、数据库备份和明确的任务所有者。
+第一阶段接受短暂停机。优先保证端口收敛、自动重启、资源限制、配置只读、备份恢复和明确的数据卷，不引入 Kubernetes 或多主机编排。

@@ -1,0 +1,201 @@
+server {
+    listen 80;
+    server_name litellm.example.invalid;
+
+    client_max_body_size 100m;
+
+    location = / {
+        return 302 /ui;
+    }
+
+    location = /codex/models.json {
+        alias /srv/scripts/models.json;
+        types { application/json json; }
+        default_type application/json;
+        charset utf-8;
+        limit_except GET HEAD { deny all; }
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    location ^~ /scripts/ {
+        alias /srv/scripts/;
+        types { text/plain ps1 psm1 sh txt md; }
+        charset utf-8;
+        autoindex off;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location = /ui {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto http;
+    }
+
+    location ^~ /ui/ {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto http;
+    }
+
+    location ^~ /litellm-asset-prefix/ {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location ^~ /_next/ {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location ^~ /assets/ {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location = /favicon.ico {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location /mcp {
+        return 301 /mcp/;
+    }
+
+    location /mcp/ {
+        proxy_pass http://litellm:4000/mcp/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto http;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_connect_timeout 60s;
+        proxy_buffering off;
+    }
+
+    location / {
+        proxy_pass http://litellm:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto http;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_connect_timeout 60s;
+        proxy_buffering off;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name litellm.example.invalid;
+
+    client_max_body_size 100m;
+
+    ssl_certificate /etc/nginx/ssl/litellm.example.invalid.crt;
+    ssl_certificate_key /etc/nginx/ssl/litellm.example.invalid.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    location = / {
+        return 302 /ui;
+    }
+
+    location = /codex/models.json {
+        alias /srv/scripts/models.json;
+        types { application/json json; }
+        default_type application/json;
+        charset utf-8;
+        limit_except GET HEAD { deny all; }
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    location ^~ /scripts/ {
+        alias /srv/scripts/;
+        types { text/plain ps1 psm1 sh txt md; }
+        charset utf-8;
+        autoindex off;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location = /ui {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    location ^~ /ui/ {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    location ^~ /litellm-asset-prefix/ {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location ^~ /_next/ {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location ^~ /assets/ {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location = /favicon.ico {
+        proxy_pass http://ui:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location /mcp {
+        return 301 /mcp/;
+    }
+
+    location /mcp/ {
+        proxy_pass http://litellm:4000/mcp/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_connect_timeout 60s;
+        proxy_buffering off;
+    }
+
+    location / {
+        proxy_pass http://litellm:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_connect_timeout 60s;
+        proxy_buffering off;
+    }
+}

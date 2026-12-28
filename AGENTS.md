@@ -152,6 +152,18 @@ Before requesting maintainer review, verify the current PR tip passes required C
 - The project runs on a Linux server reachable with `ssh litellm-ai`. Use this host for remote inspection, deployment, and verification when the task requires it
 - Assume the remote host is Linux. Use POSIX-compatible paths and commands, and prefer `vim` for terminal text editing
 
+## 单机分体部署边界
+
+- 生产环境继续使用单机 Docker Compose，不引入 Kubernetes。生产配置只读取 `/opt/litellm/litellm-offline/green/config.yaml`、`green/models` 和现有 `ssl`，不再维护蓝绿切换
+- 当前生产产物只有三个：`runtime/Dockerfile` 生成完整 LiteLLM runtime，`ui/Dockerfile` 生成管理页面，`migrations/Dockerfile` 生成一次性数据库迁移镜像。`gateway`、`backend` 和 `worker` 暂不成为独立生产容器
+- 完整 LiteLLM runtime 同时承载模型接口、管理 API 和后台调度器。它只能保持一个应用进程和一个生产副本。增加 runtime 副本、Uvicorn worker 或提前拆出 worker 前，必须先实现组件身份、任务所有权和分布式锁
+- runtime 使用 Uvicorn 直接启动 `litellm.proxy.proxy_server:app`，不得恢复为会自动执行 Prisma schema 更新的 `litellm` CLI 入口。数据库结构变更只由 `migrations/Dockerfile` 执行
+- runtime 镜像固定设置 `LITELLM_UI_ENABLED=false`，不得复制 `litellm/proxy/_experimental/out`。管理页面由 UI 容器和 nginx 提供，不能在 runtime 中重新嵌入页面静态产物
+- 单机生产目标拓扑和命令见 `docker/production/docker-compose.yml`、`docker/production/compose.env.example` 与 `docs/componentized-docker-deployment.md`。nginx 示例为 `docker/production/nginx/componentized.conf.example`，指标抓取示例为 `docker/production/prometheus.yml.example`
+- 只有 nginx 可以公开 80 和 443。PostgreSQL、OCR、runtime 和 UI 不发布宿主机端口，Prometheus 只绑定回环地址。metrics 使用与 runtime 相同的镜像和独立的内部容器，不新建应用镜像
+- PostgreSQL 和 Prometheus 必须继续引用外部卷 `litellm_postgres_data` 和 `litellm-offline_prometheus_data`。禁止使用 `docker compose down -v` 验证部署
+- 修改生产路由时同步更新 Nginx 路由边界。修改配置或迁移启动方式时同步更新 Compose、部署文档和镜像级测试。组件镜像至少通过 `docker compose ... config --no-env-resolution --no-interpolate -q` 以及对应镜像测试后才能发布
+
 ## Documentation updates
 
 Every user-facing feature, configuration option, API, or workflow change must update the relevant documentation in the same commit or PR.

@@ -20,9 +20,7 @@ services:
     pull_policy: ${LITELLM_PULL_POLICY:-never}
     restart: unless-stopped
     depends_on:
-      backend:
-        condition: service_healthy
-      gateway:
+      litellm:
         condition: service_healthy
       ui:
         condition: service_healthy
@@ -54,15 +52,16 @@ services:
       - edge
     logging: *default-logging
 
-  gateway:
+  litellm:
     <<: *app-defaults
-    image: ${LITELLM_GATEWAY_IMAGE:?Set LITELLM_GATEWAY_IMAGE}
+    image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
     pull_policy: ${LITELLM_PULL_POLICY:-never}
     env_file:
-      - ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/production/env/gateway.env
+      - ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/production/env/runtime.env
     environment:
       CONFIG_FILE_PATH: /app/config.yaml
       ENABLE_OCR_ADAPTER: ${ENABLE_OCR_ADAPTER:-true}
+      LITELLM_UI_ENABLED: "false"
       OCR_ADAPTER_URL: ${OCR_ADAPTER_URL:-http://ocr-adapter:8010/ocr}
       OCR_ALLOW_REMOTE_IMAGE_URL: ${OCR_ALLOW_REMOTE_IMAGE_URL:-false}
       OCR_FAIL_OPEN: ${OCR_FAIL_OPEN:-false}
@@ -70,11 +69,14 @@ services:
       OCR_TARGET_MODELS: ${OCR_TARGET_MODELS:-}
       OCR_TIMEOUT: ${OCR_TIMEOUT:-60}
       OCR_VISION_MODELS: ${OCR_VISION_MODELS:-}
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-multiproc
       PYTHONUNBUFFERED: "1"
       TZ: Asia/Shanghai
     expose:
       - "4000"
     depends_on:
+      metrics-storage-init:
+        condition: service_completed_successfully
       ocr-adapter:
         condition: service_healthy
       postgres:
@@ -87,8 +89,8 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
-    mem_limit: ${GATEWAY_MEMORY_LIMIT:-2g}
-    cpus: ${GATEWAY_CPUS:-2}
+    mem_limit: ${RUNTIME_MEMORY_LIMIT:-3g}
+    cpus: ${RUNTIME_CPUS:-2.5}
     volumes:
       - type: bind
         source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/config.yaml
@@ -108,59 +110,68 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ${LITELLM_BACKUP_DIR:-/opt/litellm/backups}
+        target: /opt/litellm/backups
+        bind:
+          create_host_path: false
+      - prometheus_multiproc:/tmp/prometheus-multiproc
     networks:
       - edge
       - internal
 
-  backend:
-    <<: *app-defaults
-    image: ${LITELLM_BACKEND_IMAGE:?Set LITELLM_BACKEND_IMAGE}
+  metrics-storage-init:
+    image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
     pull_policy: ${LITELLM_PULL_POLICY:-never}
-    env_file:
-      - ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/production/env/backend.env
+    user: "0:0"
+    entrypoint: []
+    command:
+      - sh
+      - -c
+      - chown 65532:65532 /metrics
+    cap_add:
+      - CHOWN
+    cap_drop:
+      - ALL
+    restart: "no"
+    volumes:
+      - prometheus_multiproc:/metrics
+    logging: *default-logging
+
+  metrics:
+    <<: *app-defaults
+    image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    entrypoint: []
+    command:
+      - python
+      - -m
+      - litellm.proxy.prometheus_metrics_server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "4001"
     environment:
-      CONFIG_FILE_PATH: /app/config.yaml
-      LITELLM_GATEWAY_URL: ${LITELLM_BACKEND_GATEWAY_URL:-http://gateway:4000}
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-multiproc
       PYTHONUNBUFFERED: "1"
-      TZ: Asia/Shanghai
     expose:
       - "4001"
     depends_on:
-      gateway:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
+      metrics-storage-init:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD-SHELL
-        - python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4001/health/liveliness', timeout=5)"
+        - python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4001/health', timeout=5)"
       interval: 30s
-      timeout: 10s
+      timeout: 5s
       retries: 3
-      start_period: 60s
-    mem_limit: ${BACKEND_MEMORY_LIMIT:-1g}
-    cpus: ${BACKEND_CPUS:-0.75}
+      start_period: 20s
+    mem_limit: ${METRICS_MEMORY_LIMIT:-256m}
+    cpus: ${METRICS_CPUS:-0.25}
     volumes:
-      - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/config.yaml
-        target: /app/config.yaml
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/models
-        target: /app/models
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/custom_callbacks.py
-        target: /app/custom_callbacks.py
-        read_only: true
-        bind:
-          create_host_path: false
+      - prometheus_multiproc:/tmp/prometheus-multiproc
     networks:
-      - edge
       - internal
 
   ui:
@@ -187,48 +198,6 @@ services:
     networks:
       - edge
     logging: *default-logging
-
-  worker:
-    <<: *app-defaults
-    image: ${LITELLM_WORKER_IMAGE:?Set LITELLM_WORKER_IMAGE}
-    pull_policy: ${LITELLM_PULL_POLICY:-never}
-    env_file:
-      - ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/production/env/worker.env
-    environment:
-      CONFIG_FILE_PATH: /app/config.yaml
-      PYTHONUNBUFFERED: "1"
-      TZ: Asia/Shanghai
-    depends_on:
-      postgres:
-        condition: service_healthy
-    mem_limit: ${WORKER_MEMORY_LIMIT:-1g}
-    cpus: ${WORKER_CPUS:-0.5}
-    volumes:
-      - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/config.yaml
-        target: /app/config.yaml
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/models
-        target: /app/models
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/custom_callbacks.py
-        target: /app/custom_callbacks.py
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${LITELLM_BACKUP_DIR:-/opt/litellm/backups}
-        target: /opt/litellm/backups
-        bind:
-          create_host_path: false
-    networks:
-      - internal
 
   migrations:
     image: ${LITELLM_MIGRATIONS_IMAGE:?Set LITELLM_MIGRATIONS_IMAGE}
@@ -313,6 +282,9 @@ services:
       - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
     mem_limit: ${PROMETHEUS_MEMORY_LIMIT:-512m}
     cpus: ${PROMETHEUS_CPUS:-0.25}
+    depends_on:
+      metrics:
+        condition: service_healthy
     volumes:
       - type: bind
         source: ${PROMETHEUS_CONFIG_FILE:?Set PROMETHEUS_CONFIG_FILE to the componentized Prometheus config}
@@ -342,3 +314,4 @@ volumes:
   prometheus_data:
     external: true
     name: litellm-offline_prometheus_data
+  prometheus_multiproc:

@@ -499,7 +499,7 @@ docker compose up -d --build
 
 镜像保持上游 `4000/tcp` 端口，并按上游方式配置数据库、主密钥、模型和认证。
 
-单机生产环境的组件化 Compose 设计见 [组件化 Docker Compose 部署设计](docs/componentized-docker-deployment.md)。该方案继续使用 Docker Compose，不引入 Kubernetes，并且只使用 `green` 配置。它包含启用前提、配置与密钥边界、现有数据卷保留方式和迁移步骤。
+单机生产环境的分体 Compose 部署见 [单机 LiteLLM 分体部署](docs/componentized-docker-deployment.md)。该方案继续使用 Docker Compose，不引入 Kubernetes，只使用 `green` 配置，并把完整 LiteLLM runtime、UI 和一次性数据库迁移拆成三个构建与发布产物。文档包含镜像入口、配置与密钥边界、现有数据卷保留方式和迁移步骤。
 
 ### 构建镜像
 
