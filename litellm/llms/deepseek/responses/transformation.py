@@ -48,6 +48,9 @@ _TRUE_ONLY_UNSUPPORTED_PARAMS: Final = frozenset(("store", "background"))
 _NOOP_UNSUPPORTED_PARAMS: Final = frozenset(("store", "background", "truncation"))
 _GENERIC_STREAM_EVENTS: Final = frozenset(("response.reasoning_text.delta", "response.reasoning_text.done"))
 _TOOL_LIST: Final = TypeAdapter(list[Mapping[str, object]])
+_INPUT_ITEMS: Final = TypeAdapter(list[Mapping[str, object]])
+_TOOL_CALL_TYPES: Final = frozenset(("function_call", "custom_tool_call", "tool_search_call"))
+_TOOL_OUTPUT_TYPES: Final = frozenset(("function_call_output", "custom_tool_call_output", "tool_search_output"))
 
 
 def _unsupported_message(operation: str) -> str:
@@ -179,6 +182,48 @@ def _reject_or_drop_unsupported_params(
         )
 
 
+def _tool_call_id(item: Mapping[str, object]) -> str | None:
+    call_id = item.get("call_id")
+    return call_id if isinstance(call_id, str) and call_id else None
+
+
+def _is_orphaned_tool_item(item: Mapping[str, object], orphaned_ids: frozenset[str]) -> bool:
+    return (item.get("type") in _TOOL_CALL_TYPES or item.get("type") in _TOOL_OUTPUT_TYPES) and _tool_call_id(
+        item
+    ) in orphaned_ids
+
+
+def _tool_ids(items: list[Mapping[str, object]], item_types: frozenset[str]) -> frozenset[str]:
+    matched_ids: Final = frozenset(_tool_call_id(item) for item in items if item.get("type") in item_types)
+    return frozenset(call_id for call_id in matched_ids if call_id is not None)
+
+
+def _without_orphaned_tool_items(
+    input_value: str | ResponseInputParam,
+    model: str,
+) -> str | ResponseInputParam | list[Mapping[str, object]]:
+    if isinstance(input_value, str):
+        return input_value
+    try:
+        items: Final = _INPUT_ITEMS.validate_python(input_value)
+    except ValidationError:
+        return input_value
+    call_ids: Final = _tool_ids(items, _TOOL_CALL_TYPES)
+    output_ids: Final = _tool_ids(items, _TOOL_OUTPUT_TYPES)
+    missing_outputs: Final = call_ids - output_ids
+    missing_calls: Final = output_ids - call_ids
+    orphaned_ids: Final = missing_outputs | missing_calls
+    if not orphaned_ids:
+        return items
+    verbose_logger.warning(
+        "DeepSeek Responses: dropping incomplete tool history for %s: missing outputs=%s missing calls=%s",
+        model,
+        sorted(missing_outputs),
+        sorted(missing_calls),
+    )
+    return [item for item in items if not _is_orphaned_tool_item(item, orphaned_ids)]
+
+
 class DeepSeekResponsesAPIConfig(OpenAIResponsesAPIConfig):
     @property
     def custom_llm_provider(self) -> LlmProviders:
@@ -261,10 +306,11 @@ class DeepSeekResponsesAPIConfig(OpenAIResponsesAPIConfig):
         litellm_params: GenericLiteLLMParams,
         headers: Mapping[str, object],
     ) -> dict[str, object]:
+        sanitized_input: Final = _without_orphaned_tool_items(input, model)
         return {
             **response_api_optional_request_params,
             "model": model,
-            "input": input,
+            "input": sanitized_input,
         }
 
     def transform_streaming_response(

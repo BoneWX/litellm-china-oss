@@ -304,6 +304,8 @@ model_list:
 
 工具按 DeepSeek 的模型能力校验。`function` 两者都支持，`custom` 仅支持 `apply_patch`，客户端执行的 `tool_search` 仅支持 `deepseek-flash`，`web_search` 仅支持 `deepseek-v4-pro`。启用 `drop_params` 时会记录告警并移除其他工具，避免 Codex 自带的额外自定义工具导致整个请求失败；关闭 `drop_params` 时返回 `400`。DeepSeek 会忽略 `parallel_tool_calls` 和 `max_tool_calls`，客户端不能依赖这两个参数改变上游行为。
 
+Codex 在裁剪历史或中断工具调用后，可能留下缺少结果的 `function_call`。原生路线会在调用前移除这种孤立工具项并记录告警。完整的调用与结果对保持不变，避免把没有执行结果的历史送给 DeepSeek。
+
 DeepSeek 原生 Responses API 是无状态接口，不支持 `previous_response_id`、`conversation`、`store=true` 和 `background=true`。原生路线收到这些请求时会返回 `400`，避免 LiteLLM 静默删除参数后丢失上下文或异步任务语义。客户端需要每轮发送完整历史，或显式使用 `use_chat_completions_api=true` 继续走 LiteLLM 保存和重放的桥接路线。
 
 原生透传只解决 Responses 协议语义保留问题，不会改变模型是否遵守 Codex 的 `commentary` 输出约定。

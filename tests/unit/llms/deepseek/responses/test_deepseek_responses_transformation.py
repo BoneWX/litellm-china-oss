@@ -335,8 +335,75 @@ def test_request_forwarding_preserves_phase_and_unknown_fields() -> None:
     )
 
     assert request["model"] == "deepseek/deepseek-flash"
-    assert request["input"] is input_items
+    assert request["input"] == input_items
     assert request["deepseek_extension"] == {"request": "trace-2"}
+
+
+def test_incomplete_tool_history_is_removed_without_dropping_valid_pairs() -> None:
+    message: Final[dict[str, object]] = {"type": "message", "role": "user", "content": "Continue"}
+    orphaned_call: Final[dict[str, object]] = {
+        "type": "function_call",
+        "call_id": "call_missing_output",
+        "name": "exec_command",
+        "arguments": "{}",
+    }
+    paired_call: Final[dict[str, object]] = {
+        "type": "custom_tool_call",
+        "call_id": "call_apply_patch",
+        "name": "apply_patch",
+        "input": "*** Begin Patch",
+    }
+    paired_output: Final[dict[str, object]] = {
+        "type": "custom_tool_call_output",
+        "call_id": "call_apply_patch",
+        "output": "Done",
+    }
+    orphaned_output: Final[dict[str, object]] = {
+        "type": "function_call_output",
+        "call_id": "call_missing_call",
+        "output": "Done",
+    }
+
+    request = DeepSeekResponsesAPIConfig().transform_responses_api_request(
+        model="deepseek/deepseek-flash",
+        input=cast(
+            ResponseInputParam,
+            [message, orphaned_call, paired_call, paired_output, orphaned_output],
+        ),
+        response_api_optional_request_params={},
+        litellm_params=GenericLiteLLMParams(),
+        headers={},
+    )
+
+    assert request["input"] == [message, paired_call, paired_output]
+
+
+def test_complete_function_tool_history_is_forwarded_unchanged() -> None:
+    call: Final[dict[str, object]] = {
+        "type": "function_call",
+        "call_id": "call_valid",
+        "name": "exec_command",
+        "arguments": "{}",
+    }
+    output: Final[dict[str, object]] = {
+        "type": "function_call_output",
+        "call_id": "call_valid",
+        "output": "OK",
+    }
+    input_items: Final = cast(
+        ResponseInputParam,
+        [{"type": "message", "role": "user", "content": "Continue"}, call, output],
+    )
+
+    request = DeepSeekResponsesAPIConfig().transform_responses_api_request(
+        model="deepseek/deepseek-flash",
+        input=input_items,
+        response_api_optional_request_params={},
+        litellm_params=GenericLiteLLMParams(),
+        headers={},
+    )
+
+    assert request["input"] == input_items
 
 
 @pytest.mark.parametrize(
