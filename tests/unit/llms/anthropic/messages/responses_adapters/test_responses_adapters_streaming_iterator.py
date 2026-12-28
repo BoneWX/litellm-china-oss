@@ -818,3 +818,77 @@ class TestUpstreamFailureReachesTheProxyFailureHook:
 
         asyncio.run(_disconnect_mid_hook())
         assert len(finished) == 1
+
+
+@pytest.mark.asyncio
+async def test_messages_adapter_disconnect_bills_reasoning_it_already_relayed() -> None:
+    from litellm.llms.openai.responses.transformation import OpenAIResponsesAPIConfig
+    from litellm.responses.streaming_iterator import ResponsesAPIStreamingIterator
+
+    class _Upstream:
+        headers: dict[str, str] = {}
+
+        async def aiter_bytes(self) -> AsyncIterator[bytes]:
+            events = (
+                {
+                    "type": "response.created",
+                    "sequence_number": 0,
+                    "response": {
+                        "id": "resp_reasoning",
+                        "object": "response",
+                        "created_at": 1700000000,
+                        "model": "m",
+                        "status": "in_progress",
+                        "output": [],
+                    },
+                },
+                {
+                    "type": "response.reasoning_summary_text.delta",
+                    "sequence_number": 1,
+                    "item_id": "rs_reasoning",
+                    "output_index": 0,
+                    "delta": "Check the configured deployment price first.",
+                },
+            )
+            for event in events:
+                yield f"data: {json.dumps(event)}\n\n".encode()
+            await asyncio.Event().wait()
+
+    logging_obj: Final = LitellmLogging(
+        model="m",
+        messages=[{"role": "user", "content": "hi"}],
+        stream=True,
+        call_type="aresponses",
+        start_time=datetime.datetime(2026, 1, 1),
+        litellm_call_id="reasoning-through-messages",
+        function_id="reasoning-through-messages",
+    )
+    source: Final = ResponsesAPIStreamingIterator(
+        response=_Upstream(),
+        model="m",
+        responses_api_provider_config=OpenAIResponsesAPIConfig(),
+        logging_obj=logging_obj,
+        request_data={"model": "m", "input": "hi"},
+        custom_llm_provider="openai",
+    )
+    wrapper: Final = AnthropicResponsesStreamWrapper(
+        responses_stream=source, model="m", litellm_logging_obj=logging_obj
+    )
+
+    relayed_thinking: Final = await _first_thinking_delta(wrapper)
+    partial: Final = wrapper.partial_response_on_disconnect()
+
+    assert relayed_thinking
+    assert partial is not None
+    assert partial.response.usage is not None
+    assert partial.response.usage.output_tokens > 0
+    assert partial.response.usage.output_tokens_details is not None
+    assert partial.response.usage.output_tokens_details.reasoning_tokens == partial.response.usage.output_tokens
+
+
+async def _first_thinking_delta(wrapper: AnthropicResponsesStreamWrapper) -> str:
+    async for chunk in wrapper:
+        delta = chunk.get("delta")
+        if isinstance(delta, dict) and delta.get("type") == "thinking_delta":
+            return str(delta.get("thinking") or "")
+    return ""

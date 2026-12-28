@@ -69,6 +69,7 @@ from litellm.responses.utils import ResponseAPILoggingUtils, ResponsesAPIRequest
 from litellm.types.integrations.custom_logger import converted_stream_requested
 from litellm.types.llms.openai import (
     PART_UNION_TYPES,
+    OutputTokensDetails,
     ResponseAPIUsage,
     ResponseIncompleteEvent,
     ResponsesAPIResponse,
@@ -417,6 +418,8 @@ class BaseResponsesAPIStreamingIterator:
         self._output_started = False
         self._generated_content = ""
         self._generated_tool_arguments = ""
+        self._generated_reasoning_parts: Final[list[str]] = []  # mutable-ok: append-only bounded reasoning buffer
+        self._generated_reasoning_chars = 0
         self._created_response: ResponsesAPIResponse | None = None
         self._completed_response_cached = False
         self._completed_response_logged = False
@@ -515,6 +518,10 @@ class BaseResponsesAPIStreamingIterator:
                     _args_delta: Final = getattr(openai_responses_api_chunk, "delta", None)
                     if isinstance(_args_delta, str):
                         self._generated_tool_arguments += _args_delta
+                elif _event_type in _REASONING_DELTA_EVENTS:
+                    _reasoning_delta: Final = getattr(openai_responses_api_chunk, "delta", None)
+                    if isinstance(_reasoning_delta, str):
+                        self.record_relayed_reasoning(_reasoning_delta)
                 if _event_type in _CLIENT_RUN_TOOL_ARGUMENTS_DELTA_EVENTS:
                     self._started_tool_call = True
                 _stream_model_id: Final = _model_id_from_metadata(self.litellm_metadata)
@@ -604,6 +611,7 @@ class BaseResponsesAPIStreamingIterator:
                                     self.request_data.get("input"),
                                     self.request_data,
                                     self._generated_content + self._generated_tool_arguments,
+                                    generated_reasoning=self._generated_reasoning,
                                     use_default_image_token_count=False,
                                 )
                                 if _estimate_wanted
@@ -1014,7 +1022,7 @@ class BaseResponsesAPIStreamingIterator:
     def _record_partial_usage_for_failure(self) -> None:
         generated_text: Final = self._generated_content + self._generated_tool_arguments
         if (
-            not generated_text
+            not self._relayed_billable_output
             or self._replays_stored_stream
             or requests_background(self.request_data)
             or is_background_response(self._created_response)
@@ -1027,6 +1035,7 @@ class BaseResponsesAPIStreamingIterator:
             self.request_data.get("input"),
             self.request_data,
             generated_text,
+            generated_reasoning=self._generated_reasoning,
             use_default_image_token_count=True,
         )
         if estimate is None:
@@ -1119,6 +1128,21 @@ class BaseResponsesAPIStreamingIterator:
         """Whether the stream began a tool call, which a text continuation could never finish."""
         return self._started_tool_call
 
+    @property
+    def _relayed_billable_output(self) -> bool:
+        return bool(self._generated_content or self._generated_tool_arguments or self._generated_reasoning_chars)
+
+    @property
+    def _generated_reasoning(self) -> str:
+        return "".join(self._generated_reasoning_parts)
+
+    def record_relayed_reasoning(self, reasoning: str) -> None:
+        kept: Final = reasoning[: _MAX_BUFFERED_REASONING_CHARS - self._generated_reasoning_chars]
+        if self._replays_stored_stream or not kept:
+            return
+        self._generated_reasoning_parts.append(kept)
+        self._generated_reasoning_chars += len(kept)
+
     def partial_response_on_disconnect(self) -> ResponseIncompleteEvent | None:
         """
         The response.incomplete event to bill when the client went away mid-stream,
@@ -1131,14 +1155,20 @@ class BaseResponsesAPIStreamingIterator:
         """
         created: Final = self._created_response
         generated: Final = self._generated_content + self._generated_tool_arguments
-        if self._replays_stored_stream or created is None or not generated or self._billed_without_disconnect():
+        if (
+            self._replays_stored_stream
+            or created is None
+            or not self._relayed_billable_output
+            or self._billed_without_disconnect()
+        ):
             return None
         usage: Final = _estimate_usage_safely(
             self.model or "",
             self.request_data.get("input"),
             self.request_data,
             generated,
-            use_default_image_token_count=False,
+            generated_reasoning=self._generated_reasoning,
+            use_default_image_token_count=not (self._generated_content or self._generated_tool_arguments),
         )
         if usage is None:
             return None
@@ -1154,12 +1184,7 @@ class BaseResponsesAPIStreamingIterator:
 
     @property
     def relayed_no_billable_output(self) -> bool:
-        return not (
-            self._replays_stored_stream
-            or self._billed_without_disconnect()
-            or self._generated_content
-            or self._generated_tool_arguments
-        )
+        return not (self._replays_stored_stream or self._billed_without_disconnect() or self._relayed_billable_output)
 
     def _billed_without_disconnect(self) -> bool:
         return self.completed_response is not None or self._failure_handled
@@ -1825,6 +1850,16 @@ _CLIENT_RUN_TOOL_ARGUMENTS_DELTA_EVENTS: Final = frozenset(
 _TOOL_ARGUMENTS_DELTA_EVENTS: Final = _CLIENT_RUN_TOOL_ARGUMENTS_DELTA_EVENTS | {
     ResponsesAPIStreamEvents.MCP_CALL_ARGUMENTS_DELTA
 }
+_MAX_BUFFERED_REASONING_CHARS: Final = 1_000_000
+_REASONING_DELTA_EVENTS: Final = frozenset(
+    {ResponsesAPIStreamEvents.REASONING_SUMMARY_TEXT_DELTA.value, "response.reasoning_text.delta"}
+)
+
+
+def _response_token_count(model: str, text: str) -> int:
+    return litellm.token_counter(  # pyright: ignore[reportUnknownMemberType]  # token_counter's public signature is untyped
+        model=model, text=text, count_response_tokens=True
+    )
 
 
 def _estimate_usage_from_text(
@@ -1833,6 +1868,7 @@ def _estimate_usage_from_text(
     responses_api_request: Mapping[str, object],
     generated_text: str,
     *,
+    generated_reasoning: str = "",
     use_default_image_token_count: bool = False,
 ) -> ResponseAPIUsage:
     messages: Final = LiteLLMCompletionResponsesConfig.transform_responses_api_input_to_messages(  # pyright: ignore[reportUnknownMemberType]  # the transformer's signature is partially untyped
@@ -1843,12 +1879,12 @@ def _estimate_usage_from_text(
     input_tokens: Final = litellm.token_counter(  # pyright: ignore[reportUnknownMemberType]  # token_counter's public signature is untyped
         model=model, messages=messages, use_default_image_token_count=use_default_image_token_count
     )
-    output_tokens: Final = litellm.token_counter(  # pyright: ignore[reportUnknownMemberType]  # token_counter's public signature is untyped
-        model=model, text=generated_text, count_response_tokens=True
-    )
+    reasoning_tokens: Final = _response_token_count(model, generated_reasoning) if generated_reasoning else 0
+    output_tokens: Final = reasoning_tokens + _response_token_count(model, generated_text)
     return ResponseAPIUsage(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
+        output_tokens_details=OutputTokensDetails(reasoning_tokens=reasoning_tokens) if reasoning_tokens else None,
         total_tokens=input_tokens + output_tokens,
     )
 
@@ -1859,6 +1895,7 @@ def _estimate_usage_safely(
     responses_api_request: Mapping[str, object],
     generated_text: str,
     *,
+    generated_reasoning: str = "",
     use_default_image_token_count: bool,
 ) -> ResponseAPIUsage | None:
     try:
@@ -1867,6 +1904,7 @@ def _estimate_usage_safely(
             request_input=request_input,
             responses_api_request=responses_api_request,
             generated_text=generated_text,
+            generated_reasoning=generated_reasoning,
             use_default_image_token_count=use_default_image_token_count,
         )
     except Exception as e:

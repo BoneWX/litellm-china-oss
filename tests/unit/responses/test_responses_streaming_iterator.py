@@ -345,6 +345,30 @@ async def test_mid_stream_read_timeout_bills_the_tool_call_arguments_already_str
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "event_type",
+    ["response.reasoning_summary_text.delta", "response.reasoning_text.delta"],
+)
+async def test_mid_stream_read_timeout_bills_reasoning_already_streamed(
+    monkeypatch: pytest.MonkeyPatch, event_type: str
+) -> None:
+    upstream: Final = _UpstreamThatTimesOutAfterThreeDeltas(
+        event_type=event_type,
+        deltas=("The answer needs ", "a short explanation."),
+    )
+
+    _, payload = await _failure_payload_after_mid_stream_timeout(monkeypatch, _SEA_PROMPT, upstream)
+
+    assert payload["status"] == "failure"
+    assert payload["completion_tokens"] == litellm.token_counter(
+        model="gpt-5.4-nano",
+        text="".join(upstream.deltas),
+        count_response_tokens=True,
+    )
+    assert payload["completion_tokens"] > 0
+
+
+@pytest.mark.asyncio
 async def test_mid_stream_failure_of_a_background_response_bills_nothing_since_retrieving_it_bills_the_whole_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -672,3 +696,65 @@ def test_partial_response_on_disconnect_reports_the_relayed_text_of_a_background
 
     assert incomplete_event is not None
     assert incomplete_event.response.output[0].content[0].text == "Once upon a time"
+
+
+@pytest.mark.parametrize(
+    "event_type",
+    ["response.reasoning_summary_text.delta", "response.reasoning_text.delta"],
+)
+def test_partial_response_on_disconnect_bills_reasoning_already_streamed(event_type: str) -> None:
+    reasoning = "Compare both deployment prices before choosing."
+    iterator: Final = _live_iterator(_make_logging_obj())
+    iterator._process_chunk(json.dumps(_CREATED_WITH_PRIORITY_TIER))
+    iterator._process_chunk(
+        json.dumps(
+            {
+                "type": event_type,
+                "sequence_number": 1,
+                "item_id": "rs_partial",
+                "output_index": 0,
+                "delta": reasoning,
+            }
+        )
+    )
+
+    incomplete_event: Final = iterator.partial_response_on_disconnect()
+
+    assert incomplete_event is not None
+    assert incomplete_event.response.usage is not None
+    assert incomplete_event.response.usage.output_tokens == litellm.token_counter(
+        model="gpt-5.4-nano", text=reasoning, count_response_tokens=True
+    )
+    assert incomplete_event.response.usage.output_tokens_details is not None
+    assert incomplete_event.response.usage.output_tokens_details.reasoning_tokens == (
+        incomplete_event.response.usage.output_tokens
+    )
+
+
+def test_partial_response_on_disconnect_adds_reasoning_and_text_once():
+    reasoning = "Choose the configured deployment price."
+    text = "The configured price is two dollars."
+    iterator: Final = _live_iterator(_make_logging_obj())
+    iterator._process_chunk(json.dumps(_CREATED_WITH_PRIORITY_TIER))
+    iterator._process_chunk(
+        json.dumps(
+            {
+                "type": "response.reasoning_summary_text.delta",
+                "sequence_number": 1,
+                "item_id": "rs_partial",
+                "output_index": 0,
+                "delta": reasoning,
+            }
+        )
+    )
+    iterator._process_chunk(json.dumps(_text_delta(text, 2)))
+
+    incomplete_event: Final = iterator.partial_response_on_disconnect()
+
+    assert incomplete_event is not None
+    assert incomplete_event.response.usage is not None
+    reasoning_tokens: Final = litellm.token_counter(model="gpt-5.4-nano", text=reasoning, count_response_tokens=True)
+    text_tokens: Final = litellm.token_counter(model="gpt-5.4-nano", text=text, count_response_tokens=True)
+    assert incomplete_event.response.usage.output_tokens == reasoning_tokens + text_tokens
+    assert incomplete_event.response.usage.output_tokens_details is not None
+    assert incomplete_event.response.usage.output_tokens_details.reasoning_tokens == reasoning_tokens
