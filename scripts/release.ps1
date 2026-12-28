@@ -151,7 +151,6 @@ if (-not $SkipTests) {
         throw "Local virtualenv is missing: $python. Install the project dependencies before building"
     }
 
-    $env:PYTHONUTF8 = "1"
     Invoke-External "git" @("diff", "--check")
     Invoke-External "docker" @(
         "compose",
@@ -160,12 +159,37 @@ if (-not $SkipTests) {
         "-f", "docker/production/docker-compose.yml",
         "config", "--no-env-resolution", "-q"
     )
-    Invoke-External $python @(
-        "-m", "pytest", "-q",
-        "tests/unit/proxy/test_ui_path_detection.py::test_ui_disabled_keeps_the_full_app_without_mounting_embeddable_ui",
-        "tests/unit/test_component_entrypoint.py::test_component_images_launch_uvicorn_through_the_entrypoint",
-        "tests/unit/test_component_entrypoint.py::test_component_images_make_the_entrypoint_executable"
-    )
+
+    $tempRoot = Join-Path $repoRoot "dist\tmp"
+    $testTemp = Join-Path $tempRoot ("release-tests-" + [Guid]::NewGuid().ToString("N"))
+    $pytestTemp = Join-Path $testTemp "pytest"
+    $pytestCache = Join-Path $testTemp "pytest-cache"
+    New-Item -ItemType Directory -Force -Path $pytestTemp | Out-Null
+    New-Item -ItemType Directory -Force -Path $pytestCache | Out-Null
+
+    $previousTemp = $env:TEMP
+    $previousTmp = $env:TMP
+    $previousTmpdir = $env:TMPDIR
+    $previousPythonUtf8 = $env:PYTHONUTF8
+    try {
+        $env:TEMP = $testTemp
+        $env:TMP = $testTemp
+        $env:TMPDIR = $testTemp
+        $env:PYTHONUTF8 = "1"
+        Invoke-External $python @(
+            "-m", "pytest", "-q",
+            "--basetemp", $pytestTemp,
+            "-o", "cache_dir=$pytestCache",
+            "tests/unit/test_component_entrypoint.py::test_component_images_launch_uvicorn_through_the_entrypoint",
+            "tests/unit/test_component_entrypoint.py::test_component_images_make_the_entrypoint_executable"
+        )
+    } finally {
+        $env:TEMP = $previousTemp
+        $env:TMP = $previousTmp
+        $env:TMPDIR = $previousTmpdir
+        $env:PYTHONUTF8 = $previousPythonUtf8
+        Remove-Item -LiteralPath $testTemp -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 Invoke-External "docker" @(
@@ -175,6 +199,17 @@ Invoke-External "docker" @(
     "-f", "runtime/Dockerfile",
     "-t", $runtimeImage,
     "."
+)
+$runtimeProbe = 'from litellm.proxy.proxy_server import app; paths=[getattr(route, "path", "") for route in app.routes]; assert len(paths)>100; assert not any(path == "/ui" or path.startswith("/ui/") or path in {"/_next", "/litellm-asset-prefix/_next"} for path in paths)'
+Invoke-External "docker" @(
+    "run", "--rm", "--network", "none",
+    "--env", "DATABASE_URL=sqlite:///:memory:",
+    "--env", "LITELLM_LOCAL_MODEL_COST_MAP=true",
+    "--env", "LITELLM_MASTER_KEY=sk-release-ui-disabled-check",
+    "--env", "LITELLM_UI_ENABLED=false",
+    "--entrypoint", "python",
+    $runtimeImage,
+    "-c", $runtimeProbe
 )
 Invoke-External "docker" @(
     "buildx", "build",
