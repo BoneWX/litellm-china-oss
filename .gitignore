@@ -6,6 +6,9 @@ tests/e2e/.fixtures/
 .venv-mutmut
 mutants/
 .env
+docker/production/compose.env
+docker/production/env/
+docker/production/secrets/
 .claude
 CLAUDE.local.md
 .newenv

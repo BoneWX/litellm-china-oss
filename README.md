@@ -499,6 +499,8 @@ docker compose up -d --build
 
 镜像保持上游 `4000/tcp` 端口，并按上游方式配置数据库、主密钥、模型和认证。
 
+单机生产环境的组件化 Compose 设计见 [组件化 Docker Compose 部署设计](docs/componentized-docker-deployment.md)。该方案继续使用 Docker Compose，不引入 Kubernetes，并且只使用 `green` 配置。它包含启用前提、配置与密钥边界、现有数据卷保留方式和迁移步骤。
+
 ### 构建镜像
 
 完整构建：
