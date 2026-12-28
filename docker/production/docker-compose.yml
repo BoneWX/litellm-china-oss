@@ -1,0 +1,317 @@
+name: litellm-components
+
+x-app-defaults: &app-defaults
+  restart: unless-stopped
+  init: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  stop_grace_period: 120s
+  logging: &default-logging
+    driver: json-file
+    options:
+      max-file: "5"
+      max-size: 20m
+
+services:
+  nginx:
+    image: ${LITELLM_EDGE_IMAGE:-nginx-litellm:1.27.5-alpine}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    restart: unless-stopped
+    depends_on:
+      litellm:
+        condition: service_healthy
+      ui:
+        condition: service_healthy
+    ports:
+      - "${LITELLM_HTTP_PORT:-80}:80"
+      - "${LITELLM_HTTPS_PORT:-443}:443"
+    mem_limit: ${NGINX_MEMORY_LIMIT:-256m}
+    cpus: ${NGINX_CPUS:-0.25}
+    volumes:
+      - type: bind
+        source: ${NGINX_CONFIG_FILE:?Set NGINX_CONFIG_FILE to the componentized Nginx config}
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/ssl
+        target: /etc/nginx/ssl
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/srv/scripts
+        target: /srv/scripts
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - edge
+    logging: *default-logging
+
+  litellm:
+    <<: *app-defaults
+    image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    env_file:
+      - ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/production/env/runtime.env
+    environment:
+      CONFIG_FILE_PATH: /app/config.yaml
+      ENABLE_OCR_ADAPTER: ${ENABLE_OCR_ADAPTER:-true}
+      LITELLM_UI_ENABLED: "false"
+      OCR_ADAPTER_URL: ${OCR_ADAPTER_URL:-http://ocr-adapter:8010/ocr}
+      OCR_ALLOW_REMOTE_IMAGE_URL: ${OCR_ALLOW_REMOTE_IMAGE_URL:-false}
+      OCR_FAIL_OPEN: ${OCR_FAIL_OPEN:-false}
+      OCR_MAX_IMAGES_PER_REQUEST: ${OCR_MAX_IMAGES_PER_REQUEST:-4}
+      OCR_TARGET_MODELS: ${OCR_TARGET_MODELS:-}
+      OCR_TIMEOUT: ${OCR_TIMEOUT:-60}
+      OCR_VISION_MODELS: ${OCR_VISION_MODELS:-}
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-multiproc
+      PYTHONUNBUFFERED: "1"
+      TZ: Asia/Shanghai
+    expose:
+      - "4000"
+    depends_on:
+      metrics-storage-init:
+        condition: service_completed_successfully
+      ocr-adapter:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    mem_limit: ${RUNTIME_MEMORY_LIMIT:-3g}
+    cpus: ${RUNTIME_CPUS:-2.5}
+    volumes:
+      - type: bind
+        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/config.yaml
+        target: /app/config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/models
+        target: /app/models
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/custom_callbacks.py
+        target: /app/custom_callbacks.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LITELLM_BACKUP_DIR:-/opt/litellm/backups}
+        target: /opt/litellm/backups
+        bind:
+          create_host_path: false
+      - prometheus_multiproc:/tmp/prometheus-multiproc
+    networks:
+      - edge
+      - internal
+
+  metrics-storage-init:
+    image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    user: "0:0"
+    entrypoint: []
+    command:
+      - sh
+      - -c
+      - chown 65532:65532 /metrics
+    cap_add:
+      - CHOWN
+    cap_drop:
+      - ALL
+    restart: "no"
+    volumes:
+      - prometheus_multiproc:/metrics
+    logging: *default-logging
+
+  metrics:
+    <<: *app-defaults
+    image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    entrypoint: []
+    command:
+      - python
+      - -m
+      - litellm.proxy.prometheus_metrics_server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "4001"
+    environment:
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-multiproc
+      PYTHONUNBUFFERED: "1"
+    expose:
+      - "4001"
+    depends_on:
+      metrics-storage-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4001/health', timeout=5)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    mem_limit: ${METRICS_MEMORY_LIMIT:-256m}
+    cpus: ${METRICS_CPUS:-0.25}
+    volumes:
+      - prometheus_multiproc:/tmp/prometheus-multiproc
+    networks:
+      - internal
+
+  ui:
+    restart: unless-stopped
+    image: ${LITELLM_UI_IMAGE:?Set LITELLM_UI_IMAGE}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    environment:
+      LITELLM_BACKEND_URL: ${LITELLM_PUBLIC_URL:?Set LITELLM_PUBLIC_URL}
+      TZ: Asia/Shanghai
+    expose:
+      - "3000"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -q -O /dev/null http://127.0.0.1:3000/healthz
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    mem_limit: ${UI_MEMORY_LIMIT:-256m}
+    cpus: ${UI_CPUS:-0.25}
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
+    logging: *default-logging
+
+  migrations:
+    image: ${LITELLM_MIGRATIONS_IMAGE:?Set LITELLM_MIGRATIONS_IMAGE}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    profiles:
+      - migration
+    restart: "no"
+    env_file:
+      - ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/production/env/migrations.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: ${MIGRATIONS_MEMORY_LIMIT:-512m}
+    cpus: ${MIGRATIONS_CPUS:-0.5}
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+    logging: *default-logging
+
+  ocr-adapter:
+    image: ${OCR_ADAPTER_IMAGE:-ocr-adapter:rapidocr}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    restart: unless-stopped
+    environment:
+      OCR_MAX_IMAGE_BYTES: "10485760"
+      TZ: Asia/Shanghai
+    expose:
+      - "8010"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/healthz', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    mem_limit: ${OCR_MEMORY_LIMIT:-1g}
+    cpus: ${OCR_CPUS:-1}
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+    logging: *default-logging
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres-litellm:18.1}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-litellm}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_USER: ${POSTGRES_USER:-llmproxy}
+    secrets:
+      - postgres_password
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -d "${POSTGRES_DB:-litellm}" -U "${POSTGRES_USER:-llmproxy}"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-6g}
+    cpus: ${POSTGRES_CPUS:-2}
+    shm_size: ${POSTGRES_SHM_SIZE:-256m}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    networks:
+      - internal
+    logging: *default-logging
+
+  prometheus:
+    image: ${PROMETHEUS_IMAGE:-prometheus-litellm:v3.5.0}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
+    mem_limit: ${PROMETHEUS_MEMORY_LIMIT:-512m}
+    cpus: ${PROMETHEUS_CPUS:-0.25}
+    depends_on:
+      metrics:
+        condition: service_healthy
+    volumes:
+      - type: bind
+        source: ${PROMETHEUS_CONFIG_FILE:?Set PROMETHEUS_CONFIG_FILE to the componentized Prometheus config}
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - prometheus_data:/prometheus
+    networks:
+      - internal
+    logging: *default-logging
+
+networks:
+  edge:
+    driver: bridge
+  internal:
+    driver: bridge
+
+secrets:
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_FILE:?Set POSTGRES_PASSWORD_FILE}
+
+volumes:
+  postgres_data:
+    external: true
+    name: litellm_postgres_data
+  prometheus_data:
+    external: true
+    name: litellm-offline_prometheus_data
+  prometheus_multiproc:

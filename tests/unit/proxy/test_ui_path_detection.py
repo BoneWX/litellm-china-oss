@@ -8,12 +8,15 @@ Note: Tests involving proxy_server imports are intentionally minimal
 to avoid long module load times during testing.
 """
 
+import json
 import os
 import tempfile
 from pathlib import Path
 from unittest import mock
 
 import pytest
+
+from tests.test_litellm_rust.support.child_interpreter import run_child_interpreter
 
 
 class TestUIPathEnvironmentVariable:
@@ -50,6 +53,32 @@ class TestUIPathEnvironmentVariable:
                 runtime_ui_path = os.getenv("LITELLM_UI_PATH", default_runtime_ui_path)
 
                 assert runtime_ui_path == "/var/lib/litellm/ui"
+
+
+_UI_DISABLED_PROBE = """
+import json
+
+from litellm.proxy.proxy_server import app
+
+paths = sorted(getattr(route, "path", "") for route in app.routes)
+print(json.dumps({"route_count": len(paths), "ui_paths": [path for path in paths if path.startswith("/ui")]}))
+"""
+
+
+def test_ui_disabled_keeps_the_full_app_without_mounting_embeddable_ui():
+    env = {
+        **os.environ,
+        "DATABASE_URL": "sqlite:///:memory:",
+        "LITELLM_MASTER_KEY": "sk-test-ui-disabled",
+        "LITELLM_UI_ENABLED": "false",
+    }
+
+    probe = run_child_interpreter(_UI_DISABLED_PROBE, env=env, timeout=90)
+    assert probe.returncode == 0, f"UI-disabled app probe failed:\n{probe.stderr}"
+
+    report = json.loads(probe.stdout)
+    assert report["route_count"] > 100
+    assert report["ui_paths"] == []
 
 
 class TestAssetsPathEnvironmentVariable:

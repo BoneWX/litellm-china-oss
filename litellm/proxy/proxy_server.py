@@ -2606,6 +2606,7 @@ try:
     packaged_ui_path: Final = os.path.join(current_dir, "_experimental", "out")
     ui_path = packaged_ui_path
     litellm_asset_prefix: Final = "/litellm-asset-prefix"
+    ui_enabled: Final = os.getenv("LITELLM_UI_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
 
     def _dir_has_content(path: str) -> bool:
         try:
@@ -2719,7 +2720,7 @@ try:
     runtime_ui_path: Final = os.getenv("LITELLM_UI_PATH", default_runtime_ui_path)
 
     # Validate packaged UI before proceeding
-    if not _validate_ui_directory(packaged_ui_path):
+    if ui_enabled and not _validate_ui_directory(packaged_ui_path):
         verbose_proxy_logger.error(
             "Packaged UI at %s is invalid or incomplete. UI may not function correctly.", packaged_ui_path
         )
@@ -2732,7 +2733,7 @@ try:
     #    4a. If population succeeds: use runtime UI
     #    4b. If population fails: fall back to packaged UI
 
-    should_use_runtime_path: Final = runtime_ui_path != packaged_ui_path
+    should_use_runtime_path: Final = ui_enabled and runtime_ui_path != packaged_ui_path
 
     if should_use_runtime_path:
         is_pre_restructured = _is_ui_pre_restructured(runtime_ui_path)
@@ -2775,7 +2776,7 @@ try:
         ui_path = packaged_ui_path
 
     # Validate final UI path
-    if not _validate_ui_directory(ui_path):
+    if ui_enabled and not _validate_ui_directory(ui_path):
         verbose_proxy_logger.error("Selected UI path %s is invalid or incomplete. UI may not work correctly.", ui_path)
 
     # Only modify files if a custom server root path is set AND filesystem is writable
@@ -2830,20 +2831,18 @@ try:
                         # Skip binary files or files we can't write to
                         continue
 
-    # # Mount the _next directory at the root level
-    app.mount(
-        "/_next",
-        StaticFiles(directory=os.path.join(ui_path, "_next")),
-        name="next_static",
-    )
-    app.mount(
-        f"{litellm_asset_prefix}/_next",
-        StaticFiles(directory=os.path.join(ui_path, "_next")),
-        name="next_static",
-    )
-    # print(f"mounted _next at {server_root_path}/ui/_next")
-
-    app.mount("/ui", StaticFiles(directory=ui_path, html=True), name="ui")
+    if ui_enabled:
+        app.mount(
+            "/_next",
+            StaticFiles(directory=os.path.join(ui_path, "_next")),
+            name="next_static",
+        )
+        app.mount(
+            f"{litellm_asset_prefix}/_next",
+            StaticFiles(directory=os.path.join(ui_path, "_next")),
+            name="next_static",
+        )
+        app.mount("/ui", StaticFiles(directory=ui_path, html=True), name="ui")
 
     def _restructure_ui_html_files(ui_root: str) -> None:
         """Ensure each exported HTML route is available as <route>/index.html."""
@@ -2879,14 +2878,14 @@ try:
         is_pre_restructured = _is_ui_pre_restructured(ui_path)
         is_writable = os.access(ui_path, os.W_OK)
 
-        if is_pre_restructured:
+        if ui_enabled and is_pre_restructured:
             verbose_proxy_logger.info("Skipping UI restructuring: %s is already pre-restructured", ui_path)
-        elif not is_writable:
+        elif ui_enabled and not is_writable:
             verbose_proxy_logger.warning(
                 "Cannot restructure UI at %s: path is not writable. UI may not work correctly for extensionless routes. Pre-build and restructure UI in Dockerfile for read-only deployments.",
                 ui_path,
             )
-        else:
+        elif ui_enabled:
             _restructure_ui_html_files(ui_path)
             verbose_proxy_logger.info("Restructured UI directory: %s", ui_path)
     except PermissionError as e:

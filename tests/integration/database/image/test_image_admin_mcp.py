@@ -30,6 +30,7 @@ module_name: Final = {
     "unified": "litellm.proxy.proxy_server",
     "backend": "backend.main",
     "gateway": "gateway.main",
+    "runtime": "litellm.proxy.proxy_server",
 }[sys.argv[2]]
 app: Final = importlib.import_module(module_name).app
 

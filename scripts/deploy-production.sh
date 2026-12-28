@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+usage() {
+    printf 'Usage: %s <version> [--rollback]\n' "$0" >&2
+    exit 2
+}
+
+version="${1:-}"
+mode="${2:-deploy}"
+[[ -n "$version" ]] || usage
+[[ "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || {
+    printf 'Invalid version: %s\n' "$version" >&2
+    exit 2
+}
+case "$mode" in
+    deploy|--rollback) ;;
+    *) usage ;;
+esac
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+production_root="${LITELLM_PRODUCTION_ROOT:-/opt/litellm/litellm-offline}"
+release_dir="${LITELLM_RELEASE_DIR:-$production_root/releases/$version}"
+compose_file="${LITELLM_COMPOSE_FILE:-$script_dir/docker-compose.yml}"
+compose_env="${LITELLM_COMPOSE_ENV:-$production_root/production/compose.env}"
+release_env="$production_root/production/release.env"
+backup_dir="${LITELLM_BACKUP_DIR:-/opt/litellm/backups}"
+archive="$release_dir/litellm-images-$version.tar"
+checksum="$archive.sha256"
+manifest="$release_dir/release.json"
+candidate_env="$release_dir/release.env"
+
+for command in docker sha256sum flock install mktemp; do
+    command -v "$command" >/dev/null 2>&1 || {
+        printf 'Required command not found: %s\n' "$command" >&2
+        exit 1
+    }
+done
+
+for file in "$archive" "$checksum" "$manifest" "$compose_file" "$compose_env"; do
+    [[ -f "$file" ]] || {
+        printf 'Required file not found: %s\n' "$file" >&2
+        exit 1
+    }
+done
+
+exec 9>"$production_root/deploy.lock"
+flock -n 9 || {
+    printf 'Another deployment is already running.\n' >&2
+    exit 1
+}
+
+compose_with_env() {
+    local env_file="$1"
+    shift
+    docker compose \
+        --env-file "$compose_env" \
+        --env-file "$env_file" \
+        -f "$compose_file" \
+        "$@"
+}
+
+compose() {
+    compose_with_env "$candidate_env" "$@"
+}
+
+start_release() {
+    local env_file="$1"
+    compose_with_env "$env_file" up -d --wait --wait-timeout 180 \
+        postgres ocr-adapter litellm metrics ui nginx prometheus
+}
+
+verify_release() {
+    local env_file="$1"
+    compose_with_env "$env_file" exec -T nginx \
+        wget -q -O /dev/null http://127.0.0.1/health/readiness || return 1
+    compose_with_env "$env_file" exec -T nginx \
+        wget -q -O /dev/null http://127.0.0.1/ui || return 1
+    compose_with_env "$env_file" exec -T litellm python3 -c \
+        "import urllib.request; urllib.request.urlopen('http://metrics:4001/health', timeout=5)" || return 1
+}
+
+printf 'Verifying release archive...\n'
+(
+    cd "$release_dir"
+    sha256sum -c "$(basename "$checksum")"
+)
+
+printf 'Loading images for %s...\n' "$version"
+docker load --input "$archive"
+
+for image in \
+    "litellm-runtime:$version" \
+    "litellm-ui:$version" \
+    "litellm-migrations:$version"
+do
+    docker image inspect "$image" >/dev/null
+done
+
+previous_env="$(mktemp)"
+trap 'rm -f "$previous_env" "$candidate_env"' EXIT
+if [[ -f "$release_env" ]]; then
+    cp "$release_env" "$previous_env"
+fi
+
+printf '%s\n' \
+    "LITELLM_RUNTIME_IMAGE=litellm-runtime:$version" \
+    "LITELLM_UI_IMAGE=litellm-ui:$version" \
+    "LITELLM_MIGRATIONS_IMAGE=litellm-migrations:$version" \
+    > "$candidate_env"
+
+compose config -q
+compose up -d --wait --wait-timeout 120 postgres
+
+mkdir -p "$backup_dir"
+backup_file="$backup_dir/pre-${mode#--}-$version-$(date -u +%Y%m%dT%H%M%SZ).dump"
+printf 'Backing up PostgreSQL to %s...\n' "$backup_file"
+compose exec -T postgres \
+    sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' \
+    > "$backup_file"
+test -s "$backup_file"
+sha256sum "$backup_file" > "$backup_file.sha256"
+
+if [[ "$mode" == "deploy" ]]; then
+    printf 'Running database migrations...\n'
+    compose --profile migration run --rm migrations
+else
+    printf 'Rollback mode: skipping database migrations.\n'
+fi
+
+printf 'Starting release %s...\n' "$version"
+if ! start_release "$candidate_env" || ! verify_release "$candidate_env"; then
+    printf 'Release %s failed to start or pass health checks.\n' "$version" >&2
+    if [[ -s "$previous_env" ]]; then
+        printf 'Restoring the previous running release...\n' >&2
+        start_release "$previous_env" || true
+    fi
+    exit 1
+fi
+
+if ! install -m 0644 "$candidate_env" "$release_env.tmp" || ! mv "$release_env.tmp" "$release_env"; then
+    printf 'Could not persist %s. Restoring the previous release.\n' "$release_env" >&2
+    if [[ -s "$previous_env" ]]; then
+        start_release "$previous_env" || true
+    fi
+    exit 1
+fi
+
+printf 'Release %s is active.\n' "$version"
+printf 'Database backup: %s\n' "$backup_file"
+printf 'Active image tags: %s\n' "$release_env"
