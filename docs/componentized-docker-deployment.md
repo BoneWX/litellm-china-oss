@@ -84,6 +84,8 @@ Windows 自带的 PowerShell 5.1 使用 `powershell.exe`。命令中的 `pwsh` �
 
 runtime 镜像保留 Python Prisma 查询引擎、Rust 扩展、管理 API 和模型接口，但不安装 Node 运行时，也不复制 Next.js 页面产物。配置文件通过 `CONFIG_FILE_PATH=/app/config.yaml` 加载。
 
+生产 runtime 和 migrations 构建固定为 `linux/amd64`。`uv` 基础镜像使用当前办公网络可访问的华为云 SWR 镜像，并通过清单摘要锁定版本。
+
 `ui/Dockerfile` 生成独立管理页面。UI 容器以 nginx 提供静态页面，并读取 `LITELLM_BACKEND_URL` 生成前端运行时配置。该地址应该是浏览器可访问的公开来源地址。
 
 `migrations/Dockerfile` 生成一次性迁移镜像。迁移只通过 Compose 的 `migration` profile 显式运行，不随普通 `docker compose up` 启动。
