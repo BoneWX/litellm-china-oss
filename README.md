@@ -298,13 +298,14 @@ model_list:
       supported_endpoints:
         - /v1/chat/completions
         - /v1/responses
+      deepseek_tool_history_compat: true
 ```
 
 原生路线保留 DeepSeek 返回的 `phase`、`reasoning_text` 事件和未知扩展字段，并关闭 LiteLLM 误判为支持的原生 file search 与 WebSocket。`deepseek-chat`、`deepseek-reasoner` 等旧模型不会进入该路线。
 
 工具按 DeepSeek 的模型能力校验。`function` 两者都支持，`custom` 仅支持 `apply_patch`，客户端执行的 `tool_search` 仅支持 `deepseek-flash`，`web_search` 仅支持 `deepseek-v4-pro`。启用 `drop_params` 时会记录告警并移除其他工具，避免 Codex 自带的额外自定义工具导致整个请求失败；关闭 `drop_params` 时返回 `400`。DeepSeek 会忽略 `parallel_tool_calls` 和 `max_tool_calls`，客户端不能依赖这两个参数改变上游行为。
 
-Codex 在裁剪历史或中断工具调用后，可能留下缺少结果的 `function_call`，或在工具调用与结果之间插入 assistant 消息。DeepSeek 要求 assistant 消息位于对应工具调用之前，因此原生路线会重排这一顺序，移除重复项和孤立工具项并记录告警。完整的调用与结果对保持不变。
+Codex 在裁剪历史或中断工具调用后，可能留下缺少结果的 `function_call`，或在工具调用与结果之间插入 assistant 消息。DeepSeek 要求 assistant 消息位于对应工具调用之前，因此原生路线会重排这一顺序，移除重复项和孤立工具项并记录告警。完整的调用与结果对保持不变。该兼容处理通过 `model_info.deepseek_tool_history_compat` 独立控制，默认开启。待 Codex 与 DeepSeek 对齐历史顺序后，可将其设为 `false` 关闭清理和重排，同时继续保留 `/v1/responses` 原生透传、工具能力校验和参数校验。
 
 DeepSeek 原生 Responses API 是无状态接口，不支持 `previous_response_id`、`conversation`、`store=true` 和 `background=true`。原生路线收到这些请求时会返回 `400`，避免 LiteLLM 静默删除参数后丢失上下文或异步任务语义。客户端需要每轮发送完整历史，或显式使用 `use_chat_completions_api=true` 继续走 LiteLLM 保存和重放的桥接路线。
 

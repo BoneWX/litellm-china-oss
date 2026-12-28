@@ -480,6 +480,61 @@ def test_repeated_tool_history_keeps_only_the_first_complete_pair() -> None:
     assert request["input"] == [message, call, output]
 
 
+def test_tool_history_compatibility_can_be_disabled_without_disabling_native_responses() -> None:
+    model_info: Final[dict[str, object]] = {
+        "supported_endpoints": ["/v1/chat/completions", "/v1/responses"],
+        "deepseek_tool_history_compat": False,
+    }
+    first_call: Final[dict[str, object]] = {
+        "type": "function_call",
+        "call_id": "call_first",
+        "name": "exec_command",
+        "arguments": "{}",
+    }
+    second_call: Final[dict[str, object]] = {
+        "type": "function_call",
+        "call_id": "call_second",
+        "name": "exec_command",
+        "arguments": "{}",
+    }
+    commentary: Final[dict[str, object]] = {
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "Checking both."}],
+    }
+    first_output: Final[dict[str, object]] = {
+        "type": "function_call_output",
+        "call_id": "call_first",
+        "output": "one",
+    }
+    orphaned_call: Final[dict[str, object]] = {
+        "type": "function_call",
+        "call_id": "call_missing",
+        "name": "exec_command",
+        "arguments": "{}",
+    }
+    input_items: Final = cast(
+        ResponseInputParam,
+        [first_call, orphaned_call, second_call, commentary, first_output],
+    )
+    provider_config = ProviderConfigManager.get_provider_responses_api_config(
+        provider="deepseek",
+        model="deepseek/deepseek-flash",
+        model_info=model_info,
+    )
+
+    assert isinstance(provider_config, DeepSeekResponsesAPIConfig)
+    request = provider_config.transform_responses_api_request(
+        model="deepseek/deepseek-flash",
+        input=input_items,
+        response_api_optional_request_params={},
+        litellm_params=GenericLiteLLMParams(model_info=model_info),
+        headers={},
+    )
+
+    assert request["input"] == input_items
+
+
 @pytest.mark.parametrize(
     "event_type",
     ("response.reasoning_text.delta", "response.reasoning_text.done"),

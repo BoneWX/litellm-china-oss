@@ -251,6 +251,39 @@ async def test_deepseek_native_stream_forwards_reasoning_and_phase_events(monkey
 
 
 @respx.mock
+async def test_deepseek_tool_history_compatibility_switch_keeps_native_responses(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek")
+    native_route = respx.post(DEEPSEEK_RESPONSES_URL).mock(return_value=httpx.Response(200, json=RESPONSES_BODY))
+    input_items = [
+        {
+            "type": "function_call",
+            "call_id": "call_first",
+            "name": "exec_command",
+            "arguments": "{}",
+        },
+        {
+            "type": "message",
+            "role": "assistant",
+            "content": [{"type": "output_text", "text": "Checking."}],
+        },
+        {
+            "type": "function_call_output",
+            "call_id": "call_first",
+            "output": "OK",
+        },
+    ]
+
+    await litellm.aresponses(
+        model="deepseek/deepseek-flash",
+        input=input_items,
+        model_info={**OPT_IN, "deepseek_tool_history_compat": False},
+    )
+
+    assert native_route.call_count == 1
+    assert json.loads(native_route.calls.last.request.content)["input"] == input_items
+
+
+@respx.mock
 async def test_deepseek_without_opt_in_still_uses_the_chat_bridge(monkeypatch):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek")
     native_route = respx.post(DEEPSEEK_RESPONSES_URL).mock(return_value=httpx.Response(200, json=RESPONSES_BODY))

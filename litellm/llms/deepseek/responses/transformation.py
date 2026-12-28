@@ -1,5 +1,4 @@
 from collections.abc import Callable, Iterator, Mapping
-from itertools import takewhile
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, Never, cast
 
@@ -222,61 +221,77 @@ def _tool_output_key(item: Mapping[str, object]) -> tuple[str, str] | None:
     return (call_type, call_id) if call_type is not None and call_id else None
 
 
-def _is_orphaned_tool_item(item: Mapping[str, object], orphaned_keys: frozenset[tuple[str, str]]) -> bool:
-    key = _tool_call_key(item) or _tool_output_key(item)
-    return key in orphaned_keys
-
-
 def _pair_label(key: tuple[str, str]) -> str:
     return f"{key[1]}({key[0]})"
-
-
-def _present_keys(keys: frozenset[tuple[str, str] | None]) -> frozenset[tuple[str, str]]:
-    return frozenset(key for key in keys if key is not None)
-
-
-def _first_index(
-    items: list[Mapping[str, object]],
-    key: tuple[str, str],
-    key_fn: Callable[[Mapping[str, object]], tuple[str, str] | None],
-) -> int:
-    return next(index for index, item in enumerate(items) if key_fn(item) == key)
 
 
 def _is_assistant_message(item: Mapping[str, object]) -> bool:
     return item.get("type") == "message" and item.get("role") == "assistant"
 
 
-def _reordered_turn(
+def _run_end(
+    items: list[Mapping[str, object]],
+    start: int,
+    predicate: Callable[[Mapping[str, object]], bool],
+) -> int:
+    return next((index for index in range(start, len(items)) if not predicate(items[index])), len(items))
+
+
+def _present_keys(
+    keys: Iterator[tuple[str, str] | None],
+) -> frozenset[tuple[str, str]]:
+    return frozenset(key for key in keys if key is not None)
+
+
+def _ordered_history_block(
     items: list[Mapping[str, object]],
     index: int,
-) -> tuple[tuple[Mapping[str, object], ...], int] | None:
-    calls: Final = tuple(takewhile(lambda item: _tool_call_key(item) is not None, items[index:]))
-    if not calls:
-        return None
-    after_calls: Final = index + len(calls)
-    assistant_messages: Final = tuple(takewhile(_is_assistant_message, items[after_calls:]))
-    if not assistant_messages:
-        return None
-    after_messages: Final = after_calls + len(assistant_messages)
-    outputs: Final = tuple(takewhile(lambda item: _tool_output_key(item) is not None, items[after_messages:]))
-    call_keys: Final = frozenset(_tool_call_key(item) for item in calls)
-    output_keys: Final = frozenset(_tool_output_key(item) for item in outputs)
-    if not call_keys & output_keys:
-        return None
-    return (*assistant_messages, *calls), after_messages
+) -> tuple[tuple[Mapping[str, object], ...], int]:
+    calls_end: Final = _run_end(items, index, lambda item: _tool_call_key(item) is not None)
+    if calls_end == index:
+        return (items[index],), index + 1
+    messages_end: Final = _run_end(items, calls_end, _is_assistant_message)
+    if messages_end > calls_end:
+        outputs_end: Final = _run_end(items, messages_end, lambda item: _tool_output_key(item) is not None)
+        call_keys: Final = _present_keys(_tool_call_key(item) for item in items[index:calls_end])
+        output_keys: Final = _present_keys(_tool_output_key(item) for item in items[messages_end:outputs_end])
+        if call_keys & output_keys:
+            return (
+                *items[calls_end:messages_end],
+                *items[index:calls_end],
+            ), messages_end
+    return tuple(items[index:calls_end]), calls_end
 
 
 def _ordered_tool_history(items: list[Mapping[str, object]]) -> Iterator[Mapping[str, object]]:
     index = 0  # mutable-ok: cursor advances through one validated request history
     while index < len(items):
-        turn = _reordered_turn(items, index)
-        if turn is not None:
-            yield from turn[0]
-            index = turn[1]
-            continue
-        yield items[index]
-        index += 1
+        ordered_items, next_index = _ordered_history_block(items, index)
+        yield from ordered_items
+        index = next_index
+
+
+def _tool_entries(
+    items: list[Mapping[str, object]],
+    key_fn: Callable[[Mapping[str, object]], tuple[str, str] | None],
+) -> tuple[tuple[tuple[str, str], int], ...]:
+    return tuple((key, index) for index, item in enumerate(items) if (key := key_fn(item)) is not None)
+
+
+def _keep_compatible_tool_item(
+    item: Mapping[str, object],
+    index: int,
+    orphaned_keys: frozenset[tuple[str, str]],
+    first_call_indices: Mapping[tuple[str, str], int],
+    first_output_indices: Mapping[tuple[str, str], int],
+) -> bool:
+    call_key = _tool_call_key(item)
+    if call_key is not None:
+        return call_key not in orphaned_keys and first_call_indices.get(call_key) == index
+    output_key = _tool_output_key(item)
+    if output_key is not None:
+        return output_key not in orphaned_keys and first_output_indices.get(output_key) == index
+    return True
 
 
 def _without_orphaned_tool_items(
@@ -290,33 +305,49 @@ def _without_orphaned_tool_items(
     except ValidationError:
         return input_value
     items: Final = list(_ordered_tool_history(validated_items))
-    raw_call_keys: Final = frozenset(_tool_call_key(item) for item in items)
-    raw_output_keys: Final = frozenset(_tool_output_key(item) for item in items)
-    call_keys: Final = _present_keys(raw_call_keys)
-    output_keys: Final = _present_keys(raw_output_keys)
+    call_entries: Final = _tool_entries(items, _tool_call_key)
+    output_entries: Final = _tool_entries(items, _tool_output_key)
+    call_keys: Final = frozenset(key for key, _ in call_entries)
+    output_keys: Final = frozenset(key for key, _ in output_entries)
     missing_outputs: Final = call_keys - output_keys
     missing_calls: Final = output_keys - call_keys
     orphaned_keys: Final = missing_outputs | missing_calls
     valid_keys: Final = call_keys & output_keys
-    call_indices: Final = frozenset(index for index, item in enumerate(items) if _tool_call_key(item) is not None)
-    output_indices: Final = frozenset(index for index, item in enumerate(items) if _tool_output_key(item) is not None)
-    first_call_indices: Final = frozenset(_first_index(items, key, _tool_call_key) for key in valid_keys)
-    first_output_indices: Final = frozenset(_first_index(items, key, _tool_output_key) for key in valid_keys)
-    duplicate_indices: Final = (call_indices - first_call_indices) | (output_indices - first_output_indices)
-    if not orphaned_keys and not duplicate_indices:
+    first_call_indices: Final = MappingProxyType(dict(reversed(call_entries)))
+    first_output_indices: Final = MappingProxyType(dict(reversed(output_entries)))
+    duplicate_count: Final = (
+        sum(1 for key, _ in call_entries if key in valid_keys)
+        + sum(1 for key, _ in output_entries if key in valid_keys)
+        - 2 * len(valid_keys)
+    )
+    if not orphaned_keys and duplicate_count == 0:
         return items
     verbose_logger.warning(
         "DeepSeek Responses: normalized tool history for %s: missing outputs=%s missing calls=%s duplicates=%s",
         model,
         sorted(_pair_label(key) for key in missing_outputs),
         sorted(_pair_label(key) for key in missing_calls),
-        len(duplicate_indices),
+        duplicate_count,
     )
     return [
         item
         for index, item in enumerate(items)
-        if index not in duplicate_indices and not _is_orphaned_tool_item(item, orphaned_keys)
+        if _keep_compatible_tool_item(
+            item,
+            index,
+            orphaned_keys,
+            first_call_indices,
+            first_output_indices,
+        )
     ]
+
+
+def _tool_history_compat_enabled(litellm_params: GenericLiteLLMParams) -> bool:
+    model_info: Final = cast(
+        "Mapping[str, object] | None",
+        litellm_params.model_info,
+    )  # cast-ok: GenericLiteLLMParams declares model_info as an unparameterized dict
+    return not (model_info is not None and model_info.get("deepseek_tool_history_compat") is False)
 
 
 class DeepSeekResponsesAPIConfig(OpenAIResponsesAPIConfig):
@@ -401,7 +432,9 @@ class DeepSeekResponsesAPIConfig(OpenAIResponsesAPIConfig):
         litellm_params: GenericLiteLLMParams,
         headers: Mapping[str, object],
     ) -> dict[str, object]:
-        sanitized_input: Final = _without_orphaned_tool_items(input, model)
+        sanitized_input: Final = (
+            _without_orphaned_tool_items(input, model) if _tool_history_compat_enabled(litellm_params) else input
+        )
         return {
             **response_api_optional_request_params,
             "model": model,
