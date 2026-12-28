@@ -76,7 +76,7 @@ Windows 自带的 PowerShell 5.1 使用 `powershell.exe`。命令中的 `pwsh` �
 
 脚本自动读取 `pyproject.toml` 中的版本，生成类似 `v1.109.0-20261228143000-0fb3e4bb` 的固定版本。也可以显式传入 `-Version`。
 
-发布脚本会拒绝包含未提交修改的工作区。`-AllowDirty` 只用于本地测试构建，并且不能和 `-Upload` 同时使用。测试构建会附加 `-dirty-<时间>` 标签，防止被误认为正式版本。
+发布脚本会拒绝包含未提交修改的工作区，并列出当前改动以及 `git status`、`git diff`、`git add`、`git commit` 和 `git stash` 命令，由操作者决定提交、暂存或完成合并。`-AllowDirty` 只用于本地测试构建，并且不能和 `-Upload` 同时使用。测试构建会附加 `-dirty-<时间>` 标签，防止被误认为正式版本。
 
 ## 镜像
 

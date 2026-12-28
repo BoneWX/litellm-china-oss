@@ -51,14 +51,41 @@ if ($LASTEXITCODE -ne 0) {
 
 $commit = (& git rev-parse HEAD).Trim()
 $shortCommit = (& git rev-parse --short=8 HEAD).Trim()
+$currentBranch = (& git branch --show-current).Trim()
 $statusLines = @(& git status --porcelain)
 $isDirty = $statusLines.Count -gt 0
 
-if ($isDirty -and -not $AllowDirty) {
-    throw "The worktree has uncommitted changes. Commit them first or pass -AllowDirty for a non-production test build"
-}
-if ($isDirty -and $Upload) {
-    throw "A dirty worktree cannot be uploaded as a production release"
+if ($isDirty -and ($Upload -or -not $AllowDirty)) {
+    $statusText = $statusLines -join [Environment]::NewLine
+    $stopReason = if ($Upload) {
+        "A dirty worktree cannot be uploaded as a production release."
+    } else {
+        "The worktree has uncommitted changes."
+    }
+    $message = @"
+$stopReason
+
+Current branch: $currentBranch
+
+$statusText
+
+Run these commands to inspect and resolve the changes before releasing:
+  git status --short
+  git diff
+  git diff --cached
+
+Commit the intended changes:
+  git add -- <files>
+  git commit -m "<message>"
+
+Or temporarily set the changes aside:
+  git stash push -u -m "release-wip"
+
+If a merge is required, complete the commit or stash above first, then run your merge command.
+Use -AllowDirty only for a local test build without -Upload.
+"@
+    Write-Host $message -ForegroundColor Yellow
+    throw "Release aborted because the worktree is not clean."
 }
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
