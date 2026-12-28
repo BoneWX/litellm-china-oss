@@ -156,6 +156,7 @@ if (-not $SkipTests) {
     Invoke-External "docker" @(
         "compose",
         "--env-file", "docker/production/compose.env.example",
+        "--env-file", "docker/production/release.env.example",
         "-f", "docker/production/docker-compose.yml",
         "config", "--no-env-resolution", "-q"
     )
