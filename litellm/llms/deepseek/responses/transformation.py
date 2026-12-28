@@ -1,4 +1,5 @@
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from itertools import takewhile
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, Never, cast
 
@@ -242,6 +243,42 @@ def _first_index(
     return next(index for index, item in enumerate(items) if key_fn(item) == key)
 
 
+def _is_assistant_message(item: Mapping[str, object]) -> bool:
+    return item.get("type") == "message" and item.get("role") == "assistant"
+
+
+def _reordered_turn(
+    items: list[Mapping[str, object]],
+    index: int,
+) -> tuple[tuple[Mapping[str, object], ...], int] | None:
+    calls: Final = tuple(takewhile(lambda item: _tool_call_key(item) is not None, items[index:]))
+    if not calls:
+        return None
+    after_calls: Final = index + len(calls)
+    assistant_messages: Final = tuple(takewhile(_is_assistant_message, items[after_calls:]))
+    if not assistant_messages:
+        return None
+    after_messages: Final = after_calls + len(assistant_messages)
+    outputs: Final = tuple(takewhile(lambda item: _tool_output_key(item) is not None, items[after_messages:]))
+    call_keys: Final = frozenset(_tool_call_key(item) for item in calls)
+    output_keys: Final = frozenset(_tool_output_key(item) for item in outputs)
+    if not call_keys & output_keys:
+        return None
+    return (*assistant_messages, *calls), after_messages
+
+
+def _ordered_tool_history(items: list[Mapping[str, object]]) -> Iterator[Mapping[str, object]]:
+    index = 0  # mutable-ok: cursor advances through one validated request history
+    while index < len(items):
+        turn = _reordered_turn(items, index)
+        if turn is not None:
+            yield from turn[0]
+            index = turn[1]
+            continue
+        yield items[index]
+        index += 1
+
+
 def _without_orphaned_tool_items(
     input_value: str | ResponseInputParam,
     model: str,
@@ -249,9 +286,10 @@ def _without_orphaned_tool_items(
     if isinstance(input_value, str):
         return input_value
     try:
-        items: Final = _INPUT_ITEMS.validate_python(input_value)
+        validated_items: Final = _INPUT_ITEMS.validate_python(input_value)
     except ValidationError:
         return input_value
+    items: Final = list(_ordered_tool_history(validated_items))
     raw_call_keys: Final = frozenset(_tool_call_key(item) for item in items)
     raw_output_keys: Final = frozenset(_tool_output_key(item) for item in items)
     call_keys: Final = _present_keys(raw_call_keys)

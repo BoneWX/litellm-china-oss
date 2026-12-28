@@ -411,6 +411,50 @@ def test_complete_function_tool_history_is_forwarded_unchanged() -> None:
     assert request["input"] == input_items
 
 
+def test_assistant_message_is_moved_before_the_tool_calls_it_annotates() -> None:
+    user: Final[dict[str, object]] = {"type": "message", "role": "user", "content": "Continue"}
+    first_call: Final[dict[str, object]] = {
+        "type": "function_call",
+        "call_id": "call_first",
+        "name": "exec_command",
+        "arguments": "{}",
+    }
+    second_call: Final[dict[str, object]] = {
+        "type": "function_call",
+        "call_id": "call_second",
+        "name": "exec_command",
+        "arguments": "{}",
+    }
+    commentary: Final[dict[str, object]] = {
+        "type": "message",
+        "role": "assistant",
+        "content": [{"type": "output_text", "text": "Checking both."}],
+    }
+    first_output: Final[dict[str, object]] = {
+        "type": "function_call_output",
+        "call_id": "call_first",
+        "output": "one",
+    }
+    second_output: Final[dict[str, object]] = {
+        "type": "function_call_output",
+        "call_id": "call_second",
+        "output": "two",
+    }
+
+    request = DeepSeekResponsesAPIConfig().transform_responses_api_request(
+        model="deepseek/deepseek-flash",
+        input=cast(
+            ResponseInputParam,
+            [user, first_call, second_call, commentary, first_output, second_output],
+        ),
+        response_api_optional_request_params={},
+        litellm_params=GenericLiteLLMParams(),
+        headers={},
+    )
+
+    assert request["input"] == [user, commentary, first_call, second_call, first_output, second_output]
+
+
 def test_repeated_tool_history_keeps_only_the_first_complete_pair() -> None:
     message: Final[dict[str, object]] = {"type": "message", "role": "user", "content": "Continue"}
     call: Final[dict[str, object]] = {
