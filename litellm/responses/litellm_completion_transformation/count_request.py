@@ -191,12 +191,16 @@ async def chat_count_request(
     responses_request: Mapping[str, object],
     policy: DropPolicy,
     session_lookup: Callable[[str], Awaitable[ChatCompletionSession]] | None = None,
+    deployment_model_info: object = None,
 ) -> ChatCountRequest | ChatCountBridgeError | None:
     """The chat request Responses inference sends a provider with no native Responses API, or None
     when inference sends this provider the Responses body itself."""
     if custom_llm_provider is None or (
         ProviderConfigManager.get_provider_responses_api_config(
-            provider=custom_llm_provider, model=model, api_base=api_base
+            provider=custom_llm_provider,
+            model=model,
+            api_base=api_base,
+            model_info=deployment_model_info,
         )
         is not None
     ):

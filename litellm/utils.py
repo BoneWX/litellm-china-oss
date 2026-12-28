@@ -10539,10 +10539,18 @@ class ProviderConfigManager:
         return None
 
     @staticmethod
+    def _responses_api_opt_in(model_info: object) -> bool:
+        if not isinstance(model_info, Mapping):
+            return False
+        supported_endpoints: Final = model_info.get("supported_endpoints")
+        return isinstance(supported_endpoints, (list, tuple)) and "/v1/responses" in supported_endpoints
+
+    @staticmethod
     def get_provider_responses_api_config(
         provider: LlmProviders | str,
         model: str | None = None,
         api_base: str | None = None,
+        model_info: object = None,
     ) -> BaseResponsesAPIConfig | None:
         from litellm.llms.openai_like.dynamic_config import (
             create_responses_config_class,
@@ -10566,7 +10574,11 @@ class ProviderConfigManager:
         # Check Python classes first (custom overrides take priority)
         result: Final = ProviderConfigManager._get_python_responses_api_config(provider_enum, model, api_base)
         if result is not None:
-            return result
+            return (
+                result
+                if not result.requires_deployment_opt_in() or ProviderConfigManager._responses_api_opt_in(model_info)
+                else None
+            )
 
         # Fall back to JSON providers (generic OpenAI-compatible)
         if JSONProviderRegistry.serves_endpoint(provider_str, model, "/v1/responses"):
@@ -10590,6 +10602,11 @@ class ProviderConfigManager:
             from litellm.llms.bigmodel.responses.transformation import BigModelResponsesAPIConfig
 
             return BigModelResponsesAPIConfig()
+        if provider == LlmProviders.DEEPSEEK:
+            from litellm.llms.deepseek.responses.transformation import DeepSeekResponsesAPIConfig
+
+            config: Final = DeepSeekResponsesAPIConfig()
+            return config if model is not None and config.supports_model(model, api_base) else None
         if provider == LlmProviders.OPENCODE_GO:
             from litellm.llms.opencode.common_utils import go_endpoint
             from litellm.llms.opencode.responses.transformation import OpenCodeGoResponsesConfig
