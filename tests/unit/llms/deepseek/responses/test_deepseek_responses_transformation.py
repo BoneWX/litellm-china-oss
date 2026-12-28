@@ -347,6 +347,11 @@ def test_incomplete_tool_history_is_removed_without_dropping_valid_pairs() -> No
         "name": "exec_command",
         "arguments": "{}",
     }
+    orphaned_shell_call: Final[dict[str, object]] = {
+        "type": "shell_call",
+        "call_id": "call_missing_shell_output",
+        "action": {"type": "exec", "command": ["pwd"]},
+    }
     paired_call: Final[dict[str, object]] = {
         "type": "custom_tool_call",
         "call_id": "call_apply_patch",
@@ -368,7 +373,7 @@ def test_incomplete_tool_history_is_removed_without_dropping_valid_pairs() -> No
         model="deepseek/deepseek-flash",
         input=cast(
             ResponseInputParam,
-            [message, orphaned_call, paired_call, paired_output, orphaned_output],
+            [message, orphaned_call, orphaned_shell_call, paired_call, paired_output, orphaned_output],
         ),
         response_api_optional_request_params={},
         litellm_params=GenericLiteLLMParams(),
@@ -404,6 +409,31 @@ def test_complete_function_tool_history_is_forwarded_unchanged() -> None:
     )
 
     assert request["input"] == input_items
+
+
+def test_repeated_tool_history_keeps_only_the_first_complete_pair() -> None:
+    message: Final[dict[str, object]] = {"type": "message", "role": "user", "content": "Continue"}
+    call: Final[dict[str, object]] = {
+        "type": "function_call",
+        "call_id": "call_repeated",
+        "name": "exec_command",
+        "arguments": "{}",
+    }
+    output: Final[dict[str, object]] = {
+        "type": "function_call_output",
+        "call_id": "call_repeated",
+        "output": "OK",
+    }
+
+    request = DeepSeekResponsesAPIConfig().transform_responses_api_request(
+        model="deepseek/deepseek-flash",
+        input=cast(ResponseInputParam, [message, call, call, output, output]),
+        response_api_optional_request_params={},
+        litellm_params=GenericLiteLLMParams(),
+        headers={},
+    )
+
+    assert request["input"] == [message, call, output]
 
 
 @pytest.mark.parametrize(

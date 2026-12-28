@@ -1,4 +1,5 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, Never, cast
 
 import httpx
@@ -49,8 +50,28 @@ _NOOP_UNSUPPORTED_PARAMS: Final = frozenset(("store", "background", "truncation"
 _GENERIC_STREAM_EVENTS: Final = frozenset(("response.reasoning_text.delta", "response.reasoning_text.done"))
 _TOOL_LIST: Final = TypeAdapter(list[Mapping[str, object]])
 _INPUT_ITEMS: Final = TypeAdapter(list[Mapping[str, object]])
-_TOOL_CALL_TYPES: Final = frozenset(("function_call", "custom_tool_call", "tool_search_call"))
-_TOOL_OUTPUT_TYPES: Final = frozenset(("function_call_output", "custom_tool_call_output", "tool_search_output"))
+_TOOL_CALL_TYPES: Final = frozenset(
+    (
+        "function_call",
+        "custom_tool_call",
+        "tool_search_call",
+        "shell_call",
+        "computer_call",
+        "apply_patch_call",
+        "local_shell_call",
+    )
+)
+_TOOL_OUTPUT_TO_CALL_TYPE: Final = MappingProxyType(
+    {
+        "function_call_output": "function_call",
+        "custom_tool_call_output": "custom_tool_call",
+        "tool_search_output": "tool_search_call",
+        "shell_call_output": "shell_call",
+        "computer_call_output": "computer_call",
+        "apply_patch_call_output": "apply_patch_call",
+        "local_shell_call_output": "local_shell_call",
+    }
+)
 
 
 def _unsupported_message(operation: str) -> str:
@@ -187,15 +208,38 @@ def _tool_call_id(item: Mapping[str, object]) -> str | None:
     return call_id if isinstance(call_id, str) and call_id else None
 
 
-def _is_orphaned_tool_item(item: Mapping[str, object], orphaned_ids: frozenset[str]) -> bool:
-    return (item.get("type") in _TOOL_CALL_TYPES or item.get("type") in _TOOL_OUTPUT_TYPES) and _tool_call_id(
-        item
-    ) in orphaned_ids
+def _tool_call_key(item: Mapping[str, object]) -> tuple[str, str] | None:
+    item_type = item.get("type")
+    call_id = _tool_call_id(item)
+    return (item_type, call_id) if isinstance(item_type, str) and item_type in _TOOL_CALL_TYPES and call_id else None
 
 
-def _tool_ids(items: list[Mapping[str, object]], item_types: frozenset[str]) -> frozenset[str]:
-    matched_ids: Final = frozenset(_tool_call_id(item) for item in items if item.get("type") in item_types)
-    return frozenset(call_id for call_id in matched_ids if call_id is not None)
+def _tool_output_key(item: Mapping[str, object]) -> tuple[str, str] | None:
+    item_type = item.get("type")
+    call_type = _TOOL_OUTPUT_TO_CALL_TYPE.get(item_type) if isinstance(item_type, str) else None
+    call_id = _tool_call_id(item)
+    return (call_type, call_id) if call_type is not None and call_id else None
+
+
+def _is_orphaned_tool_item(item: Mapping[str, object], orphaned_keys: frozenset[tuple[str, str]]) -> bool:
+    key = _tool_call_key(item) or _tool_output_key(item)
+    return key in orphaned_keys
+
+
+def _pair_label(key: tuple[str, str]) -> str:
+    return f"{key[1]}({key[0]})"
+
+
+def _present_keys(keys: frozenset[tuple[str, str] | None]) -> frozenset[tuple[str, str]]:
+    return frozenset(key for key in keys if key is not None)
+
+
+def _first_index(
+    items: list[Mapping[str, object]],
+    key: tuple[str, str],
+    key_fn: Callable[[Mapping[str, object]], tuple[str, str] | None],
+) -> int:
+    return next(index for index, item in enumerate(items) if key_fn(item) == key)
 
 
 def _without_orphaned_tool_items(
@@ -208,20 +252,33 @@ def _without_orphaned_tool_items(
         items: Final = _INPUT_ITEMS.validate_python(input_value)
     except ValidationError:
         return input_value
-    call_ids: Final = _tool_ids(items, _TOOL_CALL_TYPES)
-    output_ids: Final = _tool_ids(items, _TOOL_OUTPUT_TYPES)
-    missing_outputs: Final = call_ids - output_ids
-    missing_calls: Final = output_ids - call_ids
-    orphaned_ids: Final = missing_outputs | missing_calls
-    if not orphaned_ids:
+    raw_call_keys: Final = frozenset(_tool_call_key(item) for item in items)
+    raw_output_keys: Final = frozenset(_tool_output_key(item) for item in items)
+    call_keys: Final = _present_keys(raw_call_keys)
+    output_keys: Final = _present_keys(raw_output_keys)
+    missing_outputs: Final = call_keys - output_keys
+    missing_calls: Final = output_keys - call_keys
+    orphaned_keys: Final = missing_outputs | missing_calls
+    valid_keys: Final = call_keys & output_keys
+    call_indices: Final = frozenset(index for index, item in enumerate(items) if _tool_call_key(item) is not None)
+    output_indices: Final = frozenset(index for index, item in enumerate(items) if _tool_output_key(item) is not None)
+    first_call_indices: Final = frozenset(_first_index(items, key, _tool_call_key) for key in valid_keys)
+    first_output_indices: Final = frozenset(_first_index(items, key, _tool_output_key) for key in valid_keys)
+    duplicate_indices: Final = (call_indices - first_call_indices) | (output_indices - first_output_indices)
+    if not orphaned_keys and not duplicate_indices:
         return items
     verbose_logger.warning(
-        "DeepSeek Responses: dropping incomplete tool history for %s: missing outputs=%s missing calls=%s",
+        "DeepSeek Responses: normalized tool history for %s: missing outputs=%s missing calls=%s duplicates=%s",
         model,
-        sorted(missing_outputs),
-        sorted(missing_calls),
+        sorted(_pair_label(key) for key in missing_outputs),
+        sorted(_pair_label(key) for key in missing_calls),
+        len(duplicate_indices),
     )
-    return [item for item in items if not _is_orphaned_tool_item(item, orphaned_ids)]
+    return [
+        item
+        for index, item in enumerate(items)
+        if index not in duplicate_indices and not _is_orphaned_tool_item(item, orphaned_keys)
+    ]
 
 
 class DeepSeekResponsesAPIConfig(OpenAIResponsesAPIConfig):
