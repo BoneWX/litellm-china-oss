@@ -200,16 +200,17 @@ Invoke-External "docker" @(
     "-t", $runtimeImage,
     "."
 )
-$runtimeProbe = 'from litellm.proxy.proxy_server import app; paths=[getattr(route, "path", "") for route in app.routes]; assert len(paths)>100; assert not any(path == "/ui" or path.startswith("/ui/") or path in {"/_next", "/litellm-asset-prefix/_next"} for path in paths)'
+$runtimeProbe = Join-Path $repoRoot "scripts\runtime_ui_disabled_probe.py"
 Invoke-External "docker" @(
     "run", "--rm", "--network", "none",
+    "--volume", "${runtimeProbe}:/tmp/runtime_ui_disabled_probe.py:ro",
     "--env", "DATABASE_URL=sqlite:///:memory:",
     "--env", "LITELLM_LOCAL_MODEL_COST_MAP=true",
     "--env", "LITELLM_MASTER_KEY=sk-release-ui-disabled-check",
     "--env", "LITELLM_UI_ENABLED=false",
     "--entrypoint", "python",
     $runtimeImage,
-    "-c", $runtimeProbe
+    "/tmp/runtime_ui_disabled_probe.py"
 )
 Invoke-External "docker" @(
     "buildx", "build",
