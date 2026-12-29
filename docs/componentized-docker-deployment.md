@@ -178,6 +178,8 @@ dist/releases/<version>/
 
 `docker/production/prometheus.yml.example` 中的抓取目标是 `metrics:4001`。runtime 和 metrics 共享 `PROMETHEUS_MULTIPROC_DIR`，metrics 容器提供无需虚拟 Key 的内部 `/metrics`。
 
+runtime、metrics 和 migrations 均设置 `LITELLM_LOCAL_MODEL_COST_MAP=true`，使用镜像内置价格表，避免生产启动依赖 GitHub 网络。
+
 部署时需要把示例保存为：
 
 ```text

@@ -159,6 +159,7 @@ Before requesting maintainer review, verify the current PR tip passes required C
 - 完整 LiteLLM runtime 同时承载模型接口、管理 API 和后台调度器。它只能保持一个应用进程和一个生产副本。增加 runtime 副本、Uvicorn worker 或提前拆出 worker 前，必须先实现组件身份、任务所有权和分布式锁
 - runtime 使用 Uvicorn 直接启动 `litellm.proxy.proxy_server:app`，不得恢复为会自动执行 Prisma schema 更新的 `litellm` CLI 入口。数据库结构变更只由 `migrations/Dockerfile` 执行
 - runtime 镜像固定设置 `LITELLM_UI_ENABLED=false`，不得复制 `litellm/proxy/_experimental/out`。管理页面由 UI 容器和 nginx 提供，不能在 runtime 中重新嵌入页面静态产物
+- 生产 runtime、metrics 和 migrations 固定设置 `LITELLM_LOCAL_MODEL_COST_MAP=true`，使用镜像内价格表。Office 网络不能依赖启动时访问 GitHub 获取模型价格
 - 生产 runtime 和 migrations 面向 `linux/amd64`，其 `UV_IMAGE` 固定使用华为云 SWR 镜像及已验证摘要。不要恢复为当前办公网络无法匿名拉取的 GHCR 地址
 - 生产 UI 构建同样面向 `linux/amd64`。Node 使用华为云 `library/node` 路径，nginx 使用华为云不带 `library` 前缀的路径，两者都必须保留 `ui/Dockerfile` 中已验证的镜像摘要
 - 单机生产目标拓扑和命令见 `docker/production/docker-compose.yml`、`docker/production/compose.env.example` 与 `docs/componentized-docker-deployment.md`。nginx 示例为 `docker/production/nginx/componentized.conf.example`，指标抓取示例为 `docker/production/prometheus.yml.example`
