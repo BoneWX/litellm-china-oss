@@ -41,6 +41,9 @@ COPY ui/docker-entrypoint.d/40-litellm-runtime-config.sh /docker-entrypoint.d/
 # Routing rules — see ui/nginx.conf for the full description.
 COPY ui/nginx.conf /etc/nginx/nginx.conf
 
+RUN sed -i 's/\r$//' /docker-entrypoint.d/40-litellm-runtime-config.sh /etc/nginx/nginx.conf && \
+    chmod 0755 /docker-entrypoint.d/40-litellm-runtime-config.sh
+
 EXPOSE 3000/tcp
 
 # nginx as PID 1 in foreground; respects SIGTERM out of the box, so
