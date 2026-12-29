@@ -88,6 +88,8 @@ runtime 镜像保留 Python Prisma 查询引擎、Rust 扩展、管理 API 和�
 
 `ui/Dockerfile` 生成独立管理页面。UI 容器以 nginx 提供静态页面，并读取 `LITELLM_BACKEND_URL` 生成前端运行时配置。该地址应该是浏览器可访问的公开来源地址。
 
+UI 的 Node 和 nginx 基础镜像使用当前办公网络可访问的华为云 SWR 路径，并通过各自 `linux/amd64` 清单摘要锁定版本。
+
 `migrations/Dockerfile` 生成一次性迁移镜像。迁移只通过 Compose 的 `migration` profile 显式运行，不随普通 `docker compose up` 启动。
 
 同一次发布中的三个 LiteLLM 镜像使用相同版本标签。nginx、PostgreSQL、Prometheus 和 OCR 继续使用现有本地镜像。

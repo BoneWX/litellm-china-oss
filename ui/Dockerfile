@@ -2,8 +2,8 @@
 
 # UI container — Next.js static export served by nginx.
 
-ARG UI_BUILD_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/node:24.19-alpine3.24@sha256:d32cdf619f63fe0471182d08996dd516c6275bb5fd31ae06e55a570bd9e1ad43
-ARG NGINX_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/nginx:1.31.8-alpine3.24@sha256:1ef7ca94d7879df82421428ce13bd1eaa412404953859cf7a5b6512c25e67a60
+ARG UI_BUILD_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/library/node:24.19-alpine3.24@sha256:1212840ccacbdc4a57d4d6d178b928ec2d5dfd29775bf710d4f4cf77a6d217bc
+ARG NGINX_IMAGE=swr.cn-north-4.myhuaweicloud.com/ddn-k8s/docker.io/nginx:1.31.8-alpine3.24@sha256:19e8fada6f44836887d5d75cdf20ca56b5a7de3fc4e0bd1e511819445e745416
 
 # ---------- builder ----------
 FROM ${UI_BUILD_IMAGE} AS builder
