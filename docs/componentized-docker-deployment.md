@@ -157,6 +157,8 @@ dist/releases/<version>/
 
 宿主 `/opt/litellm/backups` 仍然原样映射到 runtime 内的 `/opt/litellm/backups`。这不是可以迁到主目录的普通状态目录，主机上的 `nas-sync.service` 会持续把 `/opt/litellm/backups/cleanup` 同步到 NAS。runtime 固定使用 `umask 0002`，新归档保留共享组写权限。
 
+当前主机上的 `nas-sync.service` 每月 1 日 03:00（`Asia/Shanghai`）按开始月份把一级日期目录打包为月度 `tar.gz`，再以 `append_only` 模式同步到 `/mnt/nas-log-archive/litellm/exNet`。本地归档只有在远端 SHA256 校验成功后才从 `/var/lib/nas-sync/archive` 删除。`delete_source_after_archive` 会在源目录成功打包后删除 `/opt/litellm/backups/cleanup` 中的日期目录，因此源目录为空属于正常完成状态。失败时本地归档用于重试，不能手工删除或绕过校验。
+
 切换前需要由 root 修正共享目录权限，移除当前失效的扩展 ACL，并让 runtime UID `65532` 与 `nas-sync` 组共同拥有目录：
 
 ```bash
