@@ -106,6 +106,7 @@ WORKDIR /app
 ENV HOME=/home/nonroot \
     DISABLE_SCHEMA_UPDATE=true \
     LITELLM_UI_ENABLED=false \
+    LITELLM_UMASK=0002 \
     PATH="/app/.venv/bin:${PATH}" \
     PYTHONPATH="/app" \
     PYTHONDONTWRITEBYTECODE=1 \

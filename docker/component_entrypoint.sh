@@ -1,5 +1,9 @@
 #!/bin/sh
 
+if [ -n "${LITELLM_UMASK:-}" ]; then
+    umask "$LITELLM_UMASK"
+fi
+
 # stale samples from a previous container incarnation would be summed into the aggregate
 if [ -n "$PROMETHEUS_MULTIPROC_DIR" ]; then
     mkdir -p "$PROMETHEUS_MULTIPROC_DIR"

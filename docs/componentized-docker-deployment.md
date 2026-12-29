@@ -147,7 +147,6 @@ dist/releases/<version>/
       componentized.conf
     prometheus.yml
     backups/
-    archive/
 ```
 
 `green/config.yaml`、`green/models`、证书和公开脚本继续从只读的 `/opt/litellm/litellm-offline` 挂载。部署用户不需要 `/opt` 的写权限。
@@ -156,7 +155,18 @@ dist/releases/<version>/
 
 生产 Compose 固定网络子网为 `172.30.250.0/24` 和 `172.30.251.0/24`，分别用于 nginx 代理入口和内部服务。可信代理范围只包含 edge 子网。客户端伪造的 X-Forwarded-For 左侧地址不会用于 MCP 或登录来源判断。
 
-`~/litellm-production/archive` 映射到 runtime 内的 `/opt/litellm/backups`。该目录由同镜像的一次性初始化容器交给 runtime 用户 UID `65532`。`~/litellm-production/backups` 由部署脚本保存 PostgreSQL 升级前备份，部署脚本设置 `umask 077`，备份及其 SHA256 文件权限固定为 `600`。
+宿主 `/opt/litellm/backups` 仍然原样映射到 runtime 内的 `/opt/litellm/backups`。这不是可以迁到主目录的普通状态目录，主机上的 `nas-sync.service` 会持续把 `/opt/litellm/backups/cleanup` 同步到 NAS。runtime 固定使用 `umask 0002`，新归档保留共享组写权限。
+
+切换前需要由 root 修正共享目录权限，移除当前失效的扩展 ACL，并让 runtime UID `65532` 与 `nas-sync` 组共同拥有目录：
+
+```bash
+sudo setfacl -R -b /opt/litellm/backups
+sudo chown -R 65532:nas-sync /opt/litellm/backups
+sudo find /opt/litellm/backups -type d -exec chmod 2770 {} +
+sudo find /opt/litellm/backups -type f -exec chmod 0660 {} +
+```
+
+目录的 setgid 位保证 runtime 后续创建的目录继续属于 `nas-sync` 组。`~/litellm-production/backups` 只保存部署脚本创建的 PostgreSQL 升级前备份，部署脚本设置 `umask 077`，备份及其 SHA256 文件权限固定为 `600`，与日志归档目录分离。
 
 `runtime.env` 包含数据库连接、主密钥、模型供应商、OCR、邮件和账单相关变量。`migrations.env` 只需要数据库连接。PostgreSQL 密码放在单独文件中，并通过 Docker secret 提供。
 

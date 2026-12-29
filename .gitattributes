@@ -1,5 +1,6 @@
 *.ipynb linguist-vendored
 ui/litellm-dashboard/src/lib/http/schema.d.ts linguist-generated
 scripts/*.sh text eol=lf
+docker/*.sh text eol=lf
 ui/docker-entrypoint.d/*.sh text eol=lf
 ui/nginx.conf text eol=lf

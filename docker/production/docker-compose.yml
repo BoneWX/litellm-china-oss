@@ -82,8 +82,6 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-      runtime-storage-init:
-        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD-SHELL
@@ -122,28 +120,6 @@ services:
     networks:
       - edge
       - internal
-
-  runtime-storage-init:
-    image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
-    pull_policy: ${LITELLM_PULL_POLICY:-never}
-    user: "0:0"
-    entrypoint: []
-    command:
-      - sh
-      - -c
-      - chown 65532:65532 /archive
-    cap_add:
-      - CHOWN
-    cap_drop:
-      - ALL
-    restart: "no"
-    volumes:
-      - type: bind
-        source: ${LITELLM_ARCHIVE_DIR:?Set LITELLM_ARCHIVE_DIR}
-        target: /archive
-        bind:
-          create_host_path: false
-    logging: *default-logging
 
   metrics-storage-init:
     image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}

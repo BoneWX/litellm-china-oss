@@ -339,6 +339,19 @@ def test_entrypoint_script_has_no_carriage_returns() -> None:
     assert b"\r" not in COMPONENT_ENTRYPOINT.read_bytes()
 
 
+def test_entrypoint_applies_an_explicit_umask() -> None:
+    result = subprocess.run(
+        ["sh", str(COMPONENT_ENTRYPOINT), "sh", "-c", "umask"],
+        env={**os.environ, "LITELLM_UMASK": "0002"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "0002"
+
+
 @pytest.mark.parametrize(
     "dockerfile, launcher",
     [

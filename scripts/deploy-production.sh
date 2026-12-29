@@ -27,7 +27,7 @@ compose_file="${LITELLM_COMPOSE_FILE:-$script_dir/docker-compose.yml}"
 compose_env="${LITELLM_COMPOSE_ENV:-$state_root/compose.env}"
 release_env="$state_root/release.env"
 backup_dir="${LITELLM_BACKUP_DIR:-$state_root/backups}"
-archive_dir="${LITELLM_ARCHIVE_DIR:-$state_root/archive}"
+archive_dir="${LITELLM_ARCHIVE_DIR:-/opt/litellm/backups}"
 edge_subnet="${LITELLM_EDGE_SUBNET:-172.30.250.0/24}"
 internal_subnet="${LITELLM_INTERNAL_SUBNET:-172.30.251.0/24}"
 config_file="$state_root/config.yaml"
@@ -36,7 +36,7 @@ checksum="$archive.sha256"
 manifest="$release_dir/release.json"
 candidate_env="$release_dir/release.env"
 
-mkdir -p "$state_root" "$backup_dir" "$archive_dir"
+mkdir -p "$state_root" "$backup_dir"
 export LITELLM_STATE_DIR="$state_root"
 export LITELLM_ARCHIVE_DIR="$archive_dir"
 export LITELLM_STACK_DIR="${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}"
@@ -57,6 +57,10 @@ for file in "$archive" "$checksum" "$manifest" "$compose_file" "$compose_env"; d
         exit 1
     }
 done
+if [[ ! -d "$archive_dir" ]]; then
+    printf 'Archive directory not found: %s\n' "$archive_dir" >&2
+    exit 1
+fi
 
 python3 "$script_dir/render-production-config.py" \
     --source "$LITELLM_STACK_DIR/green/config.yaml" \
