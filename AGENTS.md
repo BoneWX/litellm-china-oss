@@ -171,6 +171,7 @@ Before requesting maintainer review, verify the current PR tip passes required C
 - 生产升级通过办公网络传到 `litellm-ai` 后执行发布包内的 `deploy-production.sh <version>`。脚本负责归档校验、镜像导入、PostgreSQL 备份、兼容迁移、版本切换、健康检查和失败时恢复上一版本。回退使用 `deploy-production.sh <version> --rollback`
 - 发布包通过 SSH 传到部署用户主目录下的 `~/litellm-releases`，部署状态放在 `~/litellm-production`。当前生效的镜像标签单独保存在 `~/litellm-production/release.env`，不要写回 `compose.env`。发布失败时保留旧 `release.env`，避免服务器重启后误用未验证版本
 - `/opt/litellm/litellm-offline` 只作为 root 所有的只读配置和证书来源，不要求 SSH 用户修改其中内容。数据库备份和部署元数据使用 `~/litellm-production/backups`；runtime 归档目录使用 `~/litellm-production/archive`，由一次性初始化容器授予 runtime UID 65532 写权限
+- 每次部署从只读 `green/config.yaml` 生成 `~/litellm-production/config.yaml`，加入只信任固定 edge 子网的 XFF 设置和一跳代理计数。若 green 已定义这些字段，渲染脚本必须失败并要求人工确认，不能静默跳过
 - 修改生产路由时同步更新 Nginx 路由边界。修改配置或迁移启动方式时同步更新 Compose、部署文档和镜像级测试。组件镜像至少通过 `docker compose ... config --no-env-resolution --no-interpolate -q` 以及对应镜像测试后才能发布
 
 ## Documentation updates

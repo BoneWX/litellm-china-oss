@@ -27,6 +27,9 @@ compose_env="${LITELLM_COMPOSE_ENV:-$state_root/compose.env}"
 release_env="$state_root/release.env"
 backup_dir="${LITELLM_BACKUP_DIR:-$state_root/backups}"
 archive_dir="${LITELLM_ARCHIVE_DIR:-$state_root/archive}"
+edge_subnet="${LITELLM_EDGE_SUBNET:-172.30.250.0/24}"
+internal_subnet="${LITELLM_INTERNAL_SUBNET:-172.30.251.0/24}"
+config_file="$state_root/config.yaml"
 archive="$release_dir/litellm-images-$version.tar"
 checksum="$archive.sha256"
 manifest="$release_dir/release.json"
@@ -36,8 +39,11 @@ mkdir -p "$state_root" "$backup_dir" "$archive_dir"
 export LITELLM_STATE_DIR="$state_root"
 export LITELLM_ARCHIVE_DIR="$archive_dir"
 export LITELLM_STACK_DIR="${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}"
+export LITELLM_CONFIG_FILE="$config_file"
+export LITELLM_EDGE_SUBNET="$edge_subnet"
+export LITELLM_INTERNAL_SUBNET="$internal_subnet"
 
-for command in docker sha256sum flock install mktemp; do
+for command in docker python3 sha256sum flock install mktemp; do
     command -v "$command" >/dev/null 2>&1 || {
         printf 'Required command not found: %s\n' "$command" >&2
         exit 1
@@ -50,6 +56,11 @@ for file in "$archive" "$checksum" "$manifest" "$compose_file" "$compose_env"; d
         exit 1
     }
 done
+
+python3 "$script_dir/render-production-config.py" \
+    --source "$LITELLM_STACK_DIR/green/config.yaml" \
+    --target "$config_file" \
+    --edge-subnet "$edge_subnet"
 
 exec 9>"$state_root/deploy.lock"
 flock -n 9 || {

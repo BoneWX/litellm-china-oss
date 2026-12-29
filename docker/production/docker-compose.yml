@@ -96,7 +96,7 @@ services:
     cpus: ${RUNTIME_CPUS:-2.5}
     volumes:
       - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/config.yaml
+        source: ${LITELLM_CONFIG_FILE:?Set LITELLM_CONFIG_FILE}
         target: /app/config.yaml
         read_only: true
         bind:
@@ -328,8 +328,14 @@ services:
 networks:
   edge:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${LITELLM_EDGE_SUBNET:?Set LITELLM_EDGE_SUBNET}
   internal:
     driver: bridge
+    ipam:
+      config:
+        - subnet: ${LITELLM_INTERNAL_SUBNET:?Set LITELLM_INTERNAL_SUBNET}
 
 secrets:
   postgres_password:

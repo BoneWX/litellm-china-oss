@@ -295,6 +295,7 @@ Copy-Item -LiteralPath "docker/production/docker-compose.yml" -Destination (Join
 Copy-Item -LiteralPath "docker/production/compose.env.example" -Destination (Join-Path $deploymentDir "compose.env.example")
 Copy-Item -LiteralPath "docker/production/release.env.example" -Destination (Join-Path $deploymentDir "release.env.example")
 Copy-Item -LiteralPath "scripts/deploy-production.sh" -Destination (Join-Path $deploymentDir "deploy-production.sh")
+Copy-Item -LiteralPath "scripts/render-production-config.py" -Destination (Join-Path $deploymentDir "render-production-config.py")
 Copy-Item -LiteralPath "docker/production/nginx/componentized.conf.example" -Destination (Join-Path $deploymentDir "nginx/componentized.conf.example")
 Copy-Item -LiteralPath "docker/production/prometheus.yml.example" -Destination (Join-Path $deploymentDir "prometheus.yml.example")
 

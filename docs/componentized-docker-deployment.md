@@ -135,6 +135,7 @@ dist/releases/<version>/
   litellm-releases/
     <version>/
   litellm-production/
+    config.yaml
     compose.env
     release.env
     env/
@@ -150,6 +151,10 @@ dist/releases/<version>/
 ```
 
 `green/config.yaml`、`green/models`、证书和公开脚本继续从只读的 `/opt/litellm/litellm-offline` 挂载。部署用户不需要 `/opt` 的写权限。
+
+每次部署会从 `green/config.yaml` 生成 `~/litellm-production/config.yaml`。生成时加入 `use_x_forwarded_for: true`、固定 edge 子网作为可信代理范围、一跳代理计数以及登录限流使用的可信代理范围。生成文件再以只读方式挂载到 runtime。这样 green 仍是配置源，同时不会修改正在运行的旧配置文件。
+
+生产 Compose 固定网络子网为 `172.30.250.0/24` 和 `172.30.251.0/24`，分别用于 nginx 代理入口和内部服务。可信代理范围只包含 edge 子网。客户端伪造的 X-Forwarded-For 左侧地址不会用于 MCP 或登录来源判断。
 
 `~/litellm-production/archive` 映射到 runtime 内的 `/opt/litellm/backups`。该目录由同镜像的一次性初始化容器交给 runtime 用户 UID `65532`。`~/litellm-production/backups` 由部署脚本保存 PostgreSQL 升级前备份。
 
@@ -231,14 +236,15 @@ bash /home/ai-litellm/litellm-releases/v1.109.0-20261228-initial/deployment/depl
 
 1. 校验镜像归档 SHA256。
 2. 导入三个镜像并检查标签。
-3. 生成临时 `release.env`。
-4. 检查 Compose 配置。
-5. 启动 PostgreSQL。
-6. 备份数据库到 `/home/ai-litellm/litellm-production/backups`。
-7. 在旧应用仍运行的情况下执行兼容数据库迁移。
-8. 使用新版本启动全部服务并等待健康检查。
-9. 验证 Nginx 到 runtime、UI 和内部 metrics 的请求。
-10. 健康检查通过后，原子更新 `/home/ai-litellm/litellm-production/release.env`。
+3. 从 green 配置生成带可信代理设置的生产配置。
+4. 生成临时 `release.env`。
+5. 检查 Compose 配置。
+6. 启动 PostgreSQL。
+7. 备份数据库到 `/home/ai-litellm/litellm-production/backups`。
+8. 在旧应用仍运行的情况下执行兼容数据库迁移。
+9. 使用新版本启动全部服务并等待健康检查。
+10. 验证 Nginx 到 runtime、UI 和内部 metrics 的请求。
+11. 健康检查通过后，原子更新 `/home/ai-litellm/litellm-production/release.env`。
 
 迁移失败时旧应用继续运行。新版本启动失败时，脚本使用上一份 `release.env` 重新启动旧版本。迁移必须遵循先扩展、后切换、最后清理的兼容原则。
 
