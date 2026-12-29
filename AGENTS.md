@@ -166,6 +166,7 @@ Before requesting maintainer review, verify the current PR tip passes required C
 - PostgreSQL 和 Prometheus 必须继续引用外部卷 `litellm_postgres_data` 和 `litellm-offline_prometheus_data`。禁止使用 `docker compose down -v` 验证部署
 - GitHub 在这个项目中只用于同步源码，不承担生产镜像构建、生产验证或生产部署。不要为了生产发布新增 GitHub Actions、Jenkins、自托管 Runner 或外部 Registry 依赖
 - 正式镜像在个人 Windows 开发机通过 `scripts/release.ps1` 构建。该脚本拒绝脏工作区正式发布，生成三个同版本镜像、镜像归档、SHA256、`release.json` 和配套部署文件。`-AllowDirty` 只用于本地测试构建，不能与 `-Upload` 同时使用
+- 发布校验文件必须使用 LF 换行，上传后的远端发布目录必须执行 `chmod -R go-rwx`。部署脚本在加载镜像前必须通过 `sha256sum -c`
 - 生产升级通过办公网络传到 `litellm-ai` 后执行发布包内的 `deploy-production.sh <version>`。脚本负责归档校验、镜像导入、PostgreSQL 备份、兼容迁移、版本切换、健康检查和失败时恢复上一版本。回退使用 `deploy-production.sh <version> --rollback`
 - 发布包通过 SSH 传到部署用户主目录下的 `~/litellm-releases`，部署状态放在 `~/litellm-production`。当前生效的镜像标签单独保存在 `~/litellm-production/release.env`，不要写回 `compose.env`。发布失败时保留旧 `release.env`，避免服务器重启后误用未验证版本
 - `/opt/litellm/litellm-offline` 只作为 root 所有的只读配置和证书来源，不要求 SSH 用户修改其中内容。数据库备份和部署元数据使用 `~/litellm-production/backups`；runtime 归档目录使用 `~/litellm-production/archive`，由一次性初始化容器授予 runtime UID 65532 写权限

@@ -268,7 +268,7 @@ Invoke-External "docker" @(
 )
 
 $sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $archivePath).Hash.ToLowerInvariant()
-$checksumText = "$sha256  $archiveName$([Environment]::NewLine)"
+$checksumText = "$sha256  $archiveName`n"
 [System.IO.File]::WriteAllText($checksumPath, $checksumText, [System.Text.UTF8Encoding]::new($false))
 
 $manifest = [ordered]@{
@@ -313,6 +313,10 @@ if ($Upload) {
         "-r",
         (Join-Path $deploymentDir "*"),
         "${TargetHost}:${remoteReleaseDir}/deployment/"
+    )
+    Invoke-External "ssh" @(
+        $TargetHost,
+        "chmod -R go-rwx '$remoteReleaseDir'"
     )
 }
 
