@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 usage() {
     printf 'Usage: %s <version> [--rollback]\n' "$0" >&2

@@ -156,7 +156,7 @@ dist/releases/<version>/
 
 生产 Compose 固定网络子网为 `172.30.250.0/24` 和 `172.30.251.0/24`，分别用于 nginx 代理入口和内部服务。可信代理范围只包含 edge 子网。客户端伪造的 X-Forwarded-For 左侧地址不会用于 MCP 或登录来源判断。
 
-`~/litellm-production/archive` 映射到 runtime 内的 `/opt/litellm/backups`。该目录由同镜像的一次性初始化容器交给 runtime 用户 UID `65532`。`~/litellm-production/backups` 由部署脚本保存 PostgreSQL 升级前备份。
+`~/litellm-production/archive` 映射到 runtime 内的 `/opt/litellm/backups`。该目录由同镜像的一次性初始化容器交给 runtime 用户 UID `65532`。`~/litellm-production/backups` 由部署脚本保存 PostgreSQL 升级前备份，部署脚本设置 `umask 077`，备份及其 SHA256 文件权限固定为 `600`。
 
 `runtime.env` 包含数据库连接、主密钥、模型供应商、OCR、邮件和账单相关变量。`migrations.env` 只需要数据库连接。PostgreSQL 密码放在单独文件中，并通过 Docker secret 提供。
 
