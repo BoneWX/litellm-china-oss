@@ -19,16 +19,23 @@ case "$mode" in
 esac
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-production_root="${LITELLM_PRODUCTION_ROOT:-/opt/litellm/litellm-offline}"
-release_dir="${LITELLM_RELEASE_DIR:-$production_root/releases/$version}"
+release_root="${LITELLM_RELEASE_ROOT:-$HOME/litellm-releases}"
+state_root="${LITELLM_STATE_ROOT:-$HOME/litellm-production}"
+release_dir="${LITELLM_RELEASE_DIR:-$release_root/$version}"
 compose_file="${LITELLM_COMPOSE_FILE:-$script_dir/docker-compose.yml}"
-compose_env="${LITELLM_COMPOSE_ENV:-$production_root/production/compose.env}"
-release_env="$production_root/production/release.env"
-backup_dir="${LITELLM_BACKUP_DIR:-/opt/litellm/backups}"
+compose_env="${LITELLM_COMPOSE_ENV:-$state_root/compose.env}"
+release_env="$state_root/release.env"
+backup_dir="${LITELLM_BACKUP_DIR:-$state_root/backups}"
+archive_dir="${LITELLM_ARCHIVE_DIR:-$state_root/archive}"
 archive="$release_dir/litellm-images-$version.tar"
 checksum="$archive.sha256"
 manifest="$release_dir/release.json"
 candidate_env="$release_dir/release.env"
+
+mkdir -p "$state_root" "$backup_dir" "$archive_dir"
+export LITELLM_STATE_DIR="$state_root"
+export LITELLM_ARCHIVE_DIR="$archive_dir"
+export LITELLM_STACK_DIR="${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}"
 
 for command in docker sha256sum flock install mktemp; do
     command -v "$command" >/dev/null 2>&1 || {
@@ -44,7 +51,7 @@ for file in "$archive" "$checksum" "$manifest" "$compose_file" "$compose_env"; d
     }
 done
 
-exec 9>"$production_root/deploy.lock"
+exec 9>"$state_root/deploy.lock"
 flock -n 9 || {
     printf 'Another deployment is already running.\n' >&2
     exit 1

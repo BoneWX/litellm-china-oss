@@ -116,7 +116,7 @@ dist/releases/<version>/
 
 ## 配置与密钥
 
-生产文件统一放在：
+`/opt/litellm/litellm-offline` 由 root 管理，部署用户只读使用：
 
 ```text
 /opt/litellm/litellm-offline/
@@ -125,7 +125,16 @@ dist/releases/<version>/
     models/
   custom_callbacks.py
   ssl/
-  production/
+  srv/scripts/
+```
+
+部署用户 `ai-litellm` 主目录保存可写部署状态：
+
+```text
+/home/ai-litellm/
+  litellm-releases/
+    <version>/
+  litellm-production/
     compose.env
     release.env
     env/
@@ -136,9 +145,13 @@ dist/releases/<version>/
     nginx/
       componentized.conf
     prometheus.yml
+    backups/
+    archive/
 ```
 
-`green/config.yaml`、`green/models` 和 `custom_callbacks.py` 以只读方式挂载到 runtime。备份目录保持可写，因为当前清理和归档任务仍在唯一 runtime 进程内执行。
+`green/config.yaml`、`green/models`、证书和公开脚本继续从只读的 `/opt/litellm/litellm-offline` 挂载。部署用户不需要 `/opt` 的写权限。
+
+`~/litellm-production/archive` 映射到 runtime 内的 `/opt/litellm/backups`。该目录由同镜像的一次性初始化容器交给 runtime 用户 UID `65532`。`~/litellm-production/backups` 由部署脚本保存 PostgreSQL 升级前备份。
 
 `runtime.env` 包含数据库连接、主密钥、模型供应商、OCR、邮件和账单相关变量。`migrations.env` 只需要数据库连接。PostgreSQL 密码放在单独文件中，并通过 Docker secret 提供。
 
@@ -158,7 +171,7 @@ dist/releases/<version>/
 部署时需要把示例中的域名和证书文件名替换为生产值，并保存为：
 
 ```text
-/opt/litellm/litellm-offline/production/nginx/componentized.conf
+/home/ai-litellm/litellm-production/nginx/componentized.conf
 ```
 
 ## 指标
@@ -168,7 +181,7 @@ dist/releases/<version>/
 部署时需要把示例保存为：
 
 ```text
-/opt/litellm/litellm-offline/production/prometheus.yml
+/home/ai-litellm/litellm-production/prometheus.yml
 ```
 
 Prometheus 只绑定宿主机回环地址，不直接暴露到公网。
@@ -208,7 +221,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -V
 在服务器执行对应发布包中的部署脚本：
 
 ```bash
-bash /opt/litellm/litellm-offline/releases/v1.109.0-20261228-initial/deployment/deploy-production.sh \
+bash /home/ai-litellm/litellm-releases/v1.109.0-20261228-initial/deployment/deploy-production.sh \
   v1.109.0-20261228-initial
 ```
 
@@ -219,11 +232,11 @@ bash /opt/litellm/litellm-offline/releases/v1.109.0-20261228-initial/deployment/
 3. 生成临时 `release.env`。
 4. 检查 Compose 配置。
 5. 启动 PostgreSQL。
-6. 备份数据库到 `/opt/litellm/backups`。
+6. 备份数据库到 `/home/ai-litellm/litellm-production/backups`。
 7. 在旧应用仍运行的情况下执行兼容数据库迁移。
 8. 使用新版本启动全部服务并等待健康检查。
 9. 验证 Nginx 到 runtime、UI 和内部 metrics 的请求。
-10. 健康检查通过后，原子更新 `production/release.env`。
+10. 健康检查通过后，原子更新 `/home/ai-litellm/litellm-production/release.env`。
 
 迁移失败时旧应用继续运行。新版本启动失败时，脚本使用上一份 `release.env` 重新启动旧版本。迁移必须遵循先扩展、后切换、最后清理的兼容原则。
 
@@ -234,7 +247,7 @@ bash /opt/litellm/litellm-offline/releases/v1.109.0-20261228-initial/deployment/
 应用回退使用保留在服务器上的历史发布包：
 
 ```bash
-bash /opt/litellm/litellm-offline/releases/<previous-version>/deployment/deploy-production.sh \
+bash /home/ai-litellm/litellm-releases/<previous-version>/deployment/deploy-production.sh \
   <previous-version> --rollback
 ```
 

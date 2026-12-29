@@ -57,7 +57,7 @@ services:
     image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
     pull_policy: ${LITELLM_PULL_POLICY:-never}
     env_file:
-      - ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/production/env/runtime.env
+      - ${LITELLM_STATE_DIR:?Set LITELLM_STATE_DIR}/env/runtime.env
     environment:
       CONFIG_FILE_PATH: /app/config.yaml
       ENABLE_OCR_ADAPTER: ${ENABLE_OCR_ADAPTER:-true}
@@ -81,6 +81,8 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+      runtime-storage-init:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD-SHELL
@@ -111,7 +113,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${LITELLM_BACKUP_DIR:-/opt/litellm/backups}
+        source: ${LITELLM_ARCHIVE_DIR:?Set LITELLM_ARCHIVE_DIR}
         target: /opt/litellm/backups
         bind:
           create_host_path: false
@@ -119,6 +121,28 @@ services:
     networks:
       - edge
       - internal
+
+  runtime-storage-init:
+    image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
+    pull_policy: ${LITELLM_PULL_POLICY:-never}
+    user: "0:0"
+    entrypoint: []
+    command:
+      - sh
+      - -c
+      - chown 65532:65532 /archive
+    cap_add:
+      - CHOWN
+    cap_drop:
+      - ALL
+    restart: "no"
+    volumes:
+      - type: bind
+        source: ${LITELLM_ARCHIVE_DIR:?Set LITELLM_ARCHIVE_DIR}
+        target: /archive
+        bind:
+          create_host_path: false
+    logging: *default-logging
 
   metrics-storage-init:
     image: ${LITELLM_RUNTIME_IMAGE:?Set LITELLM_RUNTIME_IMAGE}
@@ -206,7 +230,7 @@ services:
       - migration
     restart: "no"
     env_file:
-      - ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/production/env/migrations.env
+      - ${LITELLM_STATE_DIR:?Set LITELLM_STATE_DIR}/env/migrations.env
     depends_on:
       postgres:
         condition: service_healthy

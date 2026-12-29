@@ -4,7 +4,7 @@ param(
     [string]$Platform = "linux/amd64",
     [string]$OutputRoot = "dist/releases",
     [string]$TargetHost = "litellm-ai",
-    [string]$ProductionRoot = "/opt/litellm/litellm-offline",
+    [string]$RemoteReleaseRoot = "litellm-releases",
     [switch]$Upload,
     [switch]$AllowDirty,
     [switch]$SkipTests,
@@ -106,9 +106,15 @@ if ($Version -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
     throw "Version '$Version' contains unsupported characters"
 }
 
-if (-not $ProductionRoot.StartsWith("/") -or $ProductionRoot -notmatch '^/[A-Za-z0-9._/-]+$') {
-    throw "ProductionRoot must be an absolute POSIX path without spaces or quotes"
+if (
+    [string]::IsNullOrWhiteSpace($RemoteReleaseRoot) -or
+    $RemoteReleaseRoot.StartsWith("/") -or
+    $RemoteReleaseRoot -notmatch '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$' -or
+    ($RemoteReleaseRoot -split "/" | Where-Object { $_ -in @(".", "..") })
+) {
+    throw "RemoteReleaseRoot must be a relative path below the SSH user's home directory"
 }
+$RemoteReleaseRoot = $RemoteReleaseRoot.TrimEnd("/")
 
 $runtimeImage = "litellm-runtime:$Version"
 $uiImage = "litellm-ui:$Version"
@@ -125,7 +131,7 @@ $archivePath = Join-Path $releaseDir $archiveName
 $checksumPath = "$archivePath.sha256"
 $manifestPath = Join-Path $releaseDir "release.json"
 $deploymentDir = Join-Path $releaseDir "deployment"
-$remoteReleaseDir = "$ProductionRoot/releases/$Version"
+$remoteReleaseDir = "$RemoteReleaseRoot/$Version"
 
 if ($PlanOnly) {
     [ordered]@{
@@ -316,7 +322,7 @@ Write-Host "Archive: $archivePath"
 Write-Host "SHA256:  $sha256"
 if ($Upload) {
     Write-Host "Uploaded to: ${TargetHost}:${remoteReleaseDir}"
-    Write-Host "Deploy: ssh $TargetHost `"bash '$remoteReleaseDir/deployment/deploy-production.sh' '$Version'`""
+    Write-Host "Deploy: ssh $TargetHost `"bash '~/$remoteReleaseDir/deployment/deploy-production.sh' '$Version'`""
 } else {
-    Write-Host "Next: scp -r '$releaseDir' ${TargetHost}:${ProductionRoot}/releases/"
+    Write-Host "Next: scp -r '$releaseDir' ${TargetHost}:$RemoteReleaseRoot/"
 }
