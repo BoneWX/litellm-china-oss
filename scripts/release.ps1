@@ -295,6 +295,8 @@ Copy-Item -LiteralPath "docker/production/docker-compose.yml" -Destination (Join
 Copy-Item -LiteralPath "docker/production/compose.env.example" -Destination (Join-Path $deploymentDir "compose.env.example")
 Copy-Item -LiteralPath "docker/production/release.env.example" -Destination (Join-Path $deploymentDir "release.env.example")
 Copy-Item -LiteralPath "scripts/deploy-production.sh" -Destination (Join-Path $deploymentDir "deploy-production.sh")
+Copy-Item -LiteralPath "scripts/prepare-production-host.sh" -Destination (Join-Path $deploymentDir "prepare-production-host.sh")
+Copy-Item -LiteralPath "scripts/production-host-checks.py" -Destination (Join-Path $deploymentDir "production-host-checks.py")
 Copy-Item -LiteralPath "scripts/render-production-config.py" -Destination (Join-Path $deploymentDir "render-production-config.py")
 Copy-Item -LiteralPath "docker/production/nginx/componentized.conf.example" -Destination (Join-Path $deploymentDir "nginx/componentized.conf.example")
 Copy-Item -LiteralPath "docker/production/prometheus.yml.example" -Destination (Join-Path $deploymentDir "prometheus.yml.example")
@@ -327,7 +329,9 @@ Write-Host "Archive: $archivePath"
 Write-Host "SHA256:  $sha256"
 if ($Upload) {
     Write-Host "Uploaded to: ${TargetHost}:${remoteReleaseDir}"
+    Write-Host "Prepare: ssh $TargetHost `"bash '~/$remoteReleaseDir/deployment/prepare-production-host.sh' '$Version'`""
     Write-Host "Deploy: ssh $TargetHost `"bash '~/$remoteReleaseDir/deployment/deploy-production.sh' '$Version'`""
 } else {
     Write-Host "Next: scp -r '$releaseDir' ${TargetHost}:$RemoteReleaseRoot/"
+    Write-Host "Prepare: ssh $TargetHost `"bash '~/$RemoteReleaseRoot/$Version/deployment/prepare-production-host.sh' '$Version'`""
 }

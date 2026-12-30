@@ -114,6 +114,41 @@ dist/releases/<version>/
 
 `release.json` 记录 Git 提交、构建时间、平台、三个镜像标签和镜像 ID。镜像归档只包含程序与运行环境，不包含 `.env`、数据库密码、模型 API Key 或证书私钥。
 
+## 主机准备与预检
+
+发布包内提供 `prepare-production-host.sh`，用于在首次切换或升级前一次完成可自动化的主机准备，并检查仍需要人工处理的项。脚本是幂等的，不会覆盖已经存在的环境文件、证书配置或密钥。
+
+```bash
+bash /home/ai-litellm/litellm-releases/<version>/deployment/prepare-production-host.sh \
+  <version>
+```
+
+默认执行会创建权限为 `700` 的 `~/litellm-production`、日志备份状态、环境、Nginx 和密钥目录。缺失的 `compose.env`、`nginx/componentized.conf` 和 `prometheus.yml` 会从发布包模板生成，并从只读 `green/config.yaml` 渲染生产配置。已有文件保持原样。
+
+首次从旧单体 Compose 切换时，可以让脚本从旧 LiteLLM 容器导入环境变量，避免手工拆分 `runtime.env` 和 `migrations.env` 时漏项：
+
+```bash
+bash /home/ai-litellm/litellm-releases/<version>/deployment/prepare-production-host.sh \
+  <version> --legacy-container litellm-offline-litellm-1
+```
+
+导入只写入尚不存在的文件，不打印变量值，也不会覆盖已有文件。脚本会保存容器中的安全环境变量，从 `DATABASE_URL` 生成 `migrations.env` 和 PostgreSQL 密码文件。包含特殊字符而无法可靠写入 Compose 环境文件的变量会列出变量名，由操作者人工迁移。
+
+脚本随后检查以下前提：
+
+- 发布包、SHA256 和 `release.json`
+- Docker 守护进程、`linux/amd64` 架构和 Compose v2
+- `litellm_postgres_data`、`litellm-offline_prometheus_data` 两个外部卷
+- nginx、PostgreSQL、Prometheus 和 OCR 的本地基础镜像
+- 渲染后的 Compose、固定网络子网和端口占用
+- `green` 配置引用的环境变量是否都由 `runtime.env` 或 `compose.env` 提供
+- `runtime.env`、`migrations.env` 与 PostgreSQL 密码的一致性
+- Nginx 上游、证书文件和 Prometheus `metrics:4001`
+- `/opt/litellm/backups` 的 runtime UID 和 setgid 共享组权限
+- 旧 `litellm-offline` 项目和当前 `litellm-components` 项目的运行状态
+
+只检查、不创建目录和模板时添加 `--check`。脚本发现阻塞项时返回非零，并在修正后可以直接重复执行。通过后会输出下一次 `deploy-production.sh` 命令。首次切换时，仍需先停止持有 80、443 或 9090 端口的旧 Compose 项目，再执行部署。
+
 ## 配置与密钥
 
 `/opt/litellm/litellm-offline` 由 root 管理，部署用户只读使用：
@@ -221,13 +256,14 @@ litellm-offline_prometheus_data
 满足以下条件后才可以切换生产流量。
 
 1. Windows 已通过 `scripts/release.ps1` 构建并上传同版本发布包。
-2. `runtime.env`、`migrations.env` 和 `postgres_password` 已按实际变量拆分。
-3. `compose.env` 已按生产路径、端口和资源限制填写。
-4. `green/config.yaml`、`green/models` 和回调文件检查通过。
-5. Nginx 目标配置已替换域名和证书路径。
-6. Prometheus 目标配置指向 `metrics:4001`。
-7. 已确认两个现有外部卷存在。
-8. 首次从旧单体项目切换时，先停止旧 Compose 项目，避免端口和数据连接冲突。
+2. `prepare-production-host.sh <version>` 已通过全部预检。
+3. `runtime.env`、`migrations.env` 和 `postgres_password` 已按实际变量拆分。
+4. `compose.env` 已按生产路径、端口和资源限制填写。
+5. `green/config.yaml`、`green/models` 和回调文件检查通过。
+6. Nginx 目标配置已替换域名和证书路径。
+7. Prometheus 目标配置指向 `metrics:4001`。
+8. 已确认两个现有外部卷存在。
+9. 首次从旧单体项目切换时，先停止旧 Compose 项目，避免端口和数据连接冲突。
 
 ## 切换步骤
 
@@ -240,6 +276,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -V
 在服务器执行对应发布包中的部署脚本：
 
 ```bash
+bash /home/ai-litellm/litellm-releases/v1.109.0-20261228-initial/deployment/prepare-production-host.sh \
+  v1.109.0-20261228-initial
+
 bash /home/ai-litellm/litellm-releases/v1.109.0-20261228-initial/deployment/deploy-production.sh \
   v1.109.0-20261228-initial
 ```
