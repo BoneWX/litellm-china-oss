@@ -570,8 +570,15 @@ if [[ "$root_access" == true ]]; then
     if run_as_nas_sync /usr/local/bin/nas-sync version >/dev/null 2>&1; then
         printf '\nNAS synchronization status:\n'
         run_as_nas_sync /usr/local/bin/nas-sync status --config /etc/nas-sync/config.yaml --json || true
-        printf '\nNAS synchronization dry run:\n'
-        run_as_nas_sync /usr/local/bin/nas-sync run --config /etc/nas-sync/config.yaml --all --dry-run || true
+        if run_as_nas_sync test -r "$archive_cleanup_dir" \
+            && run_as_nas_sync test -w "$archive_cleanup_dir" \
+            && run_as_nas_sync test -x "$archive_cleanup_dir"
+        then
+            printf '\nNAS synchronization dry run:\n'
+            run_as_nas_sync /usr/local/bin/nas-sync run --config /etc/nas-sync/config.yaml --all --dry-run || true
+        else
+            block "nas-sync identity cannot read, write, and traverse $archive_cleanup_dir; dry-run not started"
+        fi
     else
         skip "Could not run nas-sync status and dry-run as nas-sync"
         root_skipped=$((root_skipped + 1))
