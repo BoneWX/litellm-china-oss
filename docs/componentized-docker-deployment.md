@@ -149,6 +149,26 @@ bash /home/ai-litellm/litellm-releases/<version>/deployment/prepare-production-h
 
 只检查、不创建目录和模板时添加 `--check`。脚本发现阻塞项时返回非零，并在修正后可以直接重复执行。通过后会输出下一次 `deploy-production.sh` 命令。首次切换时，仍需先停止持有 80、443 或 9090 端口的旧 Compose 项目，再执行部署。
 
+## 独立数据盘的容器存储迁移
+
+当主机把独立大容量卷挂载到 `/data` 时，Docker 和 containerd 的数据根目录都应迁到该卷，避免镜像层、容器日志和数据库卷继续增长在系统盘。迁移必须同时覆盖 `/var/lib/docker` 和 `/var/lib/containerd`，不能只修改 Docker 的 `data-root`。
+
+仓库提供默认只预检的迁移脚本：
+
+```bash
+sudo bash scripts/migrate-container-storage-to-data.sh --data-root /data
+```
+
+预检会确认 `/data` 是独立文件系统、空间满足完整复制要求、目标目录为空，并报告迁移源和目标。它不会停止服务或修改配置。进入维护窗口后，只有显式执行以下命令才会停止 Docker、Docker socket 和 containerd，复制并校验两个数据根，切换配置，再验证镜像、卷、容器和旧 LiteLLM 健康状态：
+
+```bash
+sudo bash scripts/migrate-container-storage-to-data.sh --data-root /data --execute
+```
+
+迁移脚本在 `/data` 保存配置备份。原 `/var/lib/docker` 和 `/var/lib/containerd` 保持不动，作为回滚副本，稳定观察期内不能删除。只有确认迁移后的旧栈、数据库卷和新分体栈都正常，并经过单独确认后，才清理根盘上的原副本释放空间。
+
+内网切换分体架构前还应把数据库升级前备份目录显式放到 `/data` 下，不依赖用户主目录所在的系统盘。归档同步仍继续使用既有 `/opt/litellm/backups`，不能因为迁移容器数据根而改变数据库归档和 NAS 同步路径。
+
 ## 配置与密钥
 
 `/opt/litellm/litellm-offline` 由 root 管理，部署用户只读使用：
