@@ -227,6 +227,8 @@ sudo find /opt/litellm/backups -type f -exec chmod 0660 {} +
 
 `runtime.env` 包含数据库连接、主密钥、模型供应商、OCR、邮件和账单相关变量。`migrations.env` 只需要数据库连接。PostgreSQL 密码放在单独文件中，并通过 Docker secret 提供。
 
+`runtime.env` 是 runtime 应用配置的唯一来源。`litellm` 服务通过 `env_file` 加载它，不应在 `environment` 中重复声明 `ENABLE_OCR_ADAPTER` 或 `OCR_*`。Compose 插值不会读取服务级 `env_file`，重复声明会用空值或默认值覆盖 `runtime.env`。
+
 `compose.env` 保存数据库名称、资源限制、路径和端口等稳定配置。`release.env` 只保存当前生效的三个镜像标签，由部署脚本在健康检查成功后原子替换。发布失败时保留旧文件，避免服务器重启后误用未验证镜像。
 
 仓库中的环境文件只包含变量名称和占位值。服务器上的真实文件权限应限制为部署用户可读，不能提交到 Git。

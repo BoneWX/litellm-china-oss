@@ -60,16 +60,8 @@ services:
       - ${LITELLM_STATE_DIR:?Set LITELLM_STATE_DIR}/env/runtime.env
     environment:
       CONFIG_FILE_PATH: /app/config.yaml
-      ENABLE_OCR_ADAPTER: ${ENABLE_OCR_ADAPTER:-true}
       LITELLM_UI_ENABLED: "false"
       LITELLM_LOCAL_MODEL_COST_MAP: "true"
-      OCR_ADAPTER_URL: ${OCR_ADAPTER_URL:-http://ocr-adapter:8010/ocr}
-      OCR_ALLOW_REMOTE_IMAGE_URL: ${OCR_ALLOW_REMOTE_IMAGE_URL:-false}
-      OCR_FAIL_OPEN: ${OCR_FAIL_OPEN:-false}
-      OCR_MAX_IMAGES_PER_REQUEST: ${OCR_MAX_IMAGES_PER_REQUEST:-4}
-      OCR_TARGET_MODELS: ${OCR_TARGET_MODELS:-}
-      OCR_TIMEOUT: ${OCR_TIMEOUT:-60}
-      OCR_VISION_MODELS: ${OCR_VISION_MODELS:-}
       PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus-multiproc
       PYTHONUNBUFFERED: "1"
       TZ: Asia/Shanghai
