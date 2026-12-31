@@ -86,7 +86,7 @@ runtime 镜像保留 Python Prisma 查询引擎、Rust 扩展、管理 API 和�
 
 生产 runtime 和 migrations 构建固定为 `linux/amd64`。`uv` 基础镜像使用当前办公网络可访问的华为云 SWR 镜像，并通过清单摘要锁定版本。
 
-`ui/Dockerfile` 生成独立管理页面。UI 容器以 nginx 提供静态页面，并读取 `LITELLM_BACKEND_URL` 生成前端运行时配置。该地址应该是浏览器可访问的公开来源地址。
+`ui/Dockerfile` 生成独立管理页面。UI 容器以 nginx 提供静态页面。UI 与 LiteLLM API 由同一个 nginx 入口提供时，页面默认使用当前访问地址作为同源后端，因此通过域名或 IP 访问都不需要写入固定来源地址。只有 UI 与 API 确实位于不同来源时，才在 `compose.env` 中设置 `LITELLM_UI_BACKEND_URL`；该值必须能从用户浏览器访问，并且协议与证书有效。
 
 UI 的 Node 和 nginx 基础镜像使用当前办公网络可访问的华为云 SWR 路径，并通过各自 `linux/amd64` 清单摘要锁定版本。
 

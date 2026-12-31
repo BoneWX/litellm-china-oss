@@ -5,7 +5,7 @@ runtime_dir=/tmp/litellm-ui
 runtime_file=$runtime_dir/runtime-config.json
 rm -f "$runtime_file" 2>/dev/null || true
 
-if [ "${LITELLM_BACKEND_URL+x}" = "" ]; then
+if [ -z "${LITELLM_BACKEND_URL:-}" ]; then
   exit 0
 fi
 

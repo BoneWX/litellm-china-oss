@@ -173,7 +173,7 @@ services:
     image: ${LITELLM_UI_IMAGE:?Set LITELLM_UI_IMAGE}
     pull_policy: ${LITELLM_PULL_POLICY:-never}
     environment:
-      LITELLM_BACKEND_URL: ${LITELLM_PUBLIC_URL:?Set LITELLM_PUBLIC_URL}
+      LITELLM_BACKEND_URL: ${LITELLM_UI_BACKEND_URL:-}
       TZ: Asia/Shanghai
     expose:
       - "3000"

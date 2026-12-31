@@ -63,6 +63,7 @@ def ui_container() -> Iterator[tuple[str, str]]:
             "run", "-d", "--name", container, "--network", network,
             "--user", ARBITRARY_UID,
             "--read-only", "--tmpfs", "/tmp",
+            "--env", "LITELLM_BACKEND_URL=",
             IMAGE,
         )
         yield network, container
@@ -130,3 +131,22 @@ def test_ui_serves_as_arbitrary_uid_read_only(ui_container: tuple[str, str]) -> 
             f"GET {path} returned {page.stdout.strip()!r} as uid {ARBITRARY_UID}.\n"
             f"{_container_logs(container)}"
         )
+
+    for path in (
+        "/ui/__next._tree.txt",
+        "/ui/home/__next._tree.txt",
+        "/ui/home/__next._full.txt",
+        "/ui/home/index.txt",
+    ):
+        flight = _probe(network, container, path)
+        assert flight.stdout.strip() == "200", (
+            f"GET {path} returned {flight.stdout.strip()!r} as uid {ARBITRARY_UID}.\n"
+            f"{_container_logs(container)}"
+        )
+
+    runtime_config = _probe(network, container, "/ui/litellm-runtime-config.json")
+    assert runtime_config.stdout.strip() == "404", (
+        "An empty LITELLM_BACKEND_URL must keep the UI same-origin instead of "
+        "publishing an absolute backend URL.\n"
+        f"{_container_logs(container)}"
+    )
