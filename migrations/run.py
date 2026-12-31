@@ -27,23 +27,63 @@ Env vars:
 
 import os
 import sys
+from collections.abc import Callable
+from typing import Final
 
 from litellm_proxy_extras._logging import logger
 from litellm_proxy_extras.utils import ProxyExtrasDBManager, str_to_bool
 
 from litellm.proxy.db.db_url_settings import DatabaseURLSettings
 
+PENDING_MIGRATIONS_EXIT_CODE: Final = 10
+
+
+def _apply_database_url() -> bool:
+    DatabaseURLSettings.from_env().apply_to_env()
+    return bool(os.getenv("DATABASE_URL"))
+
+
+def pending_migration_check(
+    pending_names: Callable[[], tuple[str, ...]],
+    *,
+    use_db_push: bool,
+) -> int:
+    if use_db_push:
+        sys.stdout.write("Prisma db push mode requires a full database backup.\n")
+        return PENDING_MIGRATIONS_EXIT_CODE
+
+    pending: Final = pending_names()
+    if not pending:
+        sys.stdout.write("No pending Prisma migrations.\n")
+        return 0
+
+    sys.stdout.write(f"{len(pending)} pending Prisma migration(s): {', '.join(pending)}\n")
+    return PENDING_MIGRATIONS_EXIT_CODE
+
 
 def main() -> int:
-    # Assemble DATABASE_URL from the discrete DATABASE_* env vars, matching
-    # the gateway/backend startup path (IAM mint or password auth). Leaves an
-    # operator-pinned DATABASE_URL untouched.
-    DatabaseURLSettings.from_env().apply_to_env()
+    args: Final = tuple(sys.argv[1:])
+    use_db_push: Final = str_to_bool(os.getenv("USE_PRISMA_DB_PUSH"))
 
-    if not os.getenv("DATABASE_URL"):
+    if args == ("--has-pending-migrations",):
+        if not use_db_push and not _apply_database_url():
+            logger.error(
+                "DATABASE_URL is not set and could not be assembled from the "
+                "DATABASE_* env vars — cannot inspect pending migrations."
+            )
+            return 1
+        return pending_migration_check(
+            ProxyExtrasDBManager.pending_migration_names,
+            use_db_push=use_db_push,
+        )
+
+    if args:
+        sys.stderr.write(f"Unknown migration entrypoint arguments: {' '.join(args)}\n")
+        return 2
+
+    if not _apply_database_url():
         logger.error(
-            "DATABASE_URL is not set and could not be assembled from the "
-            "DATABASE_* env vars — cannot run migrations."
+            "DATABASE_URL is not set and could not be assembled from the DATABASE_* env vars — cannot run migrations."
         )
         return 1
 
@@ -51,7 +91,6 @@ def main() -> int:
     # diff-and-force recovery from v1 that caused schema thrashing during
     # rolling deploys. Set USE_V2_MIGRATION_RESOLVER=false to opt back into v1.
     use_v2 = str_to_bool(os.getenv("USE_V2_MIGRATION_RESOLVER", "true"))
-    use_db_push = str_to_bool(os.getenv("USE_PRISMA_DB_PUSH"))
 
     logger.info(
         "Starting prisma migration job (use_migrate=%s, use_v2_resolver=%s)",

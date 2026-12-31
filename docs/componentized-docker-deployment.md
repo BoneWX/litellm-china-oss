@@ -313,11 +313,12 @@ bash /home/ai-litellm/litellm-releases/v1.109.0-20261228-initial/deployment/depl
 4. 生成临时 `release.env`。
 5. 检查 Compose 配置。
 6. 启动 PostgreSQL。
-7. 备份数据库到 `/home/ai-litellm/litellm-production/backups`。
-8. 在旧应用仍运行的情况下执行兼容数据库迁移。
-9. 使用新版本启动全部服务并等待健康检查。
-10. 验证 Nginx 到 runtime、UI 和内部 metrics 的请求。
-11. 健康检查通过后，原子更新 `/home/ai-litellm/litellm-production/release.env`。
+7. 只读检查新迁移镜像是否存在尚未执行的 Prisma 迁移。
+8. 只有存在待执行迁移或无法确认状态时，才备份数据库到 `/home/ai-litellm/litellm-production/backups`。
+9. 在旧应用仍运行的情况下执行兼容数据库迁移和数据库维护。
+10. 使用新版本启动全部服务并等待健康检查。
+11. 验证 Nginx 到 runtime、UI 和内部 metrics 的请求。
+12. 健康检查通过后，原子更新 `/home/ai-litellm/litellm-production/release.env`。
 
 迁移失败时旧应用继续运行。新版本启动失败时，脚本使用上一份 `release.env` 重新启动旧版本。迁移必须遵循先扩展、后切换、最后清理的兼容原则。
 
@@ -332,6 +333,6 @@ bash /home/ai-litellm/litellm-releases/<previous-version>/deployment/deploy-prod
   <previous-version> --rollback
 ```
 
-回退模式仍然校验镜像、导入镜像和备份数据库，但跳过数据库迁移。数据库迁移采用先扩展、后切换、最后清理的方式，在旧版本仍可能需要回退时不能立即删除字段或表。
+回退模式仍然校验并导入镜像，但跳过数据库迁移和完整数据库备份。数据库迁移采用先扩展、后切换、最后清理的方式，在旧版本仍可能需要回退时不能立即删除字段或表。
 
 第一阶段接受短暂停机。优先保证端口收敛、自动重启、资源限制、配置只读、备份恢复和明确的数据卷，不引入 Kubernetes 或多主机编排。

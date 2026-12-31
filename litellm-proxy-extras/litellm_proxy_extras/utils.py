@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 from litellm_proxy_extras import prisma_toolchain
 from litellm_proxy_extras._logging import logger
 from litellm_proxy_extras._redaction import _redact_credentials
+from litellm_proxy_extras.migration_data_checks import pending_migrations
 from litellm_proxy_extras.migration_dry_run import dry_run
 from litellm_proxy_extras.migration_dry_run import report as dry_run_report
 from litellm_proxy_extras.migration_lock import held_migration_lock
@@ -1489,6 +1490,25 @@ class ProxyExtrasDBManager:
         except psycopg.OperationalError as exc:
             return (False, f"Could not reach the database: {_redact_credentials(str(exc))}")
         return (result.ok, dry_run_report(result))
+
+    @staticmethod
+    def pending_migration_names() -> tuple[str, ...]:
+        import psycopg
+
+        database_url: Final = os.environ.get("DATABASE_URL")
+        if not database_url:
+            raise RuntimeError("DATABASE_URL is not set.")
+        direct_url: Final = ProxyExtrasDBManager._strip_prisma_query_params(
+            os.environ.get("DIRECT_URL") or database_url
+        )
+        schema: Final = ProxyExtrasDBManager._prisma_schema_param(database_url) or "public"
+        migrations_dir: Final = Path(ProxyExtrasDBManager._get_prisma_dir()) / "migrations"
+        try:
+            with psycopg.connect(direct_url, connect_timeout=10, autocommit=True) as connection:
+                pending: Final = pending_migrations(connection, schema, migrations_dir)
+        except psycopg.OperationalError as exc:
+            raise RuntimeError(f"Could not reach the database: {_redact_credentials(str(exc))}") from exc
+        return tuple(name for name, _ in pending)
 
     @staticmethod
     def build_request_log_indexes(build: Callable[[str, str], bool] = ensure_request_log_indexes) -> bool:

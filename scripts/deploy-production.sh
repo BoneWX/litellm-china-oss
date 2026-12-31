@@ -135,14 +135,41 @@ printf '%s\n' \
 compose config -q
 compose up -d --wait --wait-timeout 120 postgres
 
-mkdir -p "$backup_dir"
-backup_file="$backup_dir/pre-${mode#--}-$version-$(date -u +%Y%m%dT%H%M%SZ).dump"
-printf 'Backing up PostgreSQL to %s...\n' "$backup_file"
-compose exec -T postgres \
-    sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' \
-    > "$backup_file"
-test -s "$backup_file"
-sha256sum "$backup_file" > "$backup_file.sha256"
+backup_file=""
+backup_required=true
+if [[ "$mode" == "rollback" ]]; then
+    printf 'Rollback mode: skipping database backup and migrations.\n'
+    backup_required=false
+else
+    if compose --profile migration run --rm --no-deps migrations --has-pending-migrations; then
+        pending_check_status=0
+    else
+        pending_check_status=$?
+    fi
+    case "$pending_check_status" in
+        0)
+            printf 'No pending Prisma migrations: skipping full database backup.\n'
+            backup_required=false
+            ;;
+        10)
+            printf 'Pending Prisma migrations: full database backup required.\n'
+            ;;
+        *)
+            printf 'Could not determine pending Prisma migrations: keeping full database backup.\n' >&2
+            ;;
+    esac
+fi
+
+if [[ "$backup_required" == true ]]; then
+    mkdir -p "$backup_dir"
+    backup_file="$backup_dir/pre-${mode#--}-$version-$(date -u +%Y%m%dT%H%M%SZ).dump"
+    printf 'Backing up PostgreSQL to %s...\n' "$backup_file"
+    compose exec -T postgres \
+        sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' \
+        > "$backup_file"
+    test -s "$backup_file"
+    sha256sum "$backup_file" > "$backup_file.sha256"
+fi
 
 if [[ "$mode" == "deploy" ]]; then
     printf 'Running database migrations...\n'
@@ -170,5 +197,5 @@ if ! install -m 0644 "$candidate_env" "$release_env.tmp" || ! mv "$release_env.t
 fi
 
 printf 'Release %s is active.\n' "$version"
-printf 'Database backup: %s\n' "$backup_file"
+printf 'Database backup: %s\n' "${backup_file:-skipped}"
 printf 'Active image tags: %s\n' "$release_env"
