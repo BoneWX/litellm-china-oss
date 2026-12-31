@@ -75,8 +75,11 @@ skip() {
 section "Host"
 printf 'host=%s user=%s uid=%s arch=%s time=%s\n' \
     "$(hostname)" "$(id -un)" "$(id -u)" "$(uname -m)" "$(date -Is)"
-df -h / "$HOME" /opt/litellm /var/lib/docker
-df -i / "$HOME" /opt/litellm /var/lib/docker
+df -h / "$HOME" /opt/litellm /var/lib/docker /var/lib/containerd /data 2>/dev/null || true
+df -i / "$HOME" /opt/litellm /var/lib/docker /var/lib/containerd /data 2>/dev/null || true
+if findmnt -T /data >/dev/null 2>&1; then
+    findmnt -T /data -o TARGET,SOURCE,FSTYPE,OPTIONS
+fi
 
 case "$(uname -m)" in
     x86_64|amd64)
@@ -100,6 +103,13 @@ section "Docker"
 if docker info >/dev/null 2>&1; then
     pass "Docker daemon is accessible to $(id -un)"
     printf 'docker_version=%s\n' "$(docker version --format '{{.Server.Version}}')"
+    docker_root="$(docker info --format '{{.DockerRootDir}}')"
+    printf 'docker_root=%s\n' "$docker_root"
+    if [[ "$docker_root" == /data/* ]]; then
+        pass "Docker data root is on /data"
+    elif [[ -d /data ]]; then
+        warn "Docker data root remains outside /data: $docker_root"
+    fi
     architecture="$(docker info --format '{{.Architecture}}')"
     case "$architecture" in
         x86_64|amd64)
@@ -118,6 +128,21 @@ if compose_version="$(docker compose version 2>/dev/null)"; then
     pass "Docker Compose v2 is available"
 else
     block "Docker Compose v2 is not available"
+fi
+
+section "Containerd"
+if command -v containerd >/dev/null 2>&1; then
+    containerd_config="$(containerd config dump 2>/dev/null || true)"
+    containerd_root="$(printf '%s\n' "$containerd_config" | awk -F" = " '$1 == "root" {gsub(/\047/, "", $2); print $2; exit}')"
+    containerd_state="$(printf '%s\n' "$containerd_config" | awk -F" = " '$1 == "state" {gsub(/\047/, "", $2); print $2; exit}')"
+    printf 'containerd_root=%s containerd_state=%s\n' "$containerd_root" "$containerd_state"
+    if [[ "$containerd_root" == /data/* ]]; then
+        pass "Containerd root is on /data"
+    elif [[ -d /data ]]; then
+        warn "Containerd root remains outside /data: $containerd_root"
+    fi
+else
+    warn "Containerd command not found"
 fi
 
 printf '\nCurrent containers:\n'
