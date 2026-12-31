@@ -153,7 +153,10 @@ config_changed=false
 
 rollback() {
     local rc=$?
-    trap - ERR
+    if [[ $# -gt 0 && -n "$1" ]]; then
+        rc="$1"
+    fi
+    trap - ERR INT TERM HUP
     printf 'Migration failed with exit code %s. Restoring the original storage configuration.\n' "$rc" >&2
 
     if [[ "$config_changed" == true ]]; then
@@ -183,6 +186,9 @@ rollback() {
     exit "$rc"
 }
 trap rollback ERR
+trap 'rollback 130' INT
+trap 'rollback 143' TERM
+trap 'rollback 129' HUP
 
 install -d -o root -g root -m 0710 "$docker_target"
 install -d -o root -g root -m 0700 "$containerd_target"
@@ -317,7 +323,7 @@ if [[ -f "$legacy_dir/docker-compose.yml" ]]; then
     [[ "$(docker inspect --format '{{.State.Status}}' litellm-offline-prometheus-1)" == running ]]
 fi
 
-trap - ERR
+trap - ERR INT TERM HUP
 
 printf 'Container storage migration completed.\n'
 printf 'docker_root=%s\n' "$actual_docker_root"
