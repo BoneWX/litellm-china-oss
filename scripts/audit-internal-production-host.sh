@@ -215,13 +215,17 @@ eligible = {
     if key not in denied and not key.startswith(denied_prefixes)
 }
 safe_keys = sorted(key for key, value in eligible.items() if safely_replayable(value))
-manual_keys = sorted(key for key, value in eligible.items() if not safely_replayable(value))
+empty_keys = sorted(key for key, value in eligible.items() if value == "")
+manual_keys = sorted(
+    key for key, value in eligible.items() if value != "" and not safely_replayable(value)
+)
 missing_required = [key for key in ("DATABASE_URL", "LITELLM_MASTER_KEY", "LITELLM_SALT_KEY") if not values.get(key)]
 database_url = values.get("DATABASE_URL", "")
 parsed = urllib.parse.urlsplit(database_url) if database_url else None
 
 print("safe_import_count=" + str(len(safe_keys)))
 print("safe_import=" + ",".join(safe_keys))
+print("empty_optional=" + ",".join(empty_keys))
 print("manual_review=" + ",".join(manual_keys))
 print("required_missing=" + ",".join(missing_required))
 if parsed is not None:
@@ -397,6 +401,24 @@ if docker inspect "$db_container" >/dev/null 2>&1; then
         warn "Available disk is smaller than the raw database size; compressed pg_dump size must be validated before cutover"
     elif (( db_size_bytes > 0 )); then
         pass "Available disk is at least the raw database size"
+    fi
+
+    if cleanup_settings="$(
+        docker exec "$db_container" psql -U "$db_user" -d "$db_name" -At -F '|' \
+            -c "SELECT coalesce(param_value->>'maximum_spend_logs_cleanup_archive_enabled', ''), coalesce(param_value->>'maximum_spend_logs_cleanup_archive_directory', ''), coalesce(param_value->>'maximum_spend_logs_cleanup_cron', ''), coalesce(param_value->>'maximum_spend_logs_cleanup_timezone', '') FROM \"LiteLLM_Config\" WHERE param_name = 'general_settings';"
+    )"; then
+        printf 'cleanup_settings=%s\n' "$cleanup_settings"
+        archive_enabled="$(printf '%s\n' "$cleanup_settings" | awk -F'|' '{print $1}')"
+        configured_archive_dir="$(printf '%s\n' "$cleanup_settings" | awk -F'|' '{print $2}')"
+        if [[ "$archive_enabled" == "true" && "$configured_archive_dir" == "$archive_cleanup_dir" ]]; then
+            pass "Database cleanup archive continues to target the preserved shared directory"
+        elif [[ "$archive_enabled" == "true" ]]; then
+            block "Database cleanup archive is enabled but targets $configured_archive_dir instead of $archive_cleanup_dir"
+        else
+            warn "Database cleanup archive is not enabled in general_settings"
+        fi
+    else
+        warn "Could not read database cleanup archive settings"
     fi
 else
     block "PostgreSQL container not found: $db_container"
