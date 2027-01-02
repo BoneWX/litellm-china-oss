@@ -19,6 +19,8 @@ _SCRIPT: Final = _ROOT / "scripts" / "production-host-checks.py"
 
 
 class _ScriptModule(Protocol):
+    def seed_compose(self, args: object) -> int: ...
+
     def import_legacy(self, args: object) -> int: ...
 
     def validate_effective_environment(self, args: object) -> int: ...
@@ -97,6 +99,46 @@ def test_effective_environment_rejects_compose_override(tmp_path: Path) -> None:
     assert "OCR_TARGET_MODELS" in output.getvalue()
 
 
+def test_seed_compose_preserves_existing_settings_and_records_internal_config_source(tmp_path: Path) -> None:
+    module: Final = _load_script()
+    source: Final = tmp_path / "existing.env"
+    target: Final = tmp_path / "compose.env"
+    state_root: Final = tmp_path / "state"
+    stack_dir: Final = tmp_path / "stack"
+    archive_dir: Final = tmp_path / "archive"
+    config_source: Final = stack_dir / "config.yaml"
+    static_dir: Final = tmp_path / "static"
+    ssl_dir: Final = stack_dir / "ssl"
+    models_dir: Final = state_root / "empty-models"
+    callbacks_file: Final = stack_dir / "custom_callbacks.py"
+    deploy_backup_dir: Final = tmp_path / "backups"
+    source.write_text("CUSTOM_SETTING=keep\nLITELLM_STATE_DIR=/old/state\n", encoding="utf-8")
+
+    result: Final = module.seed_compose(
+        argparse.Namespace(
+            source=source,
+            target=target,
+            state_root=state_root,
+            stack_dir=stack_dir,
+            archive_dir=archive_dir,
+            config_source=config_source,
+            static_dir=static_dir,
+            static_target="/var/www/codex-deploy",
+            ssl_dir=ssl_dir,
+            models_dir=models_dir,
+            callbacks_file=callbacks_file,
+            deploy_backup_dir=deploy_backup_dir,
+        )
+    )
+
+    rendered: Final = target.read_text(encoding="utf-8")
+    assert result == 0
+    assert "CUSTOM_SETTING=keep\n" in rendered
+    assert f"LITELLM_STATE_DIR={state_root}\n" in rendered
+    assert f"LITELLM_DEPLOY_CONFIG_SOURCE={config_source}\n" in rendered
+    assert f"LITELLM_DEPLOY_BACKUP_DIR={deploy_backup_dir}\n" in rendered
+
+
 def test_internal_nginx_route_injection_preserves_existing_routes(tmp_path: Path) -> None:
     module: Final = _load_script()
     source: Final = tmp_path / "legacy.conf"
@@ -127,6 +169,60 @@ def test_internal_nginx_route_injection_preserves_existing_routes(tmp_path: Path
     assert "proxy_pass http://litellm:4000/mcp/" in rendered
     assert "location = /codex-deploy/models.json" in rendered
     assert "root /var/www;" in rendered
+
+
+@unittest.skipIf(os.name == "nt", "requires a POSIX bash environment")
+def test_deploy_uses_config_source_from_compose_env(tmp_path: Path) -> None:
+    deployment: Final = tmp_path / "deployment"
+    state_root: Final = tmp_path / "state"
+    release_root: Final = tmp_path / "releases"
+    release_dir: Final = release_root / "v-test"
+    archive_dir: Final = tmp_path / "archive"
+    stack_dir: Final = tmp_path / "stack"
+    config_source: Final = stack_dir / "config.yaml"
+    compose_env: Final = state_root / "compose.env"
+    compose_file: Final = deployment / "docker-compose.yml"
+    deployment.mkdir()
+    release_dir.mkdir(parents=True)
+    archive_dir.mkdir()
+    stack_dir.mkdir()
+    config_source.write_text("model_list: []\n", encoding="utf-8")
+    compose_file.write_text("services: {}\n", encoding="utf-8")
+    compose_env.parent.mkdir()
+    compose_env.write_text(f"LITELLM_DEPLOY_CONFIG_SOURCE={config_source}\n", encoding="utf-8")
+    shutil.copy2(_ROOT / "scripts" / "deploy-production.sh", deployment / "deploy-production.sh")
+    shutil.copy2(_ROOT / "scripts" / "render-production-config.py", deployment / "render-production-config.py")
+    (release_dir / "litellm-images-v-test.tar").write_bytes(b"not-an-image")
+    (release_dir / "litellm-images-v-test.tar.sha256").write_text(
+        "0000000000000000000000000000000000000000000000000000000000000000  litellm-images-v-test.tar\n",
+        encoding="utf-8",
+    )
+    (release_dir / "release.json").write_text("{}", encoding="utf-8")
+    environment: Final = MappingProxyType(
+        {
+            **os.environ,
+            "LITELLM_STATE_ROOT": str(state_root),
+            "LITELLM_RELEASE_ROOT": str(release_root),
+            "LITELLM_COMPOSE_ENV": str(compose_env),
+            "LITELLM_COMPOSE_FILE": str(compose_file),
+            "LITELLM_ARCHIVE_DIR": str(archive_dir),
+            "LITELLM_STACK_DIR": str(stack_dir),
+            "LITELLM_BACKUP_DIR": str(tmp_path / "backups"),
+        }
+    )
+
+    result: Final = subprocess.run(
+        ["bash", str(deployment / "deploy-production.sh"), "v-test"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=environment,
+    )
+
+    rendered: Final = (state_root / "config.yaml").read_text(encoding="utf-8")
+    assert result.returncode != 0
+    assert "use_x_forwarded_for: true" in rendered
+    assert "mcp_trusted_proxy_ranges:" in rendered
 
 
 @unittest.skipIf(os.name == "nt", "requires a POSIX bash environment")

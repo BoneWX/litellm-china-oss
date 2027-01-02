@@ -149,6 +149,8 @@ bash /home/ai-litellm/litellm-releases/<version>/deployment/prepare-production-h
 
 内网模式会从旧容器导入环境，把 `DATABASE_URL` 的主机名从 `db` 改写为 `postgres`，保留用户名、密码、端口、数据库名和查询参数。它从旧 Nginx 配置生成生产状态目录中的副本，不修改 `/opt/litellm/litellm-offline`，并逐项比较旧 runtime 环境与解析后的 Compose 有效环境，防止 Compose 空默认值覆盖 OCR 等行为参数。
 
+准备脚本会把实际配置源写入 `compose.env` 的 `LITELLM_DEPLOY_CONFIG_SOURCE`。每次部署由该路径重新生成可信代理配置，外网默认使用 `green/config.yaml`，内网使用旧目录根下的 `config.yaml`。重复准备只更新部署路径和缺失键，保留已有密钥、资源限制和其他自定义变量。
+
 内网首次准备前，需要由 root 创建部署备份目录并交给部署用户：
 
 ```bash

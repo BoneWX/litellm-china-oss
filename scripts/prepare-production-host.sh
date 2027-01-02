@@ -211,25 +211,30 @@ if [[ "$check_only" == false && -d "$state_root" ]]; then
     }
 fi
 
-if [[ ! -f "$compose_env" ]]; then
-    if [[ "$check_only" == true ]]; then
-        block "Missing $compose_env. Rerun without --check to create it from the release template."
-    else
-        python3 "$checks_script" seed-compose \
-            --source "$compose_env_example" \
-            --target "$compose_env" \
-            --state-root "$state_root" \
-            --stack-dir "$stack_dir" \
-            --archive-dir "$archive_dir" \
-            --static-dir "$static_dir" \
-            --static-target "$static_target" \
-            --ssl-dir "$ssl_dir" \
-            --models-dir "$models_dir" \
-            --callbacks-file "$callbacks_file" \
-            --deploy-backup-dir "$backup_dir"
-        chmod 600 "$compose_env"
-        note "Created $compose_env from the release template"
+if [[ ! -f "$compose_env" && "$check_only" == true ]]; then
+    block "Missing $compose_env. Rerun without --check to create it from the release template."
+elif [[ "$check_only" == false ]]; then
+    compose_source="$compose_env_example"
+    compose_note="Created $compose_env from the release template"
+    if [[ -f "$compose_env" ]]; then
+        compose_source="$compose_env"
+        compose_note="Updated deployment paths in $compose_env"
     fi
+    python3 "$checks_script" seed-compose \
+        --source "$compose_source" \
+        --target "$compose_env" \
+        --state-root "$state_root" \
+        --stack-dir "$stack_dir" \
+        --archive-dir "$archive_dir" \
+        --config-source "$config_source" \
+        --static-dir "$static_dir" \
+        --static-target "$static_target" \
+        --ssl-dir "$ssl_dir" \
+        --models-dir "$models_dir" \
+        --callbacks-file "$callbacks_file" \
+        --deploy-backup-dir "$backup_dir"
+    chmod 600 "$compose_env"
+    note "$compose_note"
 fi
 
 template_pairs=("$prometheus_example:$prometheus_config:644")

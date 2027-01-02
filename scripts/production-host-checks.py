@@ -20,6 +20,7 @@ class SeedComposeArgs(Protocol):
     state_root: Path
     stack_dir: Path
     archive_dir: Path
+    config_source: Path
     static_dir: Path
     static_target: str
     ssl_dir: Path
@@ -168,6 +169,7 @@ def seed_compose(args: SeedComposeArgs) -> int:
             "LITELLM_STATE_DIR": str(args.state_root),
             "LITELLM_ARCHIVE_DIR": str(args.archive_dir),
             "LITELLM_CONFIG_FILE": str(args.state_root / "config.yaml"),
+            "LITELLM_DEPLOY_CONFIG_SOURCE": str(args.config_source),
             "LITELLM_STATIC_DIR": str(args.static_dir),
             "LITELLM_STATIC_TARGET": args.static_target,
             "LITELLM_SSL_DIR": str(args.ssl_dir),
@@ -582,6 +584,7 @@ def parse_args() -> ParsedArgs:
     seed.add_argument("--state-root", type=Path, required=True)
     seed.add_argument("--stack-dir", type=Path, required=True)
     seed.add_argument("--archive-dir", type=Path, required=True)
+    seed.add_argument("--config-source", type=Path, required=True)
     seed.add_argument("--static-dir", type=Path, required=True)
     seed.add_argument("--static-target", required=True)
     seed.add_argument("--ssl-dir", type=Path, required=True)

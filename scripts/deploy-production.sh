@@ -27,13 +27,19 @@ compose_file="${LITELLM_COMPOSE_FILE:-$script_dir/docker-compose.yml}"
 compose_env="${LITELLM_COMPOSE_ENV:-$state_root/compose.env}"
 release_env="$state_root/release.env"
 configured_backup_dir=""
+configured_config_source=""
 if [[ -f "$compose_env" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%$'\r'}"
-        [[ "$line" == LITELLM_DEPLOY_BACKUP_DIR=* ]] && configured_backup_dir="${line#*=}"
+        if [[ "$line" == LITELLM_DEPLOY_BACKUP_DIR=* ]]; then
+            configured_backup_dir="${line#*=}"
+        elif [[ "$line" == LITELLM_DEPLOY_CONFIG_SOURCE=* ]]; then
+            configured_config_source="${line#*=}"
+        fi
     done < "$compose_env"
 fi
 backup_dir="${LITELLM_BACKUP_DIR:-${configured_backup_dir:-$state_root/backups}}"
+config_source="${LITELLM_DEPLOY_CONFIG_SOURCE:-${configured_config_source:-}}"
 archive_dir="${LITELLM_ARCHIVE_DIR:-/opt/litellm/backups}"
 edge_subnet="${LITELLM_EDGE_SUBNET:-172.30.250.0/24}"
 internal_subnet="${LITELLM_INTERNAL_SUBNET:-172.30.251.0/24}"
@@ -68,9 +74,14 @@ if [[ ! -d "$archive_dir" ]]; then
     printf 'Archive directory not found: %s\n' "$archive_dir" >&2
     exit 1
 fi
+config_source="${config_source:-$LITELLM_STACK_DIR/green/config.yaml}"
+[[ -f "$config_source" ]] || {
+    printf 'Production config source not found: %s\n' "$config_source" >&2
+    exit 1
+}
 
 python3 "$script_dir/render-production-config.py" \
-    --source "$LITELLM_STACK_DIR/green/config.yaml" \
+    --source "$config_source" \
     --target "$config_file" \
     --edge-subnet "$edge_subnet"
 
