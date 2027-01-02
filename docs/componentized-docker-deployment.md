@@ -108,6 +108,10 @@ dist/releases/<version>/
   deployment/
     docker-compose.yml
     deploy-production.sh
+    first-cutover-production.sh
+    prepare-production-host.sh
+    production-host-checks.py
+    render-production-config.py
     compose.env.example
     release.env.example
     nginx/componentized.conf.example
@@ -136,6 +140,21 @@ bash /home/ai-litellm/litellm-releases/<version>/deployment/prepare-production-h
 
 导入只写入尚不存在的文件，不打印变量值，也不会覆盖已有文件。脚本会保存容器中的安全环境变量，从 `DATABASE_URL` 生成 `migrations.env` 和 PostgreSQL 密码文件。包含特殊字符而无法可靠写入 Compose 环境文件的变量会列出变量名，由操作者人工迁移。
 
+内网旧主机使用根目录 `config.yaml` 和内联模型列表，没有 `green` 目录。它使用独立旧 Nginx 配置保留现有域名、证书、MCP 和 `/codex-deploy` 文件，同时把静态文件路径和空模型目录作为 Compose 挂载参数传入。准备命令需要显式启用内网模式：
+
+```bash
+bash /home/ai-litellm/litellm-releases/<version>/deployment/prepare-production-host.sh \
+  <version> --internal --legacy-container litellm-offline-litellm-1
+```
+
+内网模式会从旧容器导入环境，把 `DATABASE_URL` 的主机名从 `db` 改写为 `postgres`，保留用户名、密码、端口、数据库名和查询参数。它从旧 Nginx 配置生成生产状态目录中的副本，不修改 `/opt/litellm/litellm-offline`，并逐项比较旧 runtime 环境与解析后的 Compose 有效环境，防止 Compose 空默认值覆盖 OCR 等行为参数。
+
+内网首次准备前，需要由 root 创建部署备份目录并交给部署用户：
+
+```bash
+sudo install -d -o ai-litellm -g ai-litellm -m 0700 /data/litellm-production
+```
+
 脚本随后检查以下前提：
 
 - 发布包、SHA256 和 `release.json`
@@ -146,10 +165,12 @@ bash /home/ai-litellm/litellm-releases/<version>/deployment/prepare-production-h
 - `green` 配置引用的环境变量是否都由 `runtime.env` 或 `compose.env` 提供
 - `runtime.env`、`migrations.env` 与 PostgreSQL 密码的一致性
 - Nginx 上游、证书文件和 Prometheus `metrics:4001`
-- `/opt/litellm/backups` 的 runtime UID 和 setgid 共享组权限
+- `/opt/litellm/backups` 的完整 runtime UID、共享组、setgid、目录和文件权限
+- 内网模式下 Docker 和 containerd 数据根均位于 `/data`
+- 内网数据库升级备份目录位于 `/data`
 - 旧 `litellm-offline` 项目和当前 `litellm-components` 项目的运行状态
 
-只检查、不创建目录和模板时添加 `--check`。脚本发现阻塞项时返回非零，并在修正后可以直接重复执行。通过后会输出下一次 `deploy-production.sh` 命令。首次切换时，仍需先停止持有 80、443 或 9090 端口的旧 Compose 项目，再执行部署。
+只检查、不创建目录和模板时添加 `--check`。脚本发现阻塞项时返回非零，并在修正后可以直接重复执行。通过后会输出下一次部署命令。首次切换时，仍需先停止整个旧 Compose 项目，不能只停止入口代理，否则旧数据库可能与新 PostgreSQL 同时打开同一数据卷。
 
 ## 独立数据盘的容器存储迁移
 
@@ -170,6 +191,21 @@ sudo bash scripts/migrate-container-storage-to-data.sh --data-root /data --execu
 迁移脚本在 `/data` 保存配置备份。原 `/var/lib/docker` 和 `/var/lib/containerd` 保持不动，作为回滚副本，稳定观察期内不能删除。只有确认迁移后的旧栈、数据库卷和新分体栈都正常，并经过单独确认后，才清理根盘上的原副本释放空间。
 
 内网切换分体架构前还应把数据库升级前备份目录显式放到 `/data` 下，不依赖用户主目录所在的系统盘。归档同步仍继续使用既有 `/opt/litellm/backups`，不能因为迁移容器数据根而改变数据库归档和 NAS 同步路径。
+
+内网首次切换使用发布包内的 `first-cutover-production.sh`。脚本会记录并停止 `litellm-offline` 项目的全部运行容器，然后调用普通部署脚本。新栈失败时，它删除未完成的新项目容器但不删除卷，并重新启动原容器：
+
+```bash
+bash /home/ai-litellm/litellm-releases/<version>/deployment/first-cutover-production.sh \
+  <version> --legacy-project litellm-offline
+```
+
+该脚本只用于首次切换。后续升级继续使用 `deploy-production.sh`。
+
+打内网发布包时显式指定 SSH 目标，避免把面向内网准备的包上传到别的主机：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -TargetHost inlitellm-ai -Upload
+```
 
 ## 配置与密钥
 
@@ -316,13 +352,13 @@ bash /home/ai-litellm/litellm-releases/v1.109.0-20261228-initial/deployment/depl
 5. 检查 Compose 配置。
 6. 启动 PostgreSQL。
 7. 只读检查新迁移镜像是否存在尚未执行的 Prisma 迁移。
-8. 只有存在待执行迁移或无法确认状态时，才备份数据库到 `/home/ai-litellm/litellm-production/backups`。
+8. 首次分体部署，或存在待执行迁移、无法确认迁移状态时，完整备份数据库。Windows 开发机上的外网主机使用用户主目录下的备份目录，内网主机使用 `/data/litellm-production/backups`。
 9. 在旧应用仍运行的情况下执行兼容数据库迁移和数据库维护。
 10. 使用新版本启动全部服务并等待健康检查。
 11. 验证 Nginx 到 runtime、UI 和内部 metrics 的请求。
 12. 健康检查通过后，原子更新 `/home/ai-litellm/litellm-production/release.env`。
 
-迁移失败时旧应用继续运行。新版本启动失败时，脚本使用上一份 `release.env` 重新启动旧版本。迁移必须遵循先扩展、后切换、最后清理的兼容原则。
+日常升级时旧应用在迁移期间继续运行。新版本启动失败时，脚本使用上一份 `release.env` 重新启动旧版本。内网首次切换由 `first-cutover-production.sh` 在部署前停止全部旧容器，并在失败时恢复原容器。迁移必须遵循先扩展、后切换、最后清理的兼容原则。
 
 ## 发布与回退
 

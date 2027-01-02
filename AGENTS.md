@@ -168,11 +168,14 @@ Before requesting maintainer review, verify the current PR tip passes required C
 - GitHub 在这个项目中只用于同步源码，不承担生产镜像构建、生产验证或生产部署。不要为了生产发布新增 GitHub Actions、Jenkins、自托管 Runner 或外部 Registry 依赖
 - 正式镜像在个人 Windows 开发机通过 `scripts/release.ps1` 构建。该脚本拒绝脏工作区正式发布，生成三个同版本镜像、镜像归档、SHA256、`release.json` 和配套部署文件。`-AllowDirty` 只用于本地测试构建，不能与 `-Upload` 同时使用
 - 发布校验文件必须使用 LF 换行，上传后的远端发布目录必须执行 `chmod -R go-rwx`。部署脚本在加载镜像前必须通过 `sha256sum -c`
-- 生产升级通过办公网络传到 `litellm-ai` 后执行发布包内的 `deploy-production.sh <version>`。脚本负责归档校验、镜像导入、PostgreSQL 备份、兼容迁移、版本切换、健康检查和失败时恢复上一版本。回退使用 `deploy-production.sh <version> --rollback`
+- 生产升级通过办公网络传到目标主机后执行发布包内的 `deploy-production.sh <version>`。脚本负责归档校验、镜像导入、PostgreSQL 备份、兼容迁移、版本切换、健康检查和失败时恢复上一版本。回退使用 `deploy-production.sh <version> --rollback`
 - 发布包通过 SSH 传到部署用户主目录下的 `~/litellm-releases`，部署状态放在 `~/litellm-production`。当前生效的镜像标签单独保存在 `~/litellm-production/release.env`，不要写回 `compose.env`。发布失败时保留旧 `release.env`，避免服务器重启后误用未验证版本
-- `/opt/litellm/litellm-offline` 只作为 root 所有的只读配置和证书来源，不要求 SSH 用户修改其中内容。数据库备份和部署元数据使用 `~/litellm-production/backups`。日志归档必须继续使用宿主 `/opt/litellm/backups` 并原路径挂载到 runtime，因为主机 `nas-sync.service` 固定同步 `/opt/litellm/backups/cleanup`。该目录必须保持 runtime UID 65532 与 `nas-sync` 共享组可写，不能迁到主目录
+- `/opt/litellm/litellm-offline` 只作为 root 所有的只读配置和证书来源，不要求 SSH 用户修改其中内容。日志归档必须继续使用宿主 `/opt/litellm/backups` 并原路径挂载到 runtime，因为主机 `nas-sync.service` 固定同步 `/opt/litellm/backups/cleanup`。该目录必须保持 runtime UID 65532 与 `nas-sync` 共享组可写，不能迁到主目录
 - `nas-sync.service` 每月 1 日 03:00（`Asia/Shanghai`）按月开始月份打包日期目录，再以 `append_only` 模式同步到 NAS。`delete_source_after_archive` 和目标 SHA256 校验后的 `delete_local_after_verified_sync` 均为启用状态，因此源目录清空和本地临时归档清空是成功结果。失败时保留的 `/var/lib/nas-sync/archive` 是重试数据，不能手工删除或绕过远端校验
-- 每次部署从只读 `green/config.yaml` 生成 `~/litellm-production/config.yaml`，加入只信任固定 edge 子网的 XFF 设置和一跳代理计数。若 green 已定义这些字段，渲染脚本必须失败并要求人工确认，不能静默跳过
+- 每次部署从只读源配置生成 `~/litellm-production/config.yaml`，加入只信任固定 edge 子网的 XFF 设置和一跳代理计数。外网源配置是 `green/config.yaml`，内网是旧目录根下的 `config.yaml`。若源配置已定义这些字段，渲染脚本必须失败并要求人工确认，不能静默跳过
+- 内网旧布局没有 `green` 目录，使用 `prepare-production-host.sh --internal` 从根目录 `config.yaml` 和旧 Nginx 配置生成状态副本。内网数据库主机必须从 `db` 改写为 `postgres`，同时保留 `codex-deploy` 路由并核对 Compose 解析后的有效环境变量
+- 内网首次从旧单体项目切换必须使用发布包内的 `first-cutover-production.sh`。它需要先停止旧项目全部容器，失败时删除未完成的新项目容器但不删除卷，并恢复原容器。日常升级继续使用 `deploy-production.sh`
+- 内网 Docker 和 containerd 数据根必须同时位于 `/data`，数据库升级前备份使用 `/data/litellm-production/backups`。外网主机继续使用各自状态目录的 `backups`。备份不能与 NAS 日志归档混用
 - 修改生产路由时同步更新 Nginx 路由边界。修改配置或迁移启动方式时同步更新 Compose、部署文档和镜像级测试。组件镜像至少通过 `docker compose ... config --no-env-resolution --no-interpolate -q` 以及对应镜像测试后才能发布
 
 ## Documentation updates

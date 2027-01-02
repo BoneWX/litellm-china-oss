@@ -3,7 +3,7 @@ set -Eeuo pipefail
 umask 077
 
 usage() {
-    printf 'Usage: %s <version> [--check] [--legacy-container <name>]\n' "$0" >&2
+    printf 'Usage: %s <version> [--check] [--internal] [--legacy-container <name>]\n' "$0" >&2
     exit 2
 }
 
@@ -16,11 +16,16 @@ shift
 }
 
 check_only=false
+internal_mode=false
 legacy_container=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --check)
             check_only=true
+            shift
+            ;;
+        --internal)
+            internal_mode=true
             shift
             ;;
         --legacy-container)
@@ -48,7 +53,29 @@ release_root="${LITELLM_RELEASE_ROOT:-$HOME/litellm-releases}"
 state_root="${LITELLM_STATE_ROOT:-$HOME/litellm-production}"
 stack_dir="${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}"
 release_dir="${LITELLM_RELEASE_DIR:-$release_root/$version}"
-backup_dir="${LITELLM_BACKUP_DIR:-$state_root/backups}"
+if [[ "$internal_mode" == true ]]; then
+    backup_dir="${LITELLM_BACKUP_DIR:-/data/litellm-production/backups}"
+    config_source="${LITELLM_CONFIG_SOURCE:-$stack_dir/config.yaml}"
+    callbacks_file="${LITELLM_CALLBACKS_FILE:-$stack_dir/custom_callbacks.py}"
+    ssl_dir="${LITELLM_SSL_DIR:-$stack_dir/ssl}"
+    static_dir="${LITELLM_STATIC_DIR:-/var/www/codex-deploy}"
+    static_target="${LITELLM_STATIC_TARGET:-/var/www/codex-deploy}"
+    models_dir="${LITELLM_MODELS_DIR:-$state_root/empty-models}"
+    legacy_nginx_config="${LITELLM_LEGACY_NGINX_CONFIG:-$stack_dir/nginx/conf.d/default.conf}"
+    database_host="${LITELLM_DATABASE_HOST:-postgres}"
+    validation_config_source="$config_source"
+else
+    backup_dir="${LITELLM_BACKUP_DIR:-$state_root/backups}"
+    config_source="${LITELLM_CONFIG_SOURCE:-$stack_dir/green/config.yaml}"
+    callbacks_file="${LITELLM_CALLBACKS_FILE:-$stack_dir/custom_callbacks.py}"
+    ssl_dir="${LITELLM_SSL_DIR:-$stack_dir/ssl}"
+    static_dir="${LITELLM_STATIC_DIR:-$stack_dir/srv/scripts}"
+    static_target="${LITELLM_STATIC_TARGET:-/srv/scripts}"
+    models_dir="${LITELLM_MODELS_DIR:-$stack_dir/green/models}"
+    legacy_nginx_config=""
+    database_host=""
+    validation_config_source="$stack_dir/green"
+fi
 config_file="$state_root/config.yaml"
 compose_env="$state_root/compose.env"
 runtime_env="$state_root/env/runtime.env"
@@ -66,9 +93,10 @@ edge_subnet="${LITELLM_EDGE_SUBNET:-172.30.250.0/24}"
 internal_subnet="${LITELLM_INTERNAL_SUBNET:-172.30.251.0/24}"
 archive_dir="${LITELLM_ARCHIVE_DIR:-/opt/litellm/backups}"
 runtime_uid="${LITELLM_RUNTIME_UID:-65532}"
+archive_shared_group="${LITELLM_ARCHIVE_GROUP:-nas-sync}"
 
 missing_commands=()
-for command in docker python3 sha256sum flock install mktemp stat find grep awk; do
+for command in docker python3 sha256sum flock install mktemp stat find grep awk getent findmnt; do
     command -v "$command" >/dev/null 2>&1 || missing_commands+=("$command")
 done
 if [[ ${#missing_commands[@]} -gt 0 ]]; then
@@ -120,19 +148,59 @@ if [[ $blockers -gt 0 ]]; then
     exit 1
 fi
 
-required_stack_paths=(
-    "$stack_dir/green/config.yaml"
-    "$stack_dir/green/models"
-    "$stack_dir/custom_callbacks.py"
-    "$stack_dir/ssl"
-    "$stack_dir/srv/scripts"
-)
+if [[ "$internal_mode" == true ]]; then
+    required_stack_paths=(
+        "$config_source"
+        "$callbacks_file"
+        "$ssl_dir"
+        "$static_dir"
+        "$legacy_nginx_config"
+    )
+else
+    required_stack_paths=(
+        "$config_source"
+        "$models_dir"
+        "$callbacks_file"
+        "$ssl_dir"
+        "$static_dir"
+    )
+fi
 for path in "${required_stack_paths[@]}"; do
     [[ -e "$path" ]] || block "Required production source path not found: $path"
 done
 
+backup_parent="$(dirname -- "$backup_dir")"
+if [[ "$internal_mode" == true ]]; then
+    if [[ ! -d "$backup_parent" ]]; then
+        block "Deployment backup parent directory not found: $backup_parent"
+        printf 'FIX: sudo install -d -o %s -g %s -m 0700 %s\n' \
+            "$(id -un)" "$(id -gn)" "$backup_parent" >&2
+    elif [[ "$backup_parent" != /data/* && "$backup_parent" != /data ]]; then
+        block "Internal deployment backups must be placed below /data: $backup_dir"
+    elif [[ ! -w "$backup_parent" ]]; then
+        block "Deployment backup parent directory is not writable by $(id -un): $backup_parent"
+        printf 'FIX: sudo chown %s:%s %s && sudo chmod 0700 %s\n' \
+            "$(id -un)" "$(id -gn)" "$backup_parent" "$backup_parent" >&2
+    fi
+    if ! getent group "$archive_shared_group" >/dev/null 2>&1; then
+        block "Archive shared group not found: $archive_shared_group"
+    fi
+    if [[ -d "$models_dir" && -n "$(find "$models_dir" -mindepth 1 -print -quit)" ]]; then
+        block "Internal models compatibility directory must be empty: $models_dir"
+    fi
+    if [[ "$check_only" == true && ! -d "$models_dir" ]]; then
+        block "Missing internal models compatibility directory: $models_dir. Rerun without --check to create it."
+    fi
+fi
+
 if [[ "$check_only" == false ]]; then
-    install -d -m 700 "$state_root" "$backup_dir" "$state_root/env" "$state_root/nginx" "$state_root/secrets"
+    install -d -m 700 "$state_root" "$state_root/env" "$state_root/nginx" "$state_root/secrets"
+    if [[ -d "$backup_parent" ]]; then
+        install -d -m 700 "$backup_dir"
+    fi
+    if [[ "$internal_mode" == true ]]; then
+        install -d -m 755 "$models_dir"
+    fi
 fi
 
 if [[ "$check_only" == false && -d "$state_root" ]]; then
@@ -152,16 +220,23 @@ if [[ ! -f "$compose_env" ]]; then
             --target "$compose_env" \
             --state-root "$state_root" \
             --stack-dir "$stack_dir" \
-            --archive-dir "$archive_dir"
+            --archive-dir "$archive_dir" \
+            --static-dir "$static_dir" \
+            --static-target "$static_target" \
+            --ssl-dir "$ssl_dir" \
+            --models-dir "$models_dir" \
+            --callbacks-file "$callbacks_file" \
+            --deploy-backup-dir "$backup_dir"
         chmod 600 "$compose_env"
         note "Created $compose_env from the release template"
     fi
 fi
 
-for template_pair in \
-    "$nginx_example:$nginx_config:600" \
-    "$prometheus_example:$prometheus_config:644"
-do
+template_pairs=("$prometheus_example:$prometheus_config:644")
+if [[ "$internal_mode" == false ]]; then
+    template_pairs+=("$nginx_example:$nginx_config:600")
+fi
+for template_pair in "${template_pairs[@]}"; do
     template="${template_pair%%:*}"
     remainder="${template_pair#*:}"
     target="${remainder%%:*}"
@@ -176,15 +251,33 @@ do
     fi
 done
 
+if [[ "$internal_mode" == true && ! -f "$nginx_config" ]]; then
+    if [[ "$check_only" == true ]]; then
+        block "Missing $nginx_config. Rerun without --check to create it from the legacy Nginx configuration."
+    elif [[ -f "$legacy_nginx_config" ]]; then
+        python3 "$checks_script" inject-ui-routes \
+            --source "$legacy_nginx_config" \
+            --target "$nginx_config"
+        chmod 600 "$nginx_config"
+        note "Created $nginx_config from the legacy Nginx configuration"
+    fi
+fi
+
 if [[ -n "$legacy_container" ]]; then
     legacy_json="$(mktemp)"
     trap 'rm -f "$legacy_json"' EXIT
     if docker inspect "$legacy_container" >"$legacy_json" 2>/dev/null; then
-        if ! python3 "$checks_script" import-legacy \
-            --inspect "$legacy_json" \
-            --runtime "$runtime_env" \
-            --migrations "$migrations_env" \
+        import_args=(
+            import-legacy
+            --inspect "$legacy_json"
+            --runtime "$runtime_env"
+            --migrations "$migrations_env"
             --password "$postgres_password_file"
+        )
+        if [[ -n "$database_host" ]]; then
+            import_args+=(--database-host "$database_host")
+        fi
+        if ! python3 "$checks_script" "${import_args[@]}"
         then
             block "Could not import legacy container environment into $state_root"
         fi
@@ -200,11 +293,11 @@ else
 fi
 trap 'rm -f "${rendered_target:-}" "${legacy_json:-}"' EXIT
 if ! python3 "$render_script" \
-    --source "$stack_dir/green/config.yaml" \
+    --source "$config_source" \
     --target "$rendered_target" \
     --edge-subnet "$edge_subnet" >/dev/null
 then
-    block "Could not render $config_file from $stack_dir/green/config.yaml"
+    block "Could not render $config_file from $config_source"
 elif [[ "$rendered_target" != "$config_file" ]]; then
     rm -f "$rendered_target"
     rendered_target=""
@@ -246,18 +339,24 @@ for file in "$compose_env" "$runtime_env" "$migrations_env" "$postgres_password_
 done
 
 if [[ -f "$compose_env" && -f "$runtime_env" && -f "$migrations_env" && -f "$postgres_password_file" ]]; then
-    if ! validation_output="$(
-        python3 "$checks_script" validate-env \
-            --compose "$compose_env" \
-            --example "$compose_env_example" \
-            --runtime "$runtime_env" \
-            --migrations "$migrations_env" \
-            --password "$postgres_password_file" \
-            --compose-file "$compose_file" \
-            --stack-dir "$stack_dir" \
-            --state-root "$state_root" \
-            --archive-dir "$archive_dir"
-    )"; then
+    validate_args=(
+        validate-env
+        --compose "$compose_env"
+        --example "$compose_env_example"
+        --runtime "$runtime_env"
+        --migrations "$migrations_env"
+        --password "$postgres_password_file"
+        --compose-file "$compose_file"
+        --stack-dir "$stack_dir"
+        --state-root "$state_root"
+        --archive-dir "$archive_dir"
+        --config-source "$validation_config_source"
+        --callbacks-file "$callbacks_file"
+    )
+    if [[ -n "$database_host" ]]; then
+        validate_args+=(--database-host "$database_host")
+    fi
+    if ! validation_output="$(python3 "$checks_script" "${validate_args[@]}")"; then
         block "Production environment validation could not run"
     else
         while IFS= read -r line; do
@@ -272,7 +371,7 @@ if [[ -f "$nginx_config" ]]; then
     if ! nginx_output="$(
         python3 "$checks_script" validate-nginx \
             --config "$nginx_config" \
-            --ssl-root "$stack_dir/ssl"
+            --ssl-root "$ssl_dir"
     )"; then
         block "Nginx configuration validation could not run"
     else
@@ -289,13 +388,25 @@ if [[ -f "$prometheus_config" ]] && ! grep -Fq "metrics:4001" "$prometheus_confi
 fi
 
 if [[ -d "$archive_dir" ]]; then
+    archive_blockers_before=$blockers
     archive_owner="$(stat -c '%u' "$archive_dir")"
     archive_group="$(stat -c '%G' "$archive_dir")"
     archive_mode="$(stat -c '%a' "$archive_dir")"
-    if [[ "$archive_owner" != "$runtime_uid" ]] || (( (8#$archive_mode & 8#2000) == 0 )); then
+    if [[ "$archive_owner" != "$runtime_uid" || "$archive_group" != "$archive_shared_group" ]] || (( (8#$archive_mode & 8#2000) == 0 )); then
         block "Archive directory ownership or setgid mode is not ready: $archive_dir owner=$archive_owner group=$archive_group mode=$archive_mode"
+    fi
+    if [[ -n "$(find "$archive_dir" -type d ! -perm 2770 -print -quit)" ]]; then
+        block "Archive directories must use mode 2770: $archive_dir"
+    fi
+    if [[ -n "$(find "$archive_dir" -type f ! -perm 0660 -print -quit)" ]]; then
+        block "Archive files must use mode 0660: $archive_dir"
+    fi
+    if [[ -n "$(find "$archive_dir" \( ! -uid "$runtime_uid" -o ! -group "$archive_shared_group" \) -print -quit)" ]]; then
+        block "Archive tree must be owned by $runtime_uid:$archive_shared_group: $archive_dir"
+    fi
+    if [[ $blockers -gt $archive_blockers_before ]]; then
         printf 'FIX: sudo setfacl -R -b %s && sudo chown -R %s:%s %s && sudo find %s -type d -exec chmod 2770 {} + && sudo find %s -type f -exec chmod 0660 {} +\n' \
-            "$archive_dir" "$runtime_uid" "$archive_group" "$archive_dir" "$archive_dir" "$archive_dir" >&2
+            "$archive_dir" "$runtime_uid" "$archive_shared_group" "$archive_dir" "$archive_dir" "$archive_dir" >&2
     fi
 else
     block "Archive directory not found: $archive_dir"
@@ -307,6 +418,21 @@ if docker info >/dev/null 2>&1; then
         x86_64|amd64) ;;
         *) block "Docker host architecture is $architecture, but release images target linux/amd64" ;;
     esac
+    if [[ "$internal_mode" == true ]]; then
+        docker_root="$(docker info --format '{{.DockerRootDir}}')"
+        [[ "$docker_root" == /data/* ]] || block "Docker data root must be below /data: $docker_root"
+        if command -v containerd >/dev/null 2>&1; then
+            containerd_root="$(
+                containerd config dump 2>/dev/null |
+                    awk -F" = " '$1 == "root" {gsub(/\047/, "", $2); print $2; exit}'
+            )"
+            [[ -n "$containerd_root" ]] || block "Could not read the containerd data root"
+            [[ -z "$containerd_root" || "$containerd_root" == /data/* ]] ||
+                block "Containerd data root must be below /data: $containerd_root"
+        else
+            block "containerd CLI not found; cannot verify the containerd data root"
+        fi
+    fi
 
     for volume in litellm_postgres_data litellm-offline_prometheus_data; do
         docker volume inspect "$volume" >/dev/null 2>&1 || block "Required external Docker volume not found: $volume"
@@ -337,6 +463,24 @@ if docker info >/dev/null 2>&1; then
             config --no-env-resolution -q
         then
             block "Rendered production Compose configuration is invalid"
+        fi
+        compose_json="$(mktemp)"
+        trap 'rm -f "${candidate_release_env:-}" "${rendered_target:-}" "${legacy_json:-}" "${compose_json:-}"' EXIT
+        if ! docker compose \
+            --env-file "$compose_env" \
+            --env-file "$candidate_release_env" \
+            -f "$compose_file" \
+            config --format json > "$compose_json"
+        then
+            block "Could not resolve the effective Compose environment"
+        elif [[ -f "$runtime_env" ]] && ! effective_output="$(
+            python3 "$checks_script" validate-effective-env \
+                --runtime "$runtime_env" \
+                --compose-json "$compose_json"
+        )"; then
+            while IFS= read -r line; do
+                [[ -n "$line" ]] && block "$line"
+            done <<< "$effective_output"
         fi
     fi
 
@@ -409,7 +553,8 @@ else
 fi
 
 if [[ "$check_only" == false && -d "$state_root" ]]; then
-    chmod 700 "$state_root" "$backup_dir" "$state_root/env" "$state_root/nginx" "$state_root/secrets"
+    chmod 700 "$state_root" "$state_root/env" "$state_root/nginx" "$state_root/secrets"
+    [[ -d "$backup_dir" ]] && chmod 700 "$backup_dir"
     for file in "$compose_env" "$runtime_env" "$migrations_env" "$postgres_password_file" "$nginx_config"; do
         [[ -f "$file" ]] && chmod 600 "$file"
     done
@@ -431,6 +576,15 @@ fi
 
 printf '\nAll production prerequisites passed.\n'
 if [[ ${#cutover_port_notes[@]} -gt 0 ]]; then
-    printf 'For the first cutover, stop the legacy project before running deployment.\n'
+    if [[ "$internal_mode" == true ]]; then
+        printf 'The first-cutover script will stop every legacy project container before starting the new stack.\n'
+    else
+        printf 'For the first cutover, stop the legacy project before running deployment.\n'
+    fi
 fi
-printf 'Deploy: bash %s %s\n' "$script_dir/deploy-production.sh" "$version"
+if [[ "$internal_mode" == true ]]; then
+    printf 'First cutover: bash %s %s --legacy-project litellm-offline\n' \
+        "$script_dir/first-cutover-production.sh" "$version"
+else
+    printf 'Deploy: bash %s %s\n' "$script_dir/deploy-production.sh" "$version"
+fi

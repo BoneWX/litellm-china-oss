@@ -134,6 +134,7 @@ $deploymentDir = Join-Path $releaseDir "deployment"
 $remoteReleaseDir = "$RemoteReleaseRoot/$Version"
 $prepareCommand = "ssh $TargetHost 'bash ~/$remoteReleaseDir/deployment/prepare-production-host.sh $Version'"
 $deployCommand = "ssh $TargetHost 'bash ~/$remoteReleaseDir/deployment/deploy-production.sh $Version'"
+$firstCutoverCommand = "ssh $TargetHost 'bash ~/$remoteReleaseDir/deployment/first-cutover-production.sh $Version'"
 
 if ($PlanOnly) {
     [ordered]@{
@@ -147,6 +148,7 @@ if ($PlanOnly) {
         remote_dir = if ($Upload) { $remoteReleaseDir } else { $null }
         prepare_command = $prepareCommand
         deploy_command = $deployCommand
+        first_cutover_command = $firstCutoverCommand
     } | ConvertTo-Json -Depth 4
     return
 }
@@ -299,6 +301,7 @@ Copy-Item -LiteralPath "docker/production/docker-compose.yml" -Destination (Join
 Copy-Item -LiteralPath "docker/production/compose.env.example" -Destination (Join-Path $deploymentDir "compose.env.example")
 Copy-Item -LiteralPath "docker/production/release.env.example" -Destination (Join-Path $deploymentDir "release.env.example")
 Copy-Item -LiteralPath "scripts/deploy-production.sh" -Destination (Join-Path $deploymentDir "deploy-production.sh")
+Copy-Item -LiteralPath "scripts/first-cutover-production.sh" -Destination (Join-Path $deploymentDir "first-cutover-production.sh")
 Copy-Item -LiteralPath "scripts/prepare-production-host.sh" -Destination (Join-Path $deploymentDir "prepare-production-host.sh")
 Copy-Item -LiteralPath "scripts/production-host-checks.py" -Destination (Join-Path $deploymentDir "production-host-checks.py")
 Copy-Item -LiteralPath "scripts/render-production-config.py" -Destination (Join-Path $deploymentDir "render-production-config.py")
@@ -335,6 +338,7 @@ if ($Upload) {
     Write-Host "Uploaded to: ${TargetHost}:${remoteReleaseDir}"
     Write-Host "Prepare: $prepareCommand"
     Write-Host "Deploy: $deployCommand"
+    Write-Host "First cutover: $firstCutoverCommand"
 } else {
     Write-Host "Next: scp -r '$releaseDir' ${TargetHost}:$RemoteReleaseRoot/"
     Write-Host "Prepare: $prepareCommand"

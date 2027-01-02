@@ -26,7 +26,14 @@ release_dir="${LITELLM_RELEASE_DIR:-$release_root/$version}"
 compose_file="${LITELLM_COMPOSE_FILE:-$script_dir/docker-compose.yml}"
 compose_env="${LITELLM_COMPOSE_ENV:-$state_root/compose.env}"
 release_env="$state_root/release.env"
-backup_dir="${LITELLM_BACKUP_DIR:-$state_root/backups}"
+configured_backup_dir=""
+if [[ -f "$compose_env" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        [[ "$line" == LITELLM_DEPLOY_BACKUP_DIR=* ]] && configured_backup_dir="${line#*=}"
+    done < "$compose_env"
+fi
+backup_dir="${LITELLM_BACKUP_DIR:-${configured_backup_dir:-$state_root/backups}}"
 archive_dir="${LITELLM_ARCHIVE_DIR:-/opt/litellm/backups}"
 edge_subnet="${LITELLM_EDGE_SUBNET:-172.30.250.0/24}"
 internal_subnet="${LITELLM_INTERNAL_SUBNET:-172.30.251.0/24}"
@@ -140,6 +147,8 @@ backup_required=true
 if [[ "$mode" == "rollback" ]]; then
     printf 'Rollback mode: skipping database backup and migrations.\n'
     backup_required=false
+elif [[ ! -f "$release_env" ]]; then
+    printf 'First componentized release: full database backup required.\n'
 else
     if compose --profile migration run --rm --no-deps migrations --has-pending-migrations; then
         pending_check_status=0

@@ -550,7 +550,7 @@ litellm:v1.109.0-china-20261117-5a410421
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -Upload
 ```
 
-脚本在 Windows 上构建 runtime、UI 和 migrations，生成镜像归档、SHA256、版本清单及部署包，再通过办公网络传到目标服务器。发布包内的 `prepare-production-host.sh` 可以幂等创建状态目录和模板、从旧单体容器导入环境文件，并检查镜像、外部卷、网络、端口、证书、密钥引用和备份权限。全部预检通过后，再由 `deploy-production.sh` 完成备份、迁移、切换和健康检查。具体命令与失败项处理见[单机 LiteLLM 分体部署](docs/componentized-docker-deployment.md)。
+脚本在 Windows 上构建 runtime、UI 和 migrations，生成镜像归档、SHA256、版本清单及部署包，再通过办公网络传到目标服务器。发布包内的 `prepare-production-host.sh` 可以幂等创建状态目录和模板、从旧单体容器导入环境文件，并检查镜像、外部卷、网络、端口、证书、密钥引用和备份权限。内网旧布局可使用 `--internal` 保留原 Nginx 路由并转换数据库服务名。全部预检通过后，首次切换由 `first-cutover-production.sh` 停止完整旧项目并在失败时恢复，后续升级由 `deploy-production.sh` 完成备份、迁移、切换和健康检查。具体命令与失败项处理见[单机 LiteLLM 分体部署](docs/componentized-docker-deployment.md)。
 
 ## 测试
 

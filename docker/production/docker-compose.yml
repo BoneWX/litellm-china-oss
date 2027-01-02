@@ -37,14 +37,14 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/ssl
+        source: ${LITELLM_SSL_DIR:-${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/ssl}
         target: /etc/nginx/ssl
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/srv/scripts
-        target: /srv/scripts
+        source: ${LITELLM_STATIC_DIR:-${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/srv/scripts}
+        target: ${LITELLM_STATIC_TARGET:-/srv/scripts}
         read_only: true
         bind:
           create_host_path: false
@@ -92,13 +92,13 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/models
+        source: ${LITELLM_MODELS_DIR:-${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/green/models}
         target: /app/models
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/custom_callbacks.py
+        source: ${LITELLM_CALLBACKS_FILE:-${LITELLM_STACK_DIR:-/opt/litellm/litellm-offline}/custom_callbacks.py}
         target: /app/custom_callbacks.py
         read_only: true
         bind:
