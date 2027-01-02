@@ -132,6 +132,8 @@ $checksumPath = "$archivePath.sha256"
 $manifestPath = Join-Path $releaseDir "release.json"
 $deploymentDir = Join-Path $releaseDir "deployment"
 $remoteReleaseDir = "$RemoteReleaseRoot/$Version"
+$prepareCommand = "ssh $TargetHost 'bash ~/$remoteReleaseDir/deployment/prepare-production-host.sh $Version'"
+$deployCommand = "ssh $TargetHost 'bash ~/$remoteReleaseDir/deployment/deploy-production.sh $Version'"
 
 if ($PlanOnly) {
     [ordered]@{
@@ -143,6 +145,8 @@ if ($PlanOnly) {
         release_dir = $releaseDir
         upload = [bool]$Upload
         remote_dir = if ($Upload) { $remoteReleaseDir } else { $null }
+        prepare_command = $prepareCommand
+        deploy_command = $deployCommand
     } | ConvertTo-Json -Depth 4
     return
 }
@@ -329,9 +333,9 @@ Write-Host "Archive: $archivePath"
 Write-Host "SHA256:  $sha256"
 if ($Upload) {
     Write-Host "Uploaded to: ${TargetHost}:${remoteReleaseDir}"
-    Write-Host "Prepare: ssh $TargetHost `"bash '~/$remoteReleaseDir/deployment/prepare-production-host.sh' '$Version'`""
-    Write-Host "Deploy: ssh $TargetHost `"bash '~/$remoteReleaseDir/deployment/deploy-production.sh' '$Version'`""
+    Write-Host "Prepare: $prepareCommand"
+    Write-Host "Deploy: $deployCommand"
 } else {
     Write-Host "Next: scp -r '$releaseDir' ${TargetHost}:$RemoteReleaseRoot/"
-    Write-Host "Prepare: ssh $TargetHost `"bash '~/$RemoteReleaseRoot/$Version/deployment/prepare-production-host.sh' '$Version'`""
+    Write-Host "Prepare: $prepareCommand"
 }

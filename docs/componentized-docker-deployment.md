@@ -72,6 +72,8 @@ Windows 本地源码
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -Upload
 ```
 
+上传成功后，脚本会输出可以直接复制执行的 `Prepare` 和 `Deploy` 命令。远端波浪号保持未加引号，由目标机器的 Bash 展开。
+
 Windows 自带的 PowerShell 5.1 使用 `powershell.exe`。命令中的 `pwsh` 只适用于另行安装的 PowerShell 7。
 
 脚本自动读取 `pyproject.toml` 中的版本，生成类似 `v1.109.0-20261228143000-0fb3e4bb` 的固定版本。也可以显式传入 `-Version`。
